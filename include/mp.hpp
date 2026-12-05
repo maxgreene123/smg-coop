@@ -1,0 +1,251 @@
+#pragma once
+
+/* Super Mario Galaxy (USA) multiplayer mod: shared definitions.
+ *
+ * Memory layout (MEM1):
+ *   MP_CODE_ADDR ..  MP_STATE_ADDR   the mod's code and constants (Kamek -static)
+ *   MP_STATE_ADDR .. MP_ARENA_LO     struct MpState, the mod's only mutable data
+ *   MP_ARENA_LO ..                   the game's heap (boot.cpp moves it up)
+ * The game's heap used to start at 0x806BFFA0 (__ArenaLo).
+ *
+ * The code blob linked into main.dol holds only code and constants (no
+ * .data/.bss; scripts/build.py checks). All changing data lives in MpState,
+ * at a fixed address, set up once at boot (boot.cpp): memory above the game
+ * is not cleared by the loader on a real Wii.
+ */
+#include "petari.hpp"
+#include <revolution/types.h>
+#include <JSystem/JGeometry/TVec.hpp>
+#include <JSystem/JGeometry/THex.hpp>
+
+#define MP_CODE_ADDR 0x806C0000
+#define MP_STATE_ADDR 0x806D0000  // 64 KB of code (48 KB release; up to 59 KB with one debug test, more with all at once)
+#define MP_ARENA_LO 0x806D1000    // 4 KB of state (boot.cpp checks it fits)
+
+// Wii Remote buttons (KPAD bits).
+#define KPAD_LEFT 0x0001
+#define KPAD_RIGHT 0x0002
+#define KPAD_DOWN 0x0004
+#define KPAD_UP 0x0008
+#define KPAD_PLUS 0x0010
+#define KPAD_2 0x0100
+#define KPAD_1 0x0200
+#define KPAD_A 0x0800
+
+#define LAYOUT_HALF_WIDTH 304.0f  // HUD layouts are 608 units wide
+
+class LiveActor;
+class MarioActor;
+class MarioMeter;
+class MarioSubMeter;
+class PlayerLeft;
+
+// Settings (pause menu page, settings.cpp); each is the index of a value.
+#define SPLIT_OFF 0
+#define SPLIT_ALTERNATE 1    // one half per frame: 30 fps each
+#define SPLIT_EVERY_FRAME 2  // both halves every frame: 60 fps each (twice the drawing)
+struct MpSettings {
+    u8 splitScreen;       // side-by-side split screen while both players play (SPLIT_*)
+    u8 player2;           // player 2 plays (off: parked, as during the intro)
+    u8 respawnAtPartner;  // a player who would die reappears at the other (respawn.cpp)
+};
+
+// The settings page (settings.cpp).
+struct MpMenu {
+    bool open;      // the pause menu shows the settings instead of its titles
+    u8 selected;
+    u8 warpChoice;  // test builds (MP_WARP): the Warp row's destination
+    wchar_t text[96];
+};
+
+// Split screen (split.cpp). Halves: 0 = left (player 1, the game's camera),
+// 1 = right (player 2, split.cpp's chase camera).
+struct MpSplit {
+    u8 half;             // SPLIT_ALTERNATE: half drawn by the next frame
+    s8 drawHalf;         // half being drawn now, -1 = the whole screen
+    bool active;         // split screen in effect
+    bool everyFrame;     // SPLIT_EVERY_FRAME in effect
+    bool p2ViewSet;      // CameraContext holds player 2's view
+    bool screenViewport; // the game's viewport is the whole screen (adapted to the half)
+    bool ortho;          // the GX projection is orthographic (2D)
+    u16 fbWidth;         // frame buffer width (0 until the game runs)
+    f32 viewport[6];     // the game's whole-screen viewport (GXSetViewport's arguments)
+    f32 p1View[3][4];    // player 1's view, saved while player 2's is set
+    f32 p2View[3][4];
+    // Player 2's chase camera.
+    bool p2CameraValid;  // the fields below are set
+    f32 p2Up[3];         // up, easing towards player 2's gravity
+    f32 p2Forward[3];    // horizontal direction from the camera to player 2
+    f32 p2Target[3];     // look-at point, easing after player 2
+    f32 p2Eye[3];        // where the camera goes, walls aside
+    f32 p2Pull;          // fraction of p2Target..p2Eye walls leave free
+    f32 p2Back;          // how far behind and above the look-at point (as player 1's camera)
+    f32 p2Height;
+    // clipping.cpp: player 2's viewing volume, from the last ClippingJudge
+    // update; its far plane goes through the camera and is moved out to
+    // each test's distance.
+    bool p2VolumeValid;
+    f32 p2FarZ;          // the far distance of the game's main volume
+    JGeometry::THexahedron3< f32 > p2Volume;
+    // split.cpp's reloadBakedTexMtx: J3D's view matrix when calcAnim baked
+    // this frame's ViewProjmap texture matrices (60 fps mode: player 1's
+    // view; 30 fps mode: the half's).
+    f32 bakedView[3][4];
+    f32 bakedMirror[3][4];  // ... and the mirror camera's texture matrix then (mirror reflections)
+    // splitfx.cpp
+    f32 p2WaterAlpha;    // player 2's underwater filter, fading like the game's (0 off, 255 full)
+    bool scissorOpened;  // FallOutFieldDraw opened the scissor to the whole screen (player 2's half)
+    u32 savedScissor[4]; // ... the one in effect before
+};
+
+// Per-player HUD (hud.cpp).
+struct MpHud {
+    MarioMeter* meter1;  // the game's MarioMeter in the current scene
+    MarioMeter* meter2;  // player 2's
+    bool shown;          // meter2 active
+    s32 lastLife;        // player 2's life last shown
+    f32 lastPos[3];      // player 2's position last frame
+    u16 stillFrames;     // frames player 2 has stood still
+    PlayerLeft* lives1;  // the game's lives counter (lives.cpp)
+    PlayerLeft* lives2;  // player 2's
+    MarioSubMeter* subMeter2;  // player 2's air / Bee flight meter (hud.cpp)
+    u8 subMode2;         // what it shows (hud.cpp's SUB_*)
+};
+
+#ifdef MP_DEBUG
+// debug.cpp's own state (debug builds only).
+#define MP_DEBUG_STARS 16
+// debug_areas.cpp: the objects a test looks at, recorded from their init.
+#define MP_DEBUG_AREAS_MAX 16
+struct MpAreasDebug {
+    void* objects[MP_DEBUG_AREAS_MAX];
+    u32 count;
+    void* objects2[MP_DEBUG_AREAS_MAX];
+    u32 count2;
+    void* target;
+    const void* targetNerve;
+};
+
+struct MpDebug {
+    u32 frame;                         // frames since boot
+    u32 stageFrames;                   // frames since player 2 appeared
+    LiveActor* stars[MP_DEBUG_STARS];  // the stage's launch stars
+    u32 starCount;
+    LiveActor* star;                   // the one player 1 is put on
+    u32 targetPlayer2;                 // targeting.cpp: helper calls that chose player 2
+    u32 frameStartTick;                // frame.cpp: CPU time per frame (emulated)
+    u32 logicTicks;                    // update + calcAnim, summed
+    u32 drawTicks;                     // the scene's 3D drawing, summed
+    u32 timedFrames;
+    bool demoActive;                   // a cutscene ran at the last check (start/end logs)
+    u8 bossStep;                       // MP_DEBUG_BOSS_*: spots the players were put at
+    u32 bossFrame;                     // ... the last one at this stageFrames
+    bool storyStarGet;                 // MP_DEBUG_STORY=3: the star-get has started
+    u32 lastWatch;                     // player 2's life, hidden, parked and split last frame (change log)
+    MpAreasDebug areas;                // debug_areas.cpp (MP_DEBUG_AREAS)
+    LiveActor* aimTarget;              // MP_DEBUG_AIMING: the enemy under test
+    u32 aimChoices[2];                 // aiming.cpp: its frames aimed at player 1 / player 2
+    u32 aimReads;                      // aiming.cpp: player reads answered with player 2
+    u32 hazardTest[32];                // debug_hazards.cpp's state (MP_DEBUG_HAZARD)
+    u8 waterReloads;                   // MP_DEBUG_WATER_LOG: baked texture matrices logged (split.cpp)
+    const void* waterPacket;           // ... the last one's shape packet
+};
+#endif
+
+struct MpState {
+    MpSettings settings;
+    MpMenu menu;
+    MpSplit split;
+    MpHud hud;
+    MarioActor* player2;   // player 2 in the current stage, or null
+    bool creatingPlayer2;  // player 2's MarioActor::init2 is running
+    bool player2Parked;    // player 2 waits, hidden, for the stage intro to end
+    bool player2FlyIn;     // flyin.cpp: player 2 flies into the galaxy with player 1 (still parked)
+    bool player1Luigi;     // player 1 plays Luigi (player 2 is the other one)
+    bool respawnPending[2];  // respawn.cpp: per player, respawn at the next update
+    u8 standFrames[2];       // respawn.cpp: per player, frames stood in a row (up to SAFE_FRAMES)
+    bool safeSpotSet[2];     // ... and the last place they stood that long...
+    f32 safeSpot[2][3];
+    f32 safeUp[2][3];        // ... and "up" there
+    s32 player2Lives;      // lives.cpp: player 2's own lives
+    bool player2LivesSet;  // player2Lives has been started
+    bool player2Out;       // player 2 lost with no lives left: out for this stage
+    bool livesOverride;    // MR::getPlayerLeft answers player2Lives
+    s32 lastGameLives;     // the game's lives last frame (1-ups for both)
+    u16 player1LandedFrames;
+    bool p2Context;        // player 2 is updating: MR::getWPad swaps Wii Remotes 1 and 2
+    MarioActor* touchingPlayer;  // the player whose hit sensors are running (items)
+    bool bootLogged;
+#ifdef MP_DEBUG
+    MpDebug debug;
+#endif
+    MarioActor* aimPlayer;  // aiming.cpp: the player the running enemy's own logic sees, or null
+};
+
+inline MpState* mpState() {
+    return reinterpret_cast< MpState* >(MP_STATE_ADDR);
+}
+
+// Player 2 while in play (created and not parked), else null.
+inline MarioActor* mpActivePlayer2() {
+    MarioActor* player2 = mpState()->player2;
+    if (mpState()->player2Parked) {
+        player2 = nullptr;
+    }
+    return player2;
+}
+
+void mpWarpPlayer(MarioActor* actor, const TVec3f& pos);  // player2.cpp
+void mpWarpBeside(MarioActor* actor, MarioActor* partner);  // player2.cpp: just beside the partner
+void mpParkPlayer2(MarioActor* player2);  // player2.cpp: hidden, untouchable, not updated
+// cutscenes.cpp: what player 2 sits out now (a cutscene, the star-get,
+// player 1's miss), or null; parking player 2 for it; player 2 listening
+// to a conversation.
+const char* mpPlayer2Cutscene(const MarioActor* player1);
+void mpSitOut(const char* what);
+void mpFollowConversation(MarioActor* player2, MarioActor* player1);
+// interaction.cpp: player 2 is "the player" (MarioHolder, input, Luigi flag)
+// between mpEnterPlayer2 and mpLeavePlayer2; nests.
+struct MpPlayerScope {
+    MarioActor* holderActor;
+    bool p2Context;
+    bool luigi;
+};
+void mpEnterPlayer2(MpPlayerScope* saved);
+void mpLeavePlayer2(const MpPlayerScope* saved);
+void mpActAsPlayer2(void (*action)(s32), s32 arg);
+void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
+void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
+// hazards_more.cpp: whether a hazard's sensor (radius) follows player 2 this
+// frame, from each player's squared distance to where it would put it.
+bool mpHazardFollowsPlayer2(const LiveActor* host, f32 radius, f32 distance1, f32 distance2);
+// input.cpp: a Wii Remote's buttons, never swapped (call outside player 2's
+// update); its WPadButton words (null without a Wii Remote).
+u32 mpPadHold(s32 channel);       // held
+u32 mpPadTrigger(s32 channel);    // just pressed
+bool mpPadConnected(s32 channel);
+u32* mpPadButtons(s32 channel);   // [1] held, [2] just pressed
+void mpSplitBeforeUpdate();    // split.cpp, frame.cpp calls these
+void mpSplitBeforeCalcAnim();
+void mpSetScissorUnclipped(u32 left, u32 top, u32 width, u32 height);  // split.cpp: GXSetScissor, not kept in the half
+void mpUsePlayer1View();       // split.cpp: the CameraContext shows player 1's / 2's view
+void mpUsePlayer2View();
+void mpHudFrame();             // hud.cpp, every frame before calcAnim
+void mpLivesFrame();           // lives.cpp, from mpHudFrame
+void mpLivesStageStart();      // lives.cpp, when a stage creates player 2
+bool mpSpendLife(s32 index);   // lives.cpp: a death costs a life; false if none left
+
+// debug.cpp (debug builds only).
+#ifdef MP_DEBUG
+void mpDebugFrame();     // every frame, before the game's update
+void mpDebugSceneEnd();  // the stage goes away
+void mpDebugAreasFrame(u32 stageFrames);  // debug_areas.cpp (MP_DEBUG_AREAS)
+void mpDebugAreasSceneEnd();
+void mpDebugAiming(MpState* state);  // debug_aiming.cpp (MP_DEBUG_AIMING)
+void mpHazardDebugFrame();  // debug_hazards.cpp (MP_DEBUG_HAZARD), from mpDebugFrame
+#else
+inline void mpDebugFrame() {
+}
+inline void mpDebugSceneEnd() {
+}
+#endif

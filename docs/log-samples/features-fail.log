@@ -1,0 +1,337 @@
+# scripts/dolphin-test.sh run 110, build: -D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_FEATURES -D MP_DEBUG_RESPAWN=0
+[mp] multiplayer mod loaded
+[mp] debug: loading EggStarGalaxy scenario 1
+[mp] player 2 0x8114d098 created next to player 1 0x810d11fc in EggStarGalaxy
+[mp] t=1 p2 life 3 hidden 1 parked 1 free 1 | split 0 (-3264 -13081 -15332), 0 from p1
+[mp] t=60 p1 0x810d11fc (-3264 -13081 -15332) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=120 helpers chose player 2 0 times
+[mp] t=120 p1 0x810d11fc (-3264 -13081 -15332) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=180 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=240 helpers chose player 2 0 times
+[mp] t=240 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=300 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=360 helpers chose player 2 0 times
+[mp] t=360 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=420 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=480 helpers chose player 2 0 times
+[mp] t=480 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=540 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=600 p1 nrv 0x8069f038 step 0 ground 0 hidden 1 demo 0 opening 1 | p2 nrv 0x8069f038 step 0 ground 0 hidden 1 parked 1
+[mp] t=600 helpers chose player 2 0 times
+[mp] t=600 p1 0x810d11fc (39280 -38635 2094) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=620 p1 nrv 0x8069f038 step 0 ground 0 hidden 1 demo 0 opening 1 | p2 nrv 0x8069f038 step 0 ground 0 hidden 1 parked 1
+[mp] player 2 flies in with player 1
+[mp] t=629 p2 life 3 hidden 0 parked 1 free 1 | split 0 (-3264 -13081 -15332), 0 from p1
+[mp] t=640 p1 nrv 0x8069f038 step 14 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 12 ground 0 hidden 0 parked 1
+[mp] t=660 p1 nrv 0x8069f038 step 34 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 32 ground 0 hidden 0 parked 1
+[mp] t=660 p1 0x810d11fc (12758 -14478 1408) p2 0x8114d098 (12673 -14471 1493)
+[mp] t=680 p1 nrv 0x8069f038 step 54 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 52 ground 0 hidden 0 parked 1
+[mp] t=700 p1 nrv 0x8069f038 step 74 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 72 ground 0 hidden 0 parked 1
+[mp] t=720 p1 nrv 0x8069f038 step 94 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 92 ground 0 hidden 0 parked 1
+[mp] t=720 helpers chose player 2 0 times
+[mp] t=720 p1 0x810d11fc (9849 -12897 -1570) p2 0x8114d098 (9766 -12890 -1483)
+[mp] t=740 p1 nrv 0x8069f038 step 114 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 112 ground 0 hidden 0 parked 1
+[mp] t=760 p1 nrv 0x8069f038 step 134 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 132 ground 0 hidden 0 parked 1
+[mp] t=780 p1 nrv 0x8069f038 step 154 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 152 ground 0 hidden 0 parked 1
+[mp] t=780 p1 0x810d11fc (6738 -11850 -4575) p2 0x8114d098 (6654 -11844 -4489)
+[mp] t=800 p1 nrv 0x8069f038 step 174 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 172 ground 0 hidden 0 parked 1
+[mp] t=820 p1 nrv 0x8069f038 step 194 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 192 ground 0 hidden 0 parked 1
+[mp] t=840 p1 nrv 0x8069f038 step 214 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 212 ground 0 hidden 0 parked 1
+[mp] t=840 helpers chose player 2 0 times
+[mp] t=840 p1 0x810d11fc (3620 -11710 -7761) p2 0x8114d098 (3533 -11703 -7679)
+[mp] t=860 p1 nrv 0x8069f038 step 234 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 232 ground 0 hidden 0 parked 1
+[mp] t=880 p1 nrv 0x8069f038 step 254 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 252 ground 0 hidden 0 parked 1
+[mp] t=900 p1 nrv 0x8069f038 step 274 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 272 ground 0 hidden 0 parked 1
+[mp] t=900 p1 0x810d11fc (597 -12093 -11011) p2 0x8114d098 (508 -12086 -10931)
+[mp] t=920 p1 nrv 0x8069f038 step 294 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 292 ground 0 hidden 0 parked 1
+[mp] t=940 p1 nrv 0x8069f038 step 314 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 312 ground 0 hidden 0 parked 1
+[mp] t=960 p1 nrv 0x8069f038 step 334 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 332 ground 0 hidden 0 parked 1
+[mp] t=960 helpers chose player 2 0 times
+[mp] t=960 p1 0x810d11fc (-2333 -12769 -14258) p2 0x8114d098 (-2423 -12763 -14179)
+[mp] t=980 p1 nrv 0x8069f038 step 354 ground 0 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 352 ground 0 hidden 0 parked 1
+[mp] player 2 joins
+[mp] t=981 p2 life 3 hidden 0 parked 0 free 1 | split 1 (-3396 -13051 -15276), 119 from p1
+[mp] t=1000 p1 nrv 0x8069f038 step 374 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 372 ground 1 hidden 0 parked 0
+[mp] t=1020 p1 nrv 0x8069f038 step 394 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 392 ground 1 hidden 0 parked 0
+[mp] t=1020 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3394 -13083 -15272)
+[mp] t=1040 p1 nrv 0x8069f038 step 414 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 412 ground 1 hidden 0 parked 0
+[mp] t=1060 p1 nrv 0x8069f038 step 434 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 432 ground 1 hidden 0 parked 0
+[mp] t=1080 p1 nrv 0x8069f038 step 454 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 452 ground 1 hidden 0 parked 0
+[mp] t=1080 helpers chose player 2 1295 times
+[mp] t=1080 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3394 -13083 -15272)
+[mp] cpu per frame: logic 5897 us, 3D drawing 8887 us (split 1, every frame 1)
+[mp] t=1100 p1 nrv 0x8069f038 step 474 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 472 ground 1 hidden 0 parked 0
+[mp] t=1100 p1 (-3303 -13081 -15352) life 3 | p2 (-3394 -13083 -15272) life 3 pending 0 0 lives 4/4
+[mp] t=1120 p1 nrv 0x8069f038 step 494 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 492 ground 1 hidden 0 parked 0
+[mp] t=1120 p1 (-3303 -13081 -15352) life 3 | p2 (-3404 -13082 -15282) life 3 pending 0 0 lives 4/4
+[mp] t=1140 p1 nrv 0x8069f038 step 514 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 512 ground 1 hidden 0 parked 0
+[mp] t=1140 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3503 -13071 -15392)
+[mp] t=1140 p1 (-3303 -13081 -15352) life 3 | p2 (-3503 -13071 -15392) life 3 pending 0 0 lives 4/4
+[mp] t=1160 p1 nrv 0x8069f038 step 534 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 532 ground 1 hidden 0 parked 0
+[mp] t=1160 p1 (-3303 -13081 -15352) life 3 | p2 (-3668 -13036 -15574) life 3 pending 0 0 lives 4/4
+[mp] t=1180 p1 nrv 0x8069f038 step 554 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 552 ground 1 hidden 0 parked 0
+[mp] t=1180 p1 (-3303 -13081 -15352) life 3 | p2 (-3821 -13003 -15742) life 3 pending 0 0 lives 4/4
+[mp] t=1200 p1 nrv 0x8069f038 step 574 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 572 ground 1 hidden 0 parked 0
+[mp] t=1200 helpers chose player 2 2980 times
+[mp] t=1200 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3900 -12985 -15829)
+[mp] t=1200 p1 (-3303 -13081 -15352) life 3 | p2 (-3900 -12985 -15829) life 3 pending 0 0 lives 4/4
+[mp] cpu per frame: logic 5715 us, 3D drawing 1496 us (split 1, every frame 1)
+[mp] t=1220 p1 nrv 0x8069f038 step 594 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 592 ground 1 hidden 0 parked 0
+[mp] debug: player 2 presses 1
+[mp] t=1220 p1 (-3303 -13081 -15352) life 3 | p2 (-3927 -12977 -15860) life 3 pending 0 0 lives 4/4
+[mp] t=1240 p1 nrv 0x8069f038 step 614 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 612 ground 1 hidden 0 parked 0
+[mp] t=1240 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1260 p1 nrv 0x8069f038 step 634 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 632 ground 1 hidden 0 parked 0
+[mp] t=1260 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3339 -13080 -15318)
+[mp] t=1260 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1280 p1 nrv 0x8069f038 step 654 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 652 ground 1 hidden 0 parked 0
+[mp] t=1280 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1300 p1 nrv 0x8069f038 step 674 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 672 ground 1 hidden 0 parked 0
+[mp] debug: player 2 hurt
+[mp] t=1300 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 2 pending 0 0 lives 4/4
+[mp] t=1301 p2 life 2 hidden 0 parked 0 free 1 | split 1 (-3339 -13080 -15318), 49 from p1
+[mp] t=1320 p1 nrv 0x8069f038 step 694 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 692 ground 1 hidden 0 parked 0
+[mp] t=1320 helpers chose player 2 4168 times
+[mp] t=1320 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3339 -13080 -15318)
+[mp] t=1320 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 2 pending 0 0 lives 4/4
+[mp] cpu per frame: logic 5498 us, 3D drawing 1346 us (split 1, every frame 1)
+[mp] t=1340 p1 nrv 0x8069f038 step 714 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 712 ground 1 hidden 0 parked 0
+[mp] debug: coin
+[mp] t=1340 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1341 p2 life 3 hidden 0 parked 0 free 1 | split 1 (-3339 -13080 -15318), 49 from p1
+[mp] t=1360 p1 nrv 0x8069f038 step 734 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 732 ground 1 hidden 0 parked 0
+[mp] t=1360 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1380 p1 nrv 0x8069f038 step 754 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 752 ground 1 hidden 0 parked 0
+[mp] t=1380 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3339 -13080 -15318)
+[mp] t=1380 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1400 p1 nrv 0x8069f038 step 774 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 772 ground 1 hidden 0 parked 0
+[mp] debug: player 2 killed
+[mp] t=1400 p1 (-3303 -13081 -15352) life 3 | p2 (-3339 -13080 -15318) life 3 pending 0 0 lives 4/4
+[mp] t=1401 p2 life 3 hidden 0 parked 0 free 0 | split 1 (-3339 -13080 -15318), 49 from p1
+[mp] t=1420 p1 nrv 0x8069f038 step 794 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 20 ground 1 hidden 0 parked 0
+[mp] t=1420 p1 (-3303 -13081 -15352) life 3 | p2 (-3385 -13092 -15369) life 3 pending 0 0 lives 4/4
+[mp] t=1440 p1 nrv 0x8069f038 step 814 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 40 ground 1 hidden 0 parked 0
+[mp] t=1440 helpers chose player 2 4888 times
+[mp] t=1440 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-3507 -13123 -15503)
+[mp] t=1440 p1 (-3303 -13081 -15352) life 3 | p2 (-3507 -13123 -15503) life 3 pending 0 0 lives 4/4
+[mp] cpu per frame: logic 5203 us, 3D drawing 1408 us (split 1, every frame 1)
+[mp] t=1460 p1 nrv 0x8069f038 step 834 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 60 ground 1 hidden 0 parked 0
+[mp] t=1460 p1 (-3303 -13081 -15352) life 3 | p2 (-3691 -13170 -15706) life 3 pending 0 0 lives 4/4
+[mp] t=1480 p1 nrv 0x8069f038 step 854 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 80 ground 1 hidden 0 parked 0
+[mp] t=1480 p1 (-3303 -13081 -15352) life 3 | p2 (-3926 -13230 -15965) life 3 pending 0 0 lives 4/4
+[mp] t=1500 p1 nrv 0x8069f038 step 874 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 100 ground 1 hidden 0 parked 0
+[mp] t=1500 p1 0x810d11fc (-3303 -13081 -15352) p2 0x8114d098 (-4202 -13301 -16269)
+[mp] t=1500 p1 (-3303 -13081 -15352) life 3 | p2 (-4202 -13301 -16269) life 3 pending 0 0 lives 4/4
+[mp] t=1520 p1 nrv 0x8069f038 step 894 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 120 ground 1 hidden 0 parked 0
+[mp] t=1520 p1 (-3303 -13081 -15352) life 3 | p2 (-4513 -13380 -16612) life 3 pending 0 0 lives 4/4
+[mp] t=1540 p1 nrv 0x8069f038 step 914 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 140 ground 1 hidden 0 parked 0
+[mp] t=1540 p1 (-3303 -13081 -15352) life 3 | p2 (-4851 -13467 -16985) life 3 pending 0 0 lives 3/4
+[mp] debug: player 1 killed
+[mp] player 2 sits out the miss
+[mp] t=1551 p2 life 3 hidden 1 parked 1 free 0 | split 0 (-3303 -13081 -15353), 0 from p1
+[mp] t=1560 p1 nrv 0x8069f040 step 10 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1560 helpers chose player 2 4888 times
+[mp] t=1560 p1 0x810d11fc (-3315 -13085 -15366) p2 0x8114d098 (-3315 -13085 -15366)
+[mp] t=1560 p1 (-3315 -13085 -15366) life 3 | p2 (-3315 -13085 -15366) life 3 pending 0 0 lives 3/4
+[mp] t=1580 p1 nrv 0x8069f040 step 30 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1580 p1 (-3397 -13108 -15463) life 3 | p2 (-3397 -13108 -15463) life 3 pending 0 0 lives 3/4
+[mp] t=1600 p1 nrv 0x8069f040 step 50 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1600 p1 (-3546 -13151 -15638) life 3 | p2 (-3546 -13151 -15638) life 3 pending 0 0 lives 3/4
+[mp] t=1620 p1 nrv 0x8069f040 step 70 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1620 p1 0x810d11fc (-3749 -13208 -15876) p2 0x8114d098 (-3749 -13208 -15876)
+[mp] t=1620 p1 (-3749 -13208 -15876) life 3 | p2 (-3749 -13208 -15876) life 3 pending 0 0 lives 3/4
+[mp] t=1640 p1 nrv 0x8069f040 step 90 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1640 p1 (-3997 -13279 -16166) life 3 | p2 (-3997 -13279 -16166) life 3 pending 0 0 lives 3/4
+[mp] t=1660 p1 nrv 0x8069f040 step 110 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1660 p1 (-4281 -13360 -16499) life 3 | p2 (-4281 -13360 -16499) life 3 pending 0 0 lives 3/4
+[mp] t=1680 p1 nrv 0x8069f040 step 130 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1680 helpers chose player 2 4888 times
+[mp] t=1680 p1 0x810d11fc (-4594 -13449 -16866) p2 0x8114d098 (-4594 -13449 -16866)
+[mp] t=1680 p1 (-4594 -13449 -16866) life 3 | p2 (-4594 -13449 -16866) life 3 pending 0 0 lives 2/4
+[mp] t=1700 p1 nrv 0x8069f040 step 150 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1720 p1 nrv 0x8069f040 step 170 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] player 2 0x8114d098 created next to player 1 0x810d11fc in EggStarGalaxy
+[mp] t=1 p2 life 3 hidden 1 parked 1 free 1 | split 0 (-3264 -13081 -15332), 0 from p1
+[mp] t=60 p1 0x810d11fc (-3264 -13081 -15332) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=120 helpers chose player 2 4888 times
+[mp] t=120 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3264 -13095 -15332)
+[mp] player 2 joins
+[mp] t=122 p2 life 3 hidden 0 parked 0 free 1 | split 1 (-3305 -13035 -15302), 78 from p1
+[mp] cpu per frame: logic 5417 us, 3D drawing 2540 us (split 1, every frame 1)
+[mp] t=180 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=240 helpers chose player 2 6411 times
+[mp] t=240 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6357 us, 3D drawing 1660 us (split 1, every frame 1)
+[mp] t=300 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=360 helpers chose player 2 7903 times
+[mp] t=360 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6896 us, 3D drawing 1589 us (split 1, every frame 1)
+[mp] t=420 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=480 helpers chose player 2 9223 times
+[mp] t=480 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6844 us, 3D drawing 1604 us (split 1, every frame 1)
+[mp] t=540 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=600 p1 nrv 0x8069f038 step 508 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 479 ground 1 hidden 0 parked 0
+[mp] t=600 helpers chose player 2 10543 times
+[mp] t=600 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=620 p1 nrv 0x8069f038 step 528 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 499 ground 1 hidden 0 parked 0
+[mp] cpu per frame: logic 6842 us, 3D drawing 1586 us (split 1, every frame 1)
+[mp] t=640 p1 nrv 0x8069f038 step 548 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 519 ground 1 hidden 0 parked 0
+[mp] t=660 p1 nrv 0x8069f038 step 568 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 539 ground 1 hidden 0 parked 0
+[mp] t=660 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=680 p1 nrv 0x8069f038 step 588 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 559 ground 1 hidden 0 parked 0
+[mp] t=700 p1 nrv 0x8069f038 step 608 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 579 ground 1 hidden 0 parked 0
+[mp] t=720 p1 nrv 0x8069f038 step 628 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 599 ground 1 hidden 0 parked 0
+[mp] t=720 helpers chose player 2 11863 times
+[mp] t=720 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=740 p1 nrv 0x8069f038 step 648 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 619 ground 1 hidden 0 parked 0
+[mp] cpu per frame: logic 6840 us, 3D drawing 1592 us (split 1, every frame 1)
+[mp] t=760 p1 nrv 0x8069f038 step 668 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 639 ground 1 hidden 0 parked 0
+[mp] t=780 p1 nrv 0x8069f038 step 688 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 659 ground 1 hidden 0 parked 0
+[mp] t=780 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=800 p1 nrv 0x8069f038 step 708 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 679 ground 1 hidden 0 parked 0
+[mp] t=820 p1 nrv 0x8069f038 step 728 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 699 ground 1 hidden 0 parked 0
+[mp] t=840 p1 nrv 0x8069f038 step 748 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 719 ground 1 hidden 0 parked 0
+[mp] t=840 helpers chose player 2 13183 times
+[mp] t=840 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=860 p1 nrv 0x8069f038 step 768 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 739 ground 1 hidden 0 parked 0
+[mp] cpu per frame: logic 6188 us, 3D drawing 1605 us (split 1, every frame 1)
+[mp] t=880 p1 nrv 0x8069f038 step 788 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 759 ground 1 hidden 0 parked 0
+[mp] t=900 p1 nrv 0x8069f038 step 808 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 779 ground 1 hidden 0 parked 0
+[mp] t=900 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=920 p1 nrv 0x8069f038 step 828 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 799 ground 1 hidden 0 parked 0
+[mp] t=940 p1 nrv 0x8069f038 step 848 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 819 ground 1 hidden 0 parked 0
+[mp] t=960 p1 nrv 0x8069f038 step 868 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 839 ground 1 hidden 0 parked 0
+[mp] t=960 helpers chose player 2 14503 times
+[mp] t=960 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=980 p1 nrv 0x8069f038 step 888 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 859 ground 1 hidden 0 parked 0
+[mp] cpu per frame: logic 6014 us, 3D drawing 1504 us (split 1, every frame 1)
+[mp] t=1000 p1 nrv 0x8069f038 step 908 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 879 ground 1 hidden 0 parked 0
+[mp] t=1020 p1 nrv 0x8069f038 step 928 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 899 ground 1 hidden 0 parked 0
+[mp] t=1020 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=1040 p1 nrv 0x8069f038 step 948 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 919 ground 1 hidden 0 parked 0
+[mp] t=1060 p1 nrv 0x8069f038 step 968 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 939 ground 1 hidden 0 parked 0
+[mp] t=1080 p1 nrv 0x8069f038 step 988 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 959 ground 1 hidden 0 parked 0
+[mp] t=1080 helpers chose player 2 15823 times
+[mp] t=1080 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=1100 p1 nrv 0x8069f038 step 1008 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 979 ground 1 hidden 0 parked 0
+[mp] t=1100 p1 (-3264 -13095 -15332) life 3 | p2 (-3305 -13090 -15302) life 3 pending 0 0 lives 2/4
+[mp] cpu per frame: logic 6206 us, 3D drawing 1516 us (split 1, every frame 1)
+[mp] t=1120 p1 nrv 0x8069f038 step 1028 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 999 ground 1 hidden 0 parked 0
+[mp] t=1120 p1 (-3264 -13095 -15332) life 3 | p2 (-3317 -13086 -15315) life 3 pending 0 0 lives 2/4
+[mp] t=1140 p1 nrv 0x8069f038 step 1048 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1019 ground 1 hidden 0 parked 0
+[mp] t=1140 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3425 -13071 -15426)
+[mp] t=1140 p1 (-3264 -13095 -15332) life 3 | p2 (-3425 -13071 -15426) life 3 pending 0 0 lives 2/4
+[mp] t=1160 p1 nrv 0x8069f038 step 1068 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1039 ground 1 hidden 0 parked 0
+[mp] t=1160 p1 (-3264 -13095 -15332) life 3 | p2 (-3599 -13038 -15604) life 3 pending 0 0 lives 2/4
+[mp] t=1180 p1 nrv 0x8069f038 step 1088 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1059 ground 1 hidden 0 parked 0
+[mp] t=1180 p1 (-3264 -13095 -15332) life 3 | p2 (-3759 -13005 -15768) life 3 pending 0 0 lives 2/4
+[mp] t=1200 p1 nrv 0x8069f038 step 1108 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1079 ground 1 hidden 0 parked 0
+[mp] t=1200 helpers chose player 2 17248 times
+[mp] t=1200 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3841 -12992 -15853)
+[mp] t=1200 p1 (-3264 -13095 -15332) life 3 | p2 (-3841 -12992 -15853) life 3 pending 0 0 lives 2/4
+[mp] t=1220 p1 nrv 0x8069f038 step 1128 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1099 ground 1 hidden 0 parked 0
+[mp] debug: player 2 presses 1
+[mp] t=1220 p1 (-3264 -13095 -15332) life 3 | p2 (-3871 -12986 -15883) life 3 pending 0 0 lives 2/4
+[mp] cpu per frame: logic 6265 us, 3D drawing 1574 us (split 1, every frame 1)
+[mp] t=1240 p1 nrv 0x8069f038 step 1148 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1119 ground 1 hidden 0 parked 0
+[mp] t=1240 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1260 p1 nrv 0x8069f038 step 1168 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1139 ground 1 hidden 0 parked 0
+[mp] t=1260 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3301 -13092 -15299)
+[mp] t=1260 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1280 p1 nrv 0x8069f038 step 1188 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1159 ground 1 hidden 0 parked 0
+[mp] t=1280 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1300 p1 nrv 0x8069f038 step 1208 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1179 ground 1 hidden 0 parked 0
+[mp] debug: player 2 hurt
+[mp] t=1300 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 2 pending 0 0 lives 2/4
+[mp] t=1301 p2 life 2 hidden 0 parked 0 free 1 | split 1 (-3301 -13092 -15299), 49 from p1
+[mp] t=1320 p1 nrv 0x8069f038 step 1228 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1199 ground 1 hidden 0 parked 0
+[mp] t=1320 helpers chose player 2 18516 times
+[mp] t=1320 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3301 -13092 -15299)
+[mp] t=1320 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 2 pending 0 0 lives 2/4
+[mp] t=1340 p1 nrv 0x8069f038 step 1248 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1219 ground 1 hidden 0 parked 0
+[mp] debug: coin
+[mp] t=1340 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1341 p2 life 3 hidden 0 parked 0 free 1 | split 1 (-3301 -13092 -15299), 49 from p1
+[mp] cpu per frame: logic 6152 us, 3D drawing 1478 us (split 1, every frame 1)
+[mp] t=1360 p1 nrv 0x8069f038 step 1268 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1239 ground 1 hidden 0 parked 0
+[mp] t=1360 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1380 p1 nrv 0x8069f038 step 1288 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1259 ground 1 hidden 0 parked 0
+[mp] t=1380 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3301 -13092 -15299)
+[mp] t=1380 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1400 p1 nrv 0x8069f038 step 1308 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 1279 ground 1 hidden 0 parked 0
+[mp] debug: player 2 killed
+[mp] t=1400 p1 (-3264 -13095 -15332) life 3 | p2 (-3301 -13092 -15299) life 3 pending 0 0 lives 2/4
+[mp] t=1401 p2 life 3 hidden 0 parked 0 free 0 | split 1 (-3302 -13092 -15299), 49 from p1
+[mp] t=1420 p1 nrv 0x8069f038 step 1328 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 20 ground 1 hidden 0 parked 0
+[mp] t=1420 p1 (-3264 -13095 -15332) life 3 | p2 (-3349 -13104 -15347) life 3 pending 0 0 lives 2/4
+[mp] t=1440 p1 nrv 0x8069f038 step 1348 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 40 ground 1 hidden 0 parked 0
+[mp] t=1440 helpers chose player 2 19396 times
+[mp] t=1440 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3476 -13135 -15477)
+[mp] t=1440 p1 (-3264 -13095 -15332) life 3 | p2 (-3476 -13135 -15477) life 3 pending 0 0 lives 2/4
+[mp] t=1460 p1 nrv 0x8069f038 step 1368 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 60 ground 1 hidden 0 parked 0
+[mp] t=1460 p1 (-3264 -13095 -15332) life 3 | p2 (-3667 -13182 -15673) life 3 pending 0 0 lives 2/4
+[mp] cpu per frame: logic 5749 us, 3D drawing 1486 us (split 1, every frame 1)
+[mp] t=1480 p1 nrv 0x8069f038 step 1388 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 80 ground 1 hidden 0 parked 0
+[mp] t=1480 p1 (-3264 -13095 -15332) life 3 | p2 (-3912 -13242 -15923) life 3 pending 0 0 lives 2/4
+[mp] t=1500 p1 nrv 0x8069f038 step 1408 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 100 ground 1 hidden 0 parked 0
+[mp] t=1500 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-4199 -13313 -16217)
+[mp] t=1500 p1 (-3264 -13095 -15332) life 3 | p2 (-4199 -13313 -16217) life 3 pending 0 0 lives 2/4
+[mp] t=1520 p1 nrv 0x8069f038 step 1428 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 120 ground 1 hidden 0 parked 0
+[mp] t=1520 p1 (-3264 -13095 -15332) life 3 | p2 (-4523 -13393 -16548) life 3 pending 0 0 lives 2/4
+[mp] t=1540 p1 nrv 0x8069f038 step 1448 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 140 ground 1 hidden 0 parked 0
+[mp] t=1540 p1 (-3264 -13095 -15332) life 3 | p2 (-4875 -13480 -16908) life 3 pending 0 0 lives 1/4
+[mp] debug: player 1 killed
+[mp] player 2 sits out the miss
+[mp] t=1551 p2 life 3 hidden 1 parked 1 free 0 | split 0 (-3264 -13095 -15332), 0 from p1
+[mp] t=1560 p1 nrv 0x8069f040 step 10 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1560 helpers chose player 2 19396 times
+[mp] t=1560 p1 0x810d11fc (-3277 -13098 -15345) p2 0x8114d098 (-3277 -13098 -15345)
+[mp] t=1560 p1 (-3277 -13098 -15345) life 3 | p2 (-3277 -13098 -15345) life 3 pending 0 0 lives 1/4
+[mp] t=1580 p1 nrv 0x8069f040 step 30 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1580 p1 (-3363 -13122 -15439) life 3 | p2 (-3363 -13122 -15439) life 3 pending 0 0 lives 1/4
+[mp] t=1600 p1 nrv 0x8069f040 step 50 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1600 p1 (-3518 -13164 -15607) life 3 | p2 (-3518 -13164 -15607) life 3 pending 0 0 lives 1/4
+[mp] t=1620 p1 nrv 0x8069f040 step 70 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1620 p1 0x810d11fc (-3730 -13223 -15838) p2 0x8114d098 (-3730 -13223 -15838)
+[mp] t=1620 p1 (-3730 -13223 -15838) life 3 | p2 (-3730 -13223 -15838) life 3 pending 0 0 lives 1/4
+[mp] t=1640 p1 nrv 0x8069f040 step 90 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1640 p1 (-3988 -13293 -16118) life 3 | p2 (-3988 -13293 -16118) life 3 pending 0 0 lives 1/4
+[mp] t=1660 p1 nrv 0x8069f040 step 110 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1660 p1 (-4284 -13375 -16440) life 3 | p2 (-4284 -13375 -16440) life 3 pending 0 0 lives 1/4
+[mp] t=1680 p1 nrv 0x8069f040 step 130 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1680 helpers chose player 2 19396 times
+[mp] t=1680 p1 0x810d11fc (-4611 -13465 -16795) p2 0x8114d098 (-4611 -13465 -16795)
+[mp] t=1680 p1 (-4611 -13465 -16795) life 3 | p2 (-4611 -13465 -16795) life 3 pending 0 0 lives 0/4
+[mp] t=1700 p1 nrv 0x8069f040 step 150 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] t=1720 p1 nrv 0x8069f040 step 170 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f040 step 150 ground 1 hidden 1 parked 1
+[mp] player 2 0x8114d098 created next to player 1 0x810d11fc in EggStarGalaxy
+[mp] t=1 p2 life 3 hidden 1 parked 1 free 1 | split 0 (-3264 -13081 -15332), 0 from p1
+[mp] t=60 p1 0x810d11fc (-3264 -13081 -15332) p2 0x8114d098 (-3264 -13081 -15332)
+[mp] t=120 helpers chose player 2 19396 times
+[mp] t=120 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3264 -13095 -15332)
+[mp] player 2 joins
+[mp] t=122 p2 life 3 hidden 0 parked 0 free 1 | split 1 (-3305 -13035 -15302), 78 from p1
+[mp] cpu per frame: logic 5178 us, 3D drawing 2689 us (split 1, every frame 1)
+[mp] t=180 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=240 helpers chose player 2 20919 times
+[mp] t=240 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6384 us, 3D drawing 1656 us (split 1, every frame 1)
+[mp] t=300 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=360 helpers chose player 2 22411 times
+[mp] t=360 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6764 us, 3D drawing 1587 us (split 1, every frame 1)
+[mp] t=420 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=480 helpers chose player 2 23731 times
+[mp] t=480 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] cpu per frame: logic 6730 us, 3D drawing 1603 us (split 1, every frame 1)
+[mp] t=540 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=600 p1 nrv 0x8069f038 step 508 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 479 ground 1 hidden 0 parked 0
+[mp] t=600 helpers chose player 2 25051 times
+[mp] t=600 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+[mp] t=620 p1 nrv 0x8069f038 step 528 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 499 ground 1 hidden 0 parked 0
+[mp] t=640 p1 nrv 0x8069f038 step 548 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 519 ground 1 hidden 0 parked 0
+[mp] cpu per frame: logic 6727 us, 3D drawing 1587 us (split 1, every frame 1)
+[mp] t=660 p1 nrv 0x8069f038 step 568 ground 1 hidden 0 demo 0 opening 0 | p2 nrv 0x8069f038 step 539 ground 1 hidden 0 parked 0
+[mp] t=660 p1 0x810d11fc (-3264 -13095 -15332) p2 0x8114d098 (-3305 -13090 -15302)
+# error lines: 0

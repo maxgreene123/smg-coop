@@ -1,0 +1,2 @@
+# Shell and Python scripts must keep LF line endings.
+* text=auto eol=lf

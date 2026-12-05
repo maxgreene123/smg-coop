@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Build the Super Mario Galaxy (USA, RMGE01) multiplayer mod.
+
+    python scripts/build.py [wbfs] [-D NAME[=VALUE]]...
+    python scripts/build.py --check DIR [--src FILE]... [-D NAME[=VALUE]]...
+
+Compiles src/*.cpp with the CodeWarrior compiler Nintendo used for the game
+(downloaded by Petari's build) against Petari's headers, then links the
+objects into the game's main.dol with Kamek, using Petari's symbol map for
+the game's functions. Outputs:
+    build/main.dol       patched main.dol
+    build/smg1/sys/main.dol   = build/main.dol, for Dolphin test boots
+With "wbfs": out/wbfs/<name> [RMGEMP]/RMGEMP.wbfs for USB Loader GX.
+-D defines a preprocessor macro (debug options, see src/debug.cpp).
+--check DIR compiles and links into DIR only (objects and main.dol there;
+the extracted game is left alone), with --src adding sources (drafts) to
+src/*.cpp: a way to check code without touching a game being played.
+
+Needs: Petari cloned and built once (python configure.py --version RMGE01;
+ninja) in Petari/, the game's DATA partition extracted to build/smg1 and an
+untouched copy of its sys/main.dol at build/main.orig.dol.
+"""
+import argparse
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PETARI = ROOT / "Petari"
+BUILD = ROOT / "build"
+OBJ = BUILD / "obj"
+
+
+
+def layout(name):
+    """A memory layout address from include/mp.hpp: the mod's code sits
+    where the game's heap used to start; boot.cpp moves the heap up past the
+    mod's state."""
+    m = re.search(rf"^#define {name} (0x[0-9A-Fa-f]+)", (ROOT / "include" / "mp.hpp").read_text(), re.M)
+    return int(m.group(1), 16)
+
+
+CODE_ADDR = layout("MP_CODE_ADDR")
+STATE_ADDR = layout("MP_STATE_ADDR")
+
+GAME_ID = "RMGEMP"
+GAME_NAME = "Super Mario Galaxy Multiplayer"
+WBFS = ROOT / "out" / "wbfs" / f"{GAME_NAME} [{GAME_ID}]" / f"{GAME_ID}.wbfs"
+
+COMPILER = PETARI / "build" / "compilers" / "GC" / "3.0a3" / "mwcceppc.exe"
+SJISWRAP = PETARI / "build" / "tools" / "sjiswrap.exe"
+OBJDUMP = PETARI / "build" / "binutils" / "powerpc-eabi-objdump.exe"
+KAMEK = ROOT / "tools" / "kamek" / "Kamek.exe"
+WIT = next((ROOT / "tools" / "wit").glob("*/bin/wit.exe"), None)
+
+# The game code's flags from Petari's configure.py (GC/3.0a3), except:
+# no small-data sections (Kamek links absolute addresses), read-only
+# string literals (the mod's code blob holds no mutable data, see mp.hpp).
+CFLAGS = [
+    "-nodefaults", "-proc", "gekko", "-align", "powerpc", "-enum", "int",
+    "-fp", "hardware", "-Cpp_exceptions", "off", "-RTTI", "off",
+    "-O4,s", "-inline", "auto", "-pragma", "cats off",
+    "-pragma", "warn_notinlined off", "-nosyspath", "-str", "reuse",
+    "-rostr", "-enc", "SJIS", "-sdata", "0", "-sdata2", "0",
+    "-d", "VERSION=1", "-d", "RMGJ01=0", "-d", "RMGE01=1", "-d", "RMGP01=2",
+    "-d", "RMGK01=3", "-d", "SHIELD=4",
+    "-i", str(ROOT / "include"),
+    "-i", str(PETARI / "include"),
+    "-i", str(PETARI / "src"),
+] + [arg for lib in ("JSystem", "MSL_C++", "MSL_C", "RVLFaceLib", "RVL_SDK", "Runtime", "nw4r")
+     for arg in ("-i", str(PETARI / "libs" / lib / "include"))] + [
+    "-i", str(PETARI / "build" / "RMGE01" / "include"),
+]
+
+
+def run(cmd):
+    result = subprocess.run([str(c) for c in cmd], cwd=ROOT)
+    if result.returncode:
+        sys.exit(f"failed ({result.returncode}): {' '.join(str(c) for c in cmd[:2])} ...")
+
+
+def externals():
+    """Petari's symbol map in Kamek's format (name=0xADDRESS)."""
+    src = PETARI / "config" / "RMGE01" / "symbols.txt"
+    out = BUILD / "externals.txt"
+    if out.exists() and out.stat().st_mtime > src.stat().st_mtime:
+        return out
+    pattern = re.compile(r"^(\S+) = \S+:0x([0-9A-Fa-f]+);.*?(scope:(\w+))?")
+    names = {}
+    for line in src.read_text(encoding="utf-8").splitlines():
+        m = pattern.match(line)
+        # File-local symbols can share names; the mod only links to globals.
+        if m and "scope:local" not in line and m.group(1) not in names:
+            names[m.group(1)] = m.group(2)
+    out.write_text("".join(f"{n}=0x{a}\n" for n, a in names.items()), encoding="utf-8")
+    return out
+
+
+def compile_one(source, obj, defines):
+    flags = CFLAGS + [arg for d in defines for arg in ("-d", d)]
+    cmd = [str(c) for c in (SJISWRAP, COMPILER, *flags, "-c", source, "-o", obj)]
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace")
+    # CodeWarrior prints one block per message, naming the file ("In:")
+    # only when it changes. Petari's headers warn a lot (e.g. unions with
+    # class members); show only errors and the mod's own warnings.
+    in_petari = False
+    for block in (result.stdout + result.stderr).split("### mwcceppc.exe Compiler:"):
+        if "In:" in block or "File:" in block:
+            in_petari = "Petari" in block
+        # "<string not found>": CodeWarrior's text for its warning about asm
+        # functions that set up a stack frame (the trampolines do, on purpose).
+        noise = (in_petari or "unions cannot have nontrivial class members" in block or
+                 "<string not found>" in block)
+        if block.strip() and ("Error" in block or not noise):
+            print("### " + block.strip())
+    if result.returncode:
+        sys.exit(f"failed to compile {source.name}")
+
+
+# Symbols CodeWarrior puts in .data that never change: the vtables of
+# Petari's header-defined classes (MR::Functor...) and what the compiler
+# makes itself ("@..." names: wide string literals, switch jump tables).
+CONSTANT_DATA = ("__vt__", "@")
+
+
+def check_sections(obj):
+    """The mod's code blob holds only code and constants (include/mp.hpp):
+    no mutable data, and no static initializers (Kamek does not run them).
+    .data may only hold the constants CodeWarrior puts there."""
+    out = subprocess.run([str(OBJDUMP), "-h", str(obj)], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) > 2 and fields[1] in (".bss", ".sbss", ".sdata", ".ctors") and int(fields[2], 16):
+            sys.exit(f"{obj.name}: {fields[1]} section; keep changing data in MpState")
+    out = subprocess.run([str(OBJDUMP), "-t", str(obj)], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) > 3 and fields[-3] == ".data" and fields[-1] != ".data" and not fields[-1].startswith(CONSTANT_DATA):
+            sys.exit(f"{obj.name}: {fields[-1]} in .data; keep changing data in MpState")
+
+
+def compile_all(defines, obj_dir=OBJ, extra=()):
+    obj_dir.mkdir(parents=True, exist_ok=True)
+    objects = []
+    for source in sorted((ROOT / "src").glob("*.cpp")) + [Path(e).resolve() for e in extra]:
+        obj = obj_dir / (source.stem + ".o")
+        compile_one(source, obj, defines)
+        check_sections(obj)
+        objects.append(obj)
+    return objects
+
+
+# A retail Wii's disc apploader refuses (halts on) any DOL section ending
+# above this; Dolphin reports a development console and only warns.
+APPLOADER_LIMIT = 0x80900000
+
+
+def check_size(dol):
+    """The code must end below the mod's state (include/mp.hpp). Kamek adds
+    it to the DOL as a section at CODE_ADDR. The disc's apploader reads
+    sections in 32-byte units (past the end of the file for a section that
+    ends there unaligned), so the section is padded to 32 bytes."""
+    data = bytearray(dol.read_bytes())
+    header = data[:0xD8]
+    addresses = struct.unpack(">18I", header[0x48:0x90])
+    sizes = struct.unpack(">18I", header[0x90:0xD8])
+    if CODE_ADDR not in addresses:
+        sys.exit(f"no DOL section at {CODE_ADDR:#x}")
+    index = addresses.index(CODE_ADDR)
+    offset = struct.unpack(">I", header[index * 4:index * 4 + 4])[0]
+    size = sizes[index]
+    if size % 32:
+        padded = (size + 31) & ~31
+        # (Kamek may already have padded the file itself, but not the size.)
+        if not offset + size <= len(data) <= offset + padded:
+            sys.exit("the mod's DOL section is not 32-byte sized and not at the end of the DOL")
+        data += bytes(offset + padded - len(data))
+        struct.pack_into(">I", data, 0x90 + index * 4, padded)
+        dol.write_bytes(bytes(data))
+        size = padded
+    end = CODE_ADDR + size
+    if end > STATE_ADDR:
+        sys.exit(f"mod code ends at {end:#x}, past the state block at {STATE_ADDR:#x}")
+    if any(a and a + s > APPLOADER_LIMIT for a, s in zip(addresses, sizes)) or end > APPLOADER_LIMIT:
+        sys.exit(f"a DOL section ends above {APPLOADER_LIMIT:#x}: a retail Wii's apploader refuses it")
+    print(f"mod code: {CODE_ADDR:#x}-{end:#x} ({end - CODE_ADDR:#x} of {STATE_ADDR - CODE_ADDR:#x} bytes)")
+
+
+def wbfs():
+    WBFS.parent.mkdir(parents=True, exist_ok=True)
+    run([WIT, "copy", BUILD / "smg1", WBFS, "--wbfs", f"--id={GAME_ID}", f"--name={GAME_NAME}", "--overwrite", "-q"])
+    print(f"wrote {WBFS}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("targets", nargs="*", help="wbfs")
+    parser.add_argument("-D", dest="defines", action="append", default=[])
+    parser.add_argument("--check", metavar="DIR", help="compile and link into DIR only")
+    parser.add_argument("--src", action="append", default=[], help="extra source (with --check)")
+    args = parser.parse_args()
+    if set(args.targets) - {"wbfs"}:
+        parser.error("the only target is wbfs")
+    if args.check and args.targets or args.src and not args.check:
+        parser.error("--check builds no wbfs; --src needs --check")
+    # The WBFS goes onto the real Wii: release builds only, or the on-screen
+    # frame timing (MP_PROFILE), never debug or test options.
+    if "wbfs" in args.targets and any(d.split("=")[0] != "MP_PROFILE" for d in args.defines):
+        parser.error("wbfs is for the real Wii: no -D options (except MP_PROFILE)")
+
+    ext = externals()
+    out = Path(args.check).resolve() if args.check else BUILD
+    objects = compile_all(args.defines, out / "obj" if args.check else OBJ, args.src)
+    run([KAMEK, *objects, f"-static={CODE_ADDR:#x}", f"-externals={ext}",
+         f"-input-dol={BUILD / 'main.orig.dol'}", f"-output-dol={out / 'main.dol'}"])
+    check_size(out / "main.dol")
+    if args.check:
+        return
+    # The extracted game always holds the latest build: Dolphin test runs
+    # boot it directly, and "wbfs" packs it.
+    shutil.copyfile(BUILD / "main.dol", BUILD / "smg1" / "sys" / "main.dol")
+    if "wbfs" in args.targets:
+        wbfs()
+
+
+if __name__ == "__main__":
+    main()

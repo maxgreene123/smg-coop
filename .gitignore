@@ -1,0 +1,12 @@
+# The game, its extracted files and anything built from them
+Game/
+build/
+out/
+# Third-party tools and sources (see README: Petari, Kamek, wit)
+Petari/
+tools/
+# Working folders
+agents/
+work/
+__pycache__/
+*.pyc

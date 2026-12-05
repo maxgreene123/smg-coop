@@ -1,0 +1,830 @@
+/* Debug options for test runs (scripts/dolphin-test.sh), built with
+ *   python scripts/build.py -D MP_DEBUG [options]
+ * Options (-D ...):
+ *   MP_DEBUG_STAGE=Name [MP_DEBUG_SCENARIO=N]
+ *       load that galaxy straight from the title screen (no save file needed)
+ *   MP_DEBUG_INPUT
+ *       scripted Wii Remote 2 input once player 2 appears: hold the Nunchuk
+ *       stick up, then press A (player 2 should walk, then jump; player 1
+ *       should stay put)
+ *   MP_DEBUG_PAUSE
+ *       scripted pause menu: open the settings page and change settings
+ *   MP_DEBUG_FEATURES
+ *       player 2 walks off and teleports back (button 1), loses a life
+ *       point (meter), dies (respawns at player 1); then player 1 dies
+ *       (respawns at player 2)
+ *   MP_DEBUG_POWERUP
+ *       player 2 is put on the stage's first power-up item (then, if still
+ *       caged, given a Bee Mushroom as the item would): player 2 (not
+ *       player 1) should change form, not parked by its own cutscene
+ *   MP_DEBUG_TRAVEL
+ *       player 1 is put on a launch star and shakes Wii Remote 1: player 2
+ *       should vanish, travel along and reappear beside player 1
+ *   MP_DEBUG_WARP (with MP_WARP)
+ *       scripted pause menu: the Warp row's next destination (Good Egg 1)
+ *   MP_DEBUG_TURN
+ *       Wii Remote 2's D-pad turns player 2's camera half a circle, to look
+ *       where player 1's camera does not (clipping)
+ *   MP_DEBUG_AIMING=VTABLE [MP_DEBUG_AIMING_NEAR=d] [MP_DEBUG_AIMING_FAR=d]
+ *   [MP_DEBUG_AIMING_OFF]
+ *       debug_aiming.cpp: player 2 is put beside the nearest enemy with that
+ *       vtable and player 1 far away, then the other way round: the enemy
+ *       should face/chase/shoot the nearer player (aiming.cpp); _OFF builds
+ *       without aiming.cpp's hooks, for A/B runs
+ *   MP_DEBUG_HAZARD [MP_DEBUG_HAZARD_WHO=1|2] [MP_DEBUG_HAZARD_ONLY=kind]
+ *   [MP_DEBUG_HAZARD_SHOCK]
+ *       debug_hazards.cpp: a player (default player 2) is held in the path
+ *       of each long hazard in the stage, the other far away; logs
+ *       "[mp] hazard RESULT <kind>: held pN touched F frames, hit H"
+ *   MP_DEBUG_WATER_LOOK=N [MP_DEBUG_WATER_FRAME=T]
+ *       from t=T (default 420): Wii Remote 2's D-pad right for N frames
+ *       (player 2's camera turns 2.5 degrees a frame) and Wii Remote 1's
+ *       D-pad right pressed twice (the game's camera turns a step each,
+ *       where it may): to look at water beside the players. Negative N:
+ *       D-pad left, -N frames
+ *   MP_DEBUG_WATER_LOG (split.cpp)
+ *       logs the first 16 screen-mapped texture matrices changed for a
+ *       split half: the packet, the half, where in the display list
+ *   MP_DEBUG_WATER_OFF (split.cpp)
+ *       leaves screen-mapped texture matrices, indirect particles and
+ *       second-pass mirrors alone (the bug, to compare)
+ *   MP_DEBUG_PIT
+ *       t=1100: both players are put high in the air; player 1 is killed
+ *       (as a pit would) at t=1105 and player 2 at t=1110: each should come
+ *       back above where the other last stood (near the ground, not high
+ *       up), lives 3/3, and no further deaths
+ *   MP_DEBUG_AREAS=1..7
+ *       areas.cpp and air meter tests (see debug_areas.cpp)
+ *   MP_DEBUG_COLLIDE
+ *       t=1100: player 2 is put inside player 1: they should move apart to
+ *       about 80 units. t=1200: player 2 is put 140 units behind player 1
+ *       (along player 2's camera; still on Good Egg's start pad) and, once
+ *       the camera has settled, walks into them (stick up, t=1320-1360):
+ *       player 2 should push player 1 along and never pass through (about
+ *       80 apart, "ahead" stays negative, player 1's position changes)
+ *   MP_DEBUG_SPLIT=N
+ *       start with split screen mode N (0 off, 1 30 fps, 2 60 fps)
+ *   MP_DEBUG_SCREEN
+ *       logs where both players show on screen through each camera, and
+ *       the way back from the screen to the world (screenpos.cpp)
+ *   MP_DEBUG_STORY=1|2|3 (cutscenes.cpp; t = frames since player 2 appeared)
+ *       1  a cutscene started by an object from t=1200 to t=1320: player 2
+ *          sits out (hidden) and joins beside player 1 after it
+ *       2  a conversation from t=1200 to t=1390 while Wii Remote 2's stick
+ *          is pushed (t=1240-1360): player 2 listens (talk state, stays
+ *          put), then jumps at t=1420
+ *       3  the stage's first Power Star waits at its spot (t=1200) and
+ *          player 2 is put on it from t=1300: player 1 is pulled onto it and
+ *          takes it, player 2 sits out the star-get, the stage clears
+ *   MP_DEBUG_BOSS_X=x MP_DEBUG_BOSS_Y=y MP_DEBUG_BOSS_Z=z [MP_DEBUG_BOSS_FRAME=N]
+ *   [MP_DEBUG_BOSS2_X/Y/Z, MP_DEBUG_BOSS3_X/Y/Z]
+ *       put player 1 at that spot (a boss arena), player 2 beside, at t=N
+ *       (default 900) once player 1 stands and nothing is parked and no
+ *       cutscene runs; then at the second and third spots two seconds apart;
+ *       Wii Remote 1's A is pressed through cutscenes (boss talk)
+ *   [MP_DEBUG_BOSS_P2_X/Y/Z]
+ *       then player 2 at that spot, apart from player 1, every 10 seconds
+ * Every debug build logs both players' positions once a second, each
+ * cutscene's start and end, and gives both players the spin (story-locked;
+ * debug runs start with no save).
+ */
+#include "mp.hpp"
+
+#ifdef MP_DEBUG
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioHolder.hpp"
+#include "Game/System/WPad.hpp"
+#include "Game/System/WPadHolder.hpp"
+#include "Game/System/WPadStick.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/Util/DemoUtil.hpp"
+#include "Game/Util/ObjUtil.hpp"
+#include "Game/Util/SequenceUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
+#include "Game/Util/SceneUtil.hpp"
+#include "Game/System/GameDataFunction.hpp"
+#include "Game/System/GameSystemObjHolder.hpp"
+#include "Game/Demo/DemoDirector.hpp"
+#include "Game/Util/EventUtil.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
+#include "kamek.h"
+#include <revolution/os.h>
+
+#define STRINGIFY(x) #x
+#define TO_STRING(x) STRINGIFY(x)
+
+#ifndef MP_DEBUG_SCENARIO
+#define MP_DEBUG_SCENARIO 1
+#endif
+#define DEBUG_STAGE_FRAME 1900  // the title screen is up by then
+#ifdef MP_DEBUG_POWERUP
+#include "Game/MapObj/MorphItemObjNeo.hpp"
+#include "Game/Player/MarioAccess.hpp"
+#include "Game/System/WPadHVSwing.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+
+// MorphItemObjNeo's vtable entry for init: remember the stage's power-ups.
+static void initPowerUp(MorphItemObjNeo* item, const JMapInfoIter& iter) {
+    MpState* state = mpState();
+
+    item->MorphItemObjNeo::init(iter);
+    if (state->debug.starCount < MP_DEBUG_STARS) {
+        state->debug.stars[state->debug.starCount++] = item;
+    }
+}
+
+kmWritePointer(0x80585BBC, initPowerUp);
+kmWritePointer(0x80599A34, initPowerUp);  // MorphItemNeoBee
+
+// Player 2 is put on the stage's first power-up: player 2 should get it.
+static void debugPowerUp(MpState* state) {
+    u32 t = state->debug.stageFrames;
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+
+    if (t == 1200) {
+        for (u32 i = 0; i < state->debug.starCount; i++) {
+            LiveActor* item = state->debug.stars[i];
+            bool usable = !MR::isDead(item) && !MR::isHiddenModel(item) &&
+                          *reinterpret_cast< u32* >(item) == 0x80599A28;  // a visible Bee Mushroom
+            OSReport("[mp] power-up %u %p (%d %d %d) dead %d hidden %d usable %d\n", i, item, (int)item->mPosition.x,
+                     (int)item->mPosition.y, (int)item->mPosition.z, MR::isDead(item), MR::isHiddenModel(item), usable);
+            if (state->debug.star == nullptr && usable) {
+                state->debug.star = item;
+            }
+        }
+    }
+    // Player 2 beside the caged Bee Mushroom (not inside the cage), spins
+    // (Wii Remote 2 shake) to break the cage, then steps onto the mushroom.
+    if (state->debug.star != nullptr && t >= 1200 && t < 1260) {
+        LiveActor* item = state->debug.star;
+        TVec3f up(-item->mGravity.x, -item->mGravity.y, -item->mGravity.z);
+        TVec3f side(up.y, -up.x, 0.0f);  // any direction across "up"
+        if (side.squared() < 0.01f) {
+            side.set(0.0f, up.z, -up.y);
+        }
+        side.setLength(130.0f);
+        TVec3f pos = item->mPosition;
+        pos += side;
+        pos += up * 20.0f;
+        mpWarpPlayer(p2, pos);
+    }
+    if (state->debug.star != nullptr && t >= 1270 && t < 1500 && t % 30 < 3) {
+        WPad* pad2 = MR::getWPad(1);
+        pad2->mCorePadSwing->mIsSwing = true;
+        pad2->mCorePadSwing->mIsTriggerSwing = true;
+    }
+    if (state->debug.star != nullptr && t >= 1500 && t < 1700 && t % 20 == 0) {
+        mpWarpPlayer(p2, state->debug.star->mPosition);
+    }
+    // The item still caged (no spin got through): give player 2 the Bee
+    // Mushroom as touching it would (lives.cpp: the item's status change
+    // as player 2), so player 2's own transformation cutscene runs.
+    if (t == 1800 && p2->mPlayerMode == 0) {
+        // (Not the "first Bee Mushroom" explanation: it turns the player to
+        // face the item that touched them, and there is none here.)
+        MR::onGameEventFlagBeeMarioAtFirst();
+        mpActAsPlayer2(MarioAccess::changeItemStatus, 2);  // 2: Bee
+        OSReport("[mp] debug: player 2 gets a Bee Mushroom\n");
+    }
+    if (t >= 1180 && t < 2400 && t % 60 == 0) {
+        OSReport("[mp] t=%u p1 mode %u | p2 mode %u parked %d (%d %d %d)\n", t, p1->mPlayerMode, p2->mPlayerMode,
+                 state->player2Parked, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+    }
+}
+#endif
+#if defined(MP_DEBUG_TRAVEL) || defined(MP_DEBUG_APART)
+#include "Game/MapObj/SuperSpinDriver.hpp"
+#include "Game/System/WPadHVSwing.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+
+// SuperSpinDriver's vtable entry for init: remember the stage's launch stars.
+static void initLaunchStar(SuperSpinDriver* star, const JMapInfoIter& iter) {
+    MpState* state = mpState();
+
+    star->SuperSpinDriver::init(iter);
+    if (state->debug.starCount < MP_DEBUG_STARS) {
+        state->debug.stars[state->debug.starCount++] = star;
+    }
+}
+
+kmWritePointer(0x8058FF98, initLaunchStar);
+#endif
+
+#ifdef MP_DEBUG_APART
+// Player 2 goes to the launch star farthest from player 1 (far from player
+// 1's camera: the game clipped everything there by player 1's camera).
+static void debugApart(MpState* state) {
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    LiveActor* farthest = nullptr;
+    f32 best = 0.0f;
+
+    if (state->debug.stageFrames != 1100) {
+        return;
+    }
+    for (u32 i = 0; i < state->debug.starCount; i++) {
+        f32 d = state->debug.stars[i]->mPosition.squared(p1->mPosition);
+        if (d > best && !MR::isDead(state->debug.stars[i])) {
+            best = d;
+            farthest = state->debug.stars[i];
+        }
+    }
+    if (farthest != nullptr) {
+        TVec3f pos = farthest->mPosition;
+        pos -= farthest->mGravity * 300.0f;  // above it
+        mpWarpPlayer(state->player2, pos);
+        OSReport("[mp] debug: player 2 put at launch star %p, %d units from player 1\n", farthest,
+                 (int)farthest->mPosition.distance(p1->mPosition));
+    }
+}
+#endif
+#ifdef MP_DEBUG_TRAVEL
+static void debugTravel(MpState* state) {
+    u32 t = state->debug.stageFrames;
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+    WPad* pad1 = MR::getWPad(0);
+
+    if (t == 1200) {
+        for (u32 i = 0; i < state->debug.starCount; i++) {
+            LiveActor* star = state->debug.stars[i];
+            OSReport("[mp] launch star %u %p (%d %d %d) dead %d\n", i, star, (int)star->mPosition.x,
+                     (int)star->mPosition.y, (int)star->mPosition.z, MR::isDead(star));
+            if (state->debug.star == nullptr && !MR::isDead(star)) {
+                state->debug.star = star;
+            }
+        }
+        if (state->debug.star != nullptr) {
+            mpWarpPlayer(p1, state->debug.star->mPosition);
+            OSReport("[mp] debug: player 1 put on launch star %p\n", state->debug.star);
+        }
+    }
+    if (state->debug.star != nullptr && t >= 1210 && t < 1240) {
+        mpWarpPlayer(p1, state->debug.star->mPosition);  // stay on it until captured
+    }
+    // Shake now and then: the star captures player 1, the next shake fires.
+    if (state->debug.star != nullptr && t >= 1210 && t < 1600 && t % 40 < 5) {
+        pad1->mCorePadSwing->mIsSwing = true;
+        pad1->mCorePadSwing->mIsTriggerSwing = true;
+    }
+    if (state->debug.star != nullptr && t >= 1200 && t < 2400 && t % 30 == 0) {
+        OSReport("[mp] t=%u p1 (%d %d %d) bound %d ground %d | p2 (%d %d %d) parked %d\n", t,
+                 (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->_934,
+                 p1->getMovementStates()._1, (int)p2->mPosition.x, (int)p2->mPosition.y,
+                 (int)p2->mPosition.z, state->player2Parked);
+    }
+}
+#endif
+
+#ifdef MP_DEBUG_SCREEN
+#include "Game/Util/CameraUtil.hpp"
+#include "Game/Util/ScreenUtil.hpp"
+
+// A player's screen position through the current camera, and how far the
+// way back to the world (at the same depth) lands from them.
+static void logScreenPosition(MpState* state, const char* camera, s32 index, MarioActor* player) {
+    TVec2f screen;
+    TVec3f back;
+    bool visible = MR::calcScreenPosition(&screen, player->mPosition);
+
+    MR::calcWorldPositionFromScreen(&back, screen, MR::calcCameraDistanceZ(player->mPosition));
+    OSReport("[mp] f=%u %s camera: p%d at (%d %d) visible %d, back off by %d (screen width %d, split %d)\n",
+             state->debug.frame, camera, index, (int)screen.x, (int)screen.y, visible,
+             (int)back.distance(player->mPosition), MR::getScreenWidth(), state->split.active);
+}
+
+static void debugScreen(MpState* state) {
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+
+    if (state->debug.stageFrames % 120 != 60 || state->player2Parked) {
+        return;
+    }
+    mpUsePlayer1View();
+    logScreenPosition(state, "p1", 1, p1);
+    logScreenPosition(state, "p1", 2, state->player2);
+    mpUsePlayer2View();
+    if (state->split.p2ViewSet) {
+        logScreenPosition(state, "p2", 1, p1);
+        logScreenPosition(state, "p2", 2, state->player2);
+    }
+    mpUsePlayer1View();
+}
+#endif
+
+// Every cutscene's start and end (DemoDirector::_34 is the kind: 1 stops
+// the scene, 2 moves player 1, 3 a conversation; _2C the starter).
+static void logCutscenes(MpState* state) {
+    DemoDirector* director;
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+
+    if (!MR::isExistSceneObj(SceneObj_DemoDirector)) {
+        return;
+    }
+    director = MR::getSceneObj< DemoDirector >(SceneObj_DemoDirector);
+    if (director->mIsActive == state->debug.demoActive) {
+        return;
+    }
+    state->debug.demoActive = director->mIsActive;
+    if (director->mIsActive) {
+        OSReport("[mp] t=%u cutscene starts: type %ld starter %p (p1 %p p2 %p) p2 parked %d\n", state->debug.stageFrames,
+                 director->_34, director->_2C, p1, state->player2, state->player2Parked);
+    } else {
+        OSReport("[mp] t=%u cutscene ends: p1 (%d %d %d) hidden %d bound %d\n", state->debug.stageFrames,
+                 (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->_482, p1->_934);
+    }
+}
+
+#ifdef MP_DEBUG_BOSS_X
+#ifndef MP_DEBUG_BOSS_FRAME
+#define MP_DEBUG_BOSS_FRAME 900
+#endif
+#define BOSS_STEP_FRAMES 120  // between two spots
+
+// The spots player 1 is put at, in order (a switch area that wakes the
+// boss up, then the arena...).
+static const f32 cBossSpots[][3] = {
+    { MP_DEBUG_BOSS_X, MP_DEBUG_BOSS_Y, MP_DEBUG_BOSS_Z },
+#ifdef MP_DEBUG_BOSS2_X
+    { MP_DEBUG_BOSS2_X, MP_DEBUG_BOSS2_Y, MP_DEBUG_BOSS2_Z },
+#endif
+#ifdef MP_DEBUG_BOSS3_X
+    { MP_DEBUG_BOSS3_X, MP_DEBUG_BOSS3_Y, MP_DEBUG_BOSS3_Z },
+#endif
+};
+
+// Put the players at a boss (once a stage): the first spot once player 1
+// stands on the ground (just after the fly-in, the landing jump's speed
+// would carry both off the arena), each next one two seconds later, while
+// nothing is parked and no cutscene runs.
+static void debugBoss(MpState* state) {
+    MpDebug* debug = &state->debug;
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    u32 step = debug->bossStep;
+
+#ifdef MP_DEBUG_BOSS_P2_X
+    // Once the last spot is reached: player 2 apart from player 1 (in the
+    // way of the boss's attacks), again every 10 seconds.
+    if (step >= sizeof(cBossSpots) / sizeof(cBossSpots[0]) && !state->player2Parked && !MR::isDemoActive() &&
+        debug->stageFrames % 600 == 0) {
+        TVec3f spot(MP_DEBUG_BOSS_P2_X, MP_DEBUG_BOSS_P2_Y, MP_DEBUG_BOSS_P2_Z);
+        mpWarpPlayer(state->player2, spot);
+        OSReport("[mp] t=%u debug: player 2 put apart, %d units from player 1\n", debug->stageFrames,
+                 (int)spot.distance(p1->mPosition));
+    }
+#endif
+    if (step >= sizeof(cBossSpots) / sizeof(cBossSpots[0]) || state->player2Parked || MR::isDemoActive()) {
+        return;
+    }
+    if (step == 0 ? debug->stageFrames < MP_DEBUG_BOSS_FRAME || !p1->getMovementStates()._1
+                  : debug->stageFrames < debug->bossFrame + BOSS_STEP_FRAMES) {
+        return;
+    }
+    TVec3f pos(cBossSpots[step][0], cBossSpots[step][1], cBossSpots[step][2]);
+    debug->bossStep++;
+    debug->bossFrame = debug->stageFrames;
+    mpWarpPlayer(p1, pos);
+    mpWarpBeside(state->player2, p1);
+    OSReport("[mp] t=%u debug: players put at the boss, spot %u (%d %d %d)\n", debug->stageFrames, step, (int)pos.x,
+             (int)pos.y, (int)pos.z);
+}
+#endif
+
+#ifdef MP_DEBUG_STORY
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/LiveActor/HitSensor.hpp"
+#include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioState.hpp"
+#include "Game/Scene/GameSceneFunction.hpp"
+#include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/ModelUtil.hpp"
+
+#define POWER_STAR_VTABLE 0x80587430    // __vt__9PowerStar
+#define POWER_STAR_NRV_WAIT 0x806A0BF0  // NrvPowerStar::PowerStarNrvWait::sInstance
+#define TEST_DEMO_NAME "mpStoryTest"
+
+static void logStory(MpState* state, const char* what) {
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+
+    OSReport("[mp] story t=%u %s: demo %d starget %d | p1 (%d %d %d) | p2 parked %d hidden %d talk %d (%d %d %d)\n",
+             state->debug.stageFrames, what, MR::isDemoActive(), GameSceneFunction::isExecStageClearDemo(),
+             (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, state->player2Parked, p2->_482,
+             p2->getMario()->isStatusActive(MarioStatus_Talk), (int)p2->mPosition.x, (int)p2->mPosition.y,
+             (int)p2->mPosition.z);
+}
+
+// The first live actor that is not a player (test 1's cutscene starter), or
+// the stage's first Power Star (test 3).
+static LiveActor* findActor(MpState* state, bool powerStar) {
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        LiveActor* actor = group->getActor(i);
+        if (powerStar ? *reinterpret_cast< u32* >(actor) == POWER_STAR_VTABLE && actor->getSensor("body") != nullptr
+                      : actor != p1 && actor != state->player2 && !MR::isDead(actor)) {
+            return actor;
+        }
+    }
+    return nullptr;
+}
+
+static void debugStory(MpState* state) {
+    u32 t = state->debug.stageFrames;
+
+#if MP_DEBUG_STORY == 1
+    if (t == 1200) {
+        state->debug.star = findActor(state, false);
+        if (state->debug.star != nullptr) {
+            OSReport("[mp] story: cutscene by %p starts %d\n", state->debug.star,
+                     MR::tryStartDemoWithoutCinemaFrame(state->debug.star, TEST_DEMO_NAME));
+        }
+    }
+    if (t == 1320 && state->debug.star != nullptr) {
+        MR::endDemo(state->debug.star, TEST_DEMO_NAME);
+        OSReport("[mp] story: cutscene ends\n");
+    }
+    if (t >= 1190 && t < 1500 && t % 10 == 0) {
+        logStory(state, "cutscene test");
+    }
+#elif MP_DEBUG_STORY == 2
+    // (Wii Remote 2's input: debugInput.)
+    if (t == 1200) {
+        MR::startTalkingSequence(MR::getMarioHolder()->getMarioActor());
+        OSReport("[mp] story: conversation starts\n");
+    }
+    if (t == 1390) {
+        MR::endTalkingSequence(MR::getMarioHolder()->getMarioActor());
+        OSReport("[mp] story: conversation ends\n");
+    }
+    if (t >= 1190 && t < 1460 && t % 10 == 0) {
+        logStory(state, "conversation test");
+    }
+#elif MP_DEBUG_STORY == 3
+    if (t == 1200) {
+        LiveActor* star = findActor(state, true);
+        state->debug.star = star;
+        if (star != nullptr) {
+            star->makeActorAppeared();
+            MR::showModel(star);
+            MR::validateHitSensors(star);
+            star->setNerve(reinterpret_cast< const Nerve* >(POWER_STAR_NRV_WAIT));
+            OSReport("[mp] story: power star %p at (%d %d %d)\n", star, (int)star->mPosition.x, (int)star->mPosition.y,
+                     (int)star->mPosition.z);
+        } else {
+            OSReport("[mp] story: no power star in this stage\n");
+        }
+    }
+    if (state->debug.star != nullptr && t >= 1300 && t < 2600 && t % 10 == 0 && !state->player2Parked) {
+        mpWarpPlayer(state->player2, state->debug.star->getSensor("body")->mPosition);
+    }
+    if (!state->debug.storyStarGet && GameSceneFunction::isExecStageClearDemo()) {
+        state->debug.storyStarGet = true;
+        OSReport("[mp] story t=%u: star get started\n", t);
+    }
+    if (t >= 1290 && t < 3000 && t % 10 == 0) {
+        logStory(state, "star test");
+    }
+#endif
+}
+#endif
+
+#ifdef MP_DEBUG_COLLIDE
+// Player 2 inside player 1, then walking into player 1 from behind (along
+// player 2's camera direction, where "stick up" walks).
+static void debugCollide(MpState* state) {
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+    u32 t = state->debug.stageFrames;
+    TVec3f forward(state->split.p2Forward[0], state->split.p2Forward[1], state->split.p2Forward[2]);
+
+    if (state->player2Parked) {
+        return;
+    }
+    if (t == 1100) {
+        mpWarpPlayer(p2, p1->mPosition);
+        OSReport("[mp] debug: player 2 put inside player 1\n");
+    }
+    if (t == 1200) {
+        TVec3f pos = p1->mPosition;
+        pos -= forward * 140.0f;
+        mpWarpPlayer(p2, pos);
+        OSReport("[mp] debug: player 2 put 140 behind player 1, walks into them\n");
+    }
+    if (t >= 1100 && t <= 1420 && (t % 10 == 0 || (t >= 1320 && t < 1370 && t % 2 == 0))) {
+        TVec3f apart = p2->mPosition - p1->mPosition;
+        OSReport("[mp] t=%u collide: %d apart, player 2 ahead by %d, p1 (%d %d %d)\n", t, (int)apart.length(),
+                 (int)apart.dot(forward), (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z);
+    }
+}
+#endif
+
+#ifdef MP_DEBUG_PIT
+// Both players fall "into a pit" one after the other.
+static void debugPit(MpState* state) {
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+    u32 t = state->debug.stageFrames;
+
+    if (state->player2Parked) {
+        return;
+    }
+    if (t == 1100) {
+        TVec3f up = -p1->getAirGravityVec();
+        TVec3f pos = p1->mPosition;
+        pos += up * 3000.0f;
+        OSReport("[mp] debug: both players put 3000 up from (%d %d %d)\n", (int)p1->mPosition.x, (int)p1->mPosition.y,
+                 (int)p1->mPosition.z);
+        mpWarpPlayer(p1, pos);
+        pos += up * 200.0f;
+        mpWarpPlayer(p2, pos);
+    }
+    if (t == 1105) {
+        p1->forceKill(0);
+        OSReport("[mp] debug: player 1 killed\n");
+    }
+    if (t == 1110) {
+        p2->forceKill(0);
+        OSReport("[mp] debug: player 2 killed\n");
+    }
+    if (t >= 1090 && t <= 1300 && (t % 10 == 0 || (t >= 1100 && t <= 1116))) {
+        OSReport("[mp] t=%u pit: p1 (%d %d %d) p2 (%d %d %d) pending %d %d lives %ld/%ld\n", t, (int)p1->mPosition.x,
+                 (int)p1->mPosition.y, (int)p1->mPosition.z, (int)p2->mPosition.x, (int)p2->mPosition.y,
+                 (int)p2->mPosition.z, state->respawnPending[0], state->respawnPending[1],
+                 GameDataFunction::getPlayerLeft(), state->player2Lives);
+    }
+}
+#endif
+
+// Press buttons on a Wii Remote for this frame (trigger: newly pressed).
+static void pressPad(s32 channel, u32 buttons, bool trigger) {
+    u32* words = mpPadButtons(channel);  // [1] held, [2] just pressed
+
+    if (words != nullptr) {
+        words[1] |= buttons;
+        if (trigger) {
+            words[2] |= buttons;
+        }
+    }
+}
+
+// The stage goes away (player2.cpp): forget its objects.
+void mpDebugSceneEnd() {
+    MpDebug* debug = &mpState()->debug;
+
+#ifdef MP_DEBUG_AREAS
+    mpDebugAreasSceneEnd();
+#endif
+    debug->starCount = 0;
+    debug->star = nullptr;
+    debug->demoActive = false;
+    debug->bossStep = 0;
+    debug->storyStarGet = false;
+}
+
+void mpDebugFrame() {
+    MpState* state = mpState();
+
+    state->debug.frame++;
+#ifdef MP_DEBUG_STAGE
+    if (state->debug.frame == DEBUG_STAGE_FRAME) {
+        OSReport("[mp] debug: loading %s scenario %d\n", TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
+        MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
+    }
+#endif
+
+    if (state->player2 == nullptr) {
+        state->debug.stageFrames = 0;
+        return;
+    }
+    state->debug.stageFrames++;
+    if (state->debug.stageFrames == 10) {
+        // Debug runs have no save: give both players the spin (story-locked).
+        MR::setPlayerSwingPermission(true);
+        state->player2->_EEB = true;
+    }
+#ifdef MP_DEBUG_TRAVEL
+    debugTravel(state);
+#endif
+#ifdef MP_DEBUG_POWERUP
+    debugPowerUp(state);
+#endif
+#ifdef MP_DEBUG_APART
+    debugApart(state);
+#endif
+#ifdef MP_DEBUG_COLLIDE
+    debugCollide(state);
+#endif
+#ifdef MP_DEBUG_AREAS
+    mpDebugAreasFrame(state->debug.stageFrames);
+#endif
+#ifdef MP_DEBUG_PIT
+    debugPit(state);
+#endif
+    mpDebugAiming(state);  // debug_aiming.cpp (MP_DEBUG_AIMING)
+    mpHazardDebugFrame();  // debug_hazards.cpp (MP_DEBUG_HAZARD)
+#ifdef MP_DEBUG_SCREEN
+    debugScreen(state);
+#endif
+    logCutscenes(state);
+    {
+        // Player 2's life, hidden, parked and split state: logged when they change.
+        MarioActor* p2 = state->player2;
+        u32 watch = p2->mHealth | p2->_482 << 8 | state->player2Parked << 9 | state->split.active << 10 |
+                    p2->isEnableNerveChange() << 11;
+        if (watch != state->debug.lastWatch) {
+            state->debug.lastWatch = watch;
+            OSReport("[mp] t=%u p2 life %u hidden %d parked %d free %d | split %d (%d %d %d), %d from p1\n",
+                     state->debug.stageFrames, p2->mHealth, p2->_482, state->player2Parked, p2->isEnableNerveChange(),
+                     state->split.active, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z,
+                     (int)p2->mPosition.distance(MR::getMarioHolder()->getMarioActor()->mPosition));
+        }
+    }
+#ifdef MP_DEBUG_BOSS_X
+    debugBoss(state);
+#endif
+#ifdef MP_DEBUG_STORY
+    debugStory(state);
+#endif
+    if (state->debug.stageFrames % 20 == 0 && state->debug.stageFrames >= 600 && state->debug.stageFrames < 2400) {
+        MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+        MarioActor* p2 = state->player2;
+        OSReport("[mp] t=%u p1 nrv %p step %d ground %d hidden %d demo %d opening %d | p2 nrv %p step %d ground %d hidden %d parked %d\n",
+                 state->debug.stageFrames, p1->mSpine->mCurrNerve, p1->mSpine->mStep, p1->getMovementStates()._1, p1->_482,
+                 MR::isDemoActive(), MR::isStageStateScenarioOpeningCamera(), p2->mSpine->mCurrNerve, p2->mSpine->mStep,
+                 p2->getMovementStates()._1, p2->_482, state->player2Parked);
+    }
+    if (state->debug.stageFrames % 120 == 0) {
+        OSReport("[mp] t=%u helpers chose player 2 %u times\n", state->debug.stageFrames, state->debug.targetPlayer2);
+    }
+    if (state->debug.stageFrames % 60 == 0) {
+        MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+        MarioActor* p2 = state->player2;
+        OSReport("[mp] t=%u p1 %p (%d %d %d) p2 %p (%d %d %d)\n", state->debug.stageFrames, p1,
+                 (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p2,
+                 (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+    }
+}
+
+// After the Wii Remotes are read: scripted input.
+static void debugInput() {
+#ifdef MP_DEBUG_BOSS_X
+    // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
+    // A moves the talk on (pressed, then held a few frames: the talk state
+    // looks for a held A).
+    if (mpState()->player2 != nullptr && MR::isDemoActive() && mpState()->debug.stageFrames % 20 < 4) {
+        pressPad(0, KPAD_A, mpState()->debug.stageFrames % 20 == 0);
+    }
+#endif
+#ifdef MP_DEBUG_FEATURES
+    MpState* features = mpState();
+    u32 ft = features->debug.stageFrames;
+    WPad* pad2 = MR::getWPad(1);
+
+    if (features->player2 != nullptr && pad2 != nullptr) {
+        MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+        if (ft >= 1100 && ft < 1160) {
+            pad2->mStick->mStick.y = 1.0f;
+            pad2->mStick->mSpeed = 1.0f;
+        }
+        if (ft == 1220) {
+            pressPad(1, KPAD_1, true);
+            OSReport("[mp] debug: player 2 presses 1\n");
+        }
+        if (ft == 1300) {
+            features->player2->decLife(0);
+            OSReport("[mp] debug: player 2 hurt\n");
+        }
+        if (ft == 1340) {
+            MR::incCoin(1);  // a coin: heals both players
+            OSReport("[mp] debug: coin\n");
+        }
+        if (ft == 1400) {
+            features->player2->forceKill(0);
+            OSReport("[mp] debug: player 2 killed\n");
+        }
+        if (ft == 1550) {
+            p1->forceKill(0);
+            OSReport("[mp] debug: player 1 killed\n");
+        }
+        if (ft >= 1100 && ft < 1700 && ft % 20 == 0) {
+            OSReport("[mp] t=%u p1 (%d %d %d) life %u | p2 (%d %d %d) life %u pending %d %d lives %ld/%ld\n", ft,
+                     (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->mHealth,
+                     (int)features->player2->mPosition.x, (int)features->player2->mPosition.y,
+                     (int)features->player2->mPosition.z, features->player2->mHealth,
+                     features->respawnPending[0], features->respawnPending[1],
+                     GameDataFunction::getPlayerLeft(), features->player2Lives);
+        }
+    }
+#endif
+#ifdef MP_DEBUG_PAUSE
+    // Pause, open the settings page, choose "Player 2", turn split screen
+    // off on the way, back to the titles, unpause.
+    // The game pauses once + has been held for 12 frames.
+    if (mpState()->debug.stageFrames >= 1300 && mpState()->debug.stageFrames < 1315) {
+        pressPad(0, KPAD_PLUS, true);
+    }
+    switch (mpState()->debug.stageFrames) {
+    case 1400: pressPad(0, KPAD_2, true); break;  // 2: settings
+    case 1460: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen off
+    case 1520: pressPad(0, KPAD_DOWN, true); break;  // down: Player 2
+    case 1580: pressPad(0, KPAD_RIGHT, true); break;  // right: player 2 off
+    case 1640: pressPad(0, KPAD_LEFT, true); break;  // left: player 2 on
+    case 1700: pressPad(0, KPAD_UP, true); break;  // up: split screen
+    case 1760: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen on
+    case 1820: pressPad(0, KPAD_2, true); break;  // 2: titles
+    case 1880: pressPad(0, KPAD_PLUS, true); break;  // +: unpause
+    }
+#endif
+#if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 2
+    {
+        u32 st = mpState()->debug.stageFrames;
+        WPad* storyPad = MR::getWPad(1);
+        if (storyPad != nullptr && st >= 1240 && st < 1360) {
+            storyPad->mStick->mStick.y = 1.0f;
+            storyPad->mStick->mSpeed = 1.0f;
+        }
+        if (st >= 1420 && st < 1430) {
+            pressPad(1, KPAD_A, st == 1420);
+        }
+    }
+#endif
+#ifdef MP_DEBUG_TURN
+    if (mpState()->debug.stageFrames >= 1100 && mpState()->debug.stageFrames < 1172) {
+        pressPad(1, KPAD_LEFT, false);
+    }
+#endif
+#ifdef MP_DEBUG_COLLIDE
+    if (mpState()->debug.stageFrames >= 1320 && mpState()->debug.stageFrames < 1360 && MR::getWPad(1) != nullptr) {
+        MR::getWPad(1)->mStick->mStick.x = 0.0f;
+        MR::getWPad(1)->mStick->mStick.y = 1.0f;
+        MR::getWPad(1)->mStick->mSpeed = 1.0f;
+    }
+#endif
+#ifdef MP_DEBUG_WATER_LOOK
+#ifndef MP_DEBUG_WATER_FRAME
+#define MP_DEBUG_WATER_FRAME 420
+#endif
+    // Both cameras turn towards the water beside the players.
+    if (mpState()->player2 != nullptr) {
+        s32 since = mpState()->debug.stageFrames - MP_DEBUG_WATER_FRAME;
+        s32 frames = MP_DEBUG_WATER_LOOK;
+        u32 button = frames < 0 ? KPAD_LEFT : KPAD_RIGHT;
+        if (frames < 0) {
+            frames = -frames;
+        }
+        if (since >= 0 && since < frames) {
+            pressPad(1, button, false);
+        }
+        if (since == 0 || since == 60) {
+            pressPad(0, button, true);
+        }
+    }
+#endif
+#ifdef MP_DEBUG_WARP
+    // Pause (+ held), settings (2), down to Warp, next destination, 1: go.
+    if (mpState()->debug.stageFrames >= 1300 && mpState()->debug.stageFrames < 1315) {
+        pressPad(0, KPAD_PLUS, true);
+    }
+    switch (mpState()->debug.stageFrames) {
+    case 1400: pressPad(0, KPAD_2, true); break;
+    case 1440: pressPad(0, KPAD_DOWN, true); break;
+    case 1480: pressPad(0, KPAD_DOWN, true); break;
+    case 1520: pressPad(0, KPAD_DOWN, true); break;
+    case 1560: pressPad(0, KPAD_RIGHT, true); break;
+    case 1620:
+        pressPad(0, KPAD_1, true);
+        OSReport("[mp] debug: warp\n");
+        break;
+    }
+#endif
+#ifdef MP_DEBUG_INPUT
+    MpState* state = mpState();
+    u32 t = state->debug.stageFrames;
+    WPad* pad = MR::getWPad(1);  // not swapped: only player 2's update swaps
+
+    if (state->player2 == nullptr || pad == nullptr) {
+        return;
+    }
+    // Stage intro first (about 10 s), then walk for 2 s, then jump.
+    if (t >= 900 && t < 1020) {
+        pad->mStick->mStick.x = 0.0f;
+        pad->mStick->mStick.y = 1.0f;
+        pad->mStick->mSpeed = 1.0f;
+    }
+    if (t >= 1080 && t < 1090) {
+        pressPad(1, KPAD_A, t == 1080);
+    }
+#endif
+}
+
+// Replaces GameSystem::update's call to GameSystemObjHolder::update, which
+// reads the Wii Remotes: scripted input goes in afterwards.
+static void updateSystemObjects(GameSystemObjHolder* holder) {
+    holder->update();
+    debugInput();
+}
+
+kmCall(0x80399C24, updateSystemObjects);
+#endif

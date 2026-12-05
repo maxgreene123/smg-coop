@@ -1,0 +1,178 @@
+/* Respawn at partner ("Respawn: At partner" setting): a player who would
+ * die (no health left, crushed, burnt, fallen off, swallowed by a black
+ * hole...) loses one of their lives (lives.cpp) and reappears with full
+ * health above where the other player last stood (so two players falling
+ * into a pit together do not respawn above each other in mid-air and fall
+ * again), while the other player is alive. With no
+ * lives left, player 1 gets the game's own miss and player 2 sits out the
+ * stage. Otherwise (partner down too) the game's own miss happens.
+ *
+ * Death starts either at MarioActor::forceKill (falling out of the stage
+ * and other instant kills) or by switching to one of MarioActor's game-over
+ * nerves; both are caught before the game-over state runs (which would
+ * start the miss: event camera, game-over demo). The respawn itself waits
+ * for the start of the player's next update (player2.cpp), outside Mario's
+ * own state code. Death areas (pits) also catch player 2 (they only check
+ * player 1).
+ */
+#include "kamek.h"
+#include "mp.hpp"
+#include "Game/AreaObj/DeathArea.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioHolder.hpp"
+#include <revolution/os.h>
+
+#define RESPAWN_HEIGHT 250.0f  // above the partner's safe spot
+#define SAFE_FRAMES 30         // standing this long makes a spot safe (not a ledge brushed in a fall)
+
+static bool isGameOverNerve(const Nerve* nerve) {
+    return nerve == &NrvMarioActor::MarioActorNrvGameOver::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverAbyss::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverAbyss2::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverFire::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverBlackHole::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverNonStop::sInstance ||
+           nerve == &NrvMarioActor::MarioActorNrvGameOverSink::sInstance;
+}
+
+// 0 = player 1, 1 = player 2, -1 = not a player.
+static s32 playerIndex(const LiveActor* actor) {
+    MpState* state = mpState();
+
+    if (state->player2 == nullptr) {
+        return -1;
+    }
+    if (actor == state->player2) {
+        return 1;
+    }
+    if (actor == MR::getMarioHolder()->getMarioActor()) {
+        return 0;
+    }
+    return -1;
+}
+
+// A player is about to die: respawn instead? (marks the respawn)
+static bool catchDeath(const LiveActor* actor) {
+    MpState* state = mpState();
+    s32 index = playerIndex(actor);
+    MarioActor* partner;
+
+    if (index < 0 || !state->settings.respawnAtPartner || state->player2Parked) {
+        return false;
+    }
+    partner = index == 0 ? state->player2 : MR::getMarioHolder()->getMarioActor();
+    if (state->respawnPending[index ^ 1] || !partner->isEnableNerveChange()) {
+        return false;  // the partner is down too: the game's miss
+    }
+    if (!state->respawnPending[index]) {
+        // A respawn costs the player a life (lives.cpp).
+        if (!mpSpendLife(index)) {
+            if (index == 0) {
+                return false;  // player 1 out of lives: the game's miss
+            }
+            OSReport("[mp] player 2 down with no lives left: out for this stage\n");
+            return true;  // player 2 sits out (player2.cpp parks them)
+        }
+        OSReport("[mp] player %d down: respawning at partner\n", index + 1);
+    }
+    state->respawnPending[index] = true;
+    return true;
+}
+
+// Replaces LiveActor::setNerve (two instructions: mSpine->setNerve).
+static void setNerve(LiveActor* actor, const Nerve* nerve) {
+    if (isGameOverNerve(nerve) && catchDeath(actor)) {
+        return;
+    }
+    actor->mSpine->setNerve(nerve);
+}
+
+kmBranch(0x80165824, setNerve);
+
+// MarioActor::forceKill's first instruction (overwritten below), then the
+// rest of it.
+static asm void forceKillOriginal(register MarioActor* actor, register u32 type) {
+    nofralloc
+    stwu r1, -80(r1)
+    lis r12, 0x802B
+    ori r12, r12, 0x8838  // MarioActor::forceKill + 4
+    mtctr r12
+    bctr
+}
+
+static void forceKill(MarioActor* actor, u32 type) {
+    if (actor->isEnableNerveChange() && catchDeath(actor)) {
+        return;
+    }
+    forceKillOriginal(actor, type);
+}
+
+kmBranch(0x802B8834, forceKill);
+
+// Before each player's update: remember where they stand (on the ground,
+// free, alive) and which way is up there.
+void mpRememberSafeSpot(MarioActor* actor, s32 index) {
+    MpState* state = mpState();
+    const TVec3f& gravity = actor->getAirGravityVec();
+
+    if (!actor->getMovementStates()._1 || actor->_934 || actor->_482 || !actor->isEnableNerveChange() ||
+        state->respawnPending[index]) {
+        state->standFrames[index] = 0;
+        return;
+    }
+    if (state->standFrames[index] < SAFE_FRAMES) {
+        state->standFrames[index]++;
+        return;
+    }
+    state->safeSpot[index][0] = actor->mPosition.x;
+    state->safeSpot[index][1] = actor->mPosition.y;
+    state->safeSpot[index][2] = actor->mPosition.z;
+    state->safeUp[index][0] = -gravity.x;
+    state->safeUp[index][1] = -gravity.y;
+    state->safeUp[index][2] = -gravity.z;
+    state->safeSpotSet[index] = true;
+}
+
+// At the start of a player's update: carry out a pending respawn.
+void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
+    MpState* state = mpState();
+    s32 other = index ^ 1;
+    TVec3f pos;
+
+    if (!state->respawnPending[index]) {
+        return;
+    }
+    state->respawnPending[index] = false;
+    actor->getMario()->closeStatus(nullptr);  // out of damage/falling states
+    actor->mHealth = actor->mMaxHealth;
+    actor->mVelocity.zero();
+    // Straight above where the partner last stood: beside them could be
+    // over lava or a pit, and the partner may be in the air (falling into
+    // the same pit). "Above" is against the gravity field there (Mario's
+    // getAirGravityVec; getGravityVec follows the floor's slope).
+    if (state->safeSpotSet[other]) {
+        pos.set(state->safeSpot[other][0] + state->safeUp[other][0] * RESPAWN_HEIGHT,
+                state->safeSpot[other][1] + state->safeUp[other][1] * RESPAWN_HEIGHT,
+                state->safeSpot[other][2] + state->safeUp[other][2] * RESPAWN_HEIGHT);
+    } else {
+        pos = partner->mPosition;
+        pos -= partner->getAirGravityVec() * RESPAWN_HEIGHT;
+    }
+    mpWarpPlayer(actor, pos);
+}
+
+// DeathArea's vtable entry for movement: death areas (the bottomless pits
+// below planets) only check player 1; check player 2 too.
+static void moveDeathArea(DeathArea* area) {
+    MarioActor* player2 = mpActivePlayer2();
+
+    area->DeathArea::movement();
+    if (player2 != nullptr && area->getDeathType() == DeathArea::DeathType_Any &&
+        area->isInVolume(player2->mPosition)) {
+        player2->forceKill(0);  // respawn, or the game's miss (forceKill above)
+    }
+}
+
+kmWritePointer(0x80550F44, moveDeathArea);

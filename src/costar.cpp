@@ -1,0 +1,53 @@
+/* The co-star (a second player pointing with Wii Remote 2) is off while
+ * player 2 plays: Wii Remote 2 controls player 2, and its A button would
+ * also make player 1 jump, or hold enemies, when its pointer is on them.
+ * The three MR::isStarPointerPointing2P* checks report "not pointing";
+ * with player 2 off or away (parked), the co-star works as usual.
+ */
+#include "kamek.h"
+#include "mp.hpp"
+
+// Each original's first instruction (overwritten by the hooks below), then
+// the rest of it.
+static asm bool pointing2POriginal(register const LiveActor*, register const char*, register bool, register bool) {
+    nofralloc
+    stwu r1, -32(r1)
+    lis r12, 0x803F
+    ori r12, r12, 0xAEE0  // MR::isStarPointerPointing2P + 4
+    mtctr r12
+    bctr
+}
+
+static asm bool pointing2POnPressOriginal(register const LiveActor*, register const char*, register bool, register bool) {
+    nofralloc
+    stwu r1, -32(r1)
+    lis r12, 0x803F
+    ori r12, r12, 0xAF98  // MR::isStarPointerPointing2POnPressButton + 4
+    mtctr r12
+    bctr
+}
+
+static asm bool pointing2POnTriggerOriginal(register const LiveActor*, register const char*, register bool, register bool) {
+    nofralloc
+    stwu r1, -32(r1)
+    lis r12, 0x803F
+    ori r12, r12, 0xB050  // MR::isStarPointerPointing2POnTriggerButton + 4
+    mtctr r12
+    bctr
+}
+
+static bool pointing2P(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
+    return mpActivePlayer2() == nullptr && pointing2POriginal(actor, strength, touch, noShoot);
+}
+
+static bool pointing2POnPress(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
+    return mpActivePlayer2() == nullptr && pointing2POnPressOriginal(actor, strength, touch, noShoot);
+}
+
+static bool pointing2POnTrigger(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
+    return mpActivePlayer2() == nullptr && pointing2POnTriggerOriginal(actor, strength, touch, noShoot);
+}
+
+kmBranch(0x803FAEDC, pointing2P);
+kmBranch(0x803FAF94, pointing2POnPress);
+kmBranch(0x803FB04C, pointing2POnTrigger);
