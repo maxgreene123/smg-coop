@@ -1,5 +1,12 @@
 # Super Mario Galaxy (USA) 2-player co-op: plan and test checklist
 
+## Resume here (state on 2026-12-05, evening)
+- Everything is merged, tested and pushed to https://github.com/maxgreene123/smg-coop. No agents running, no sandboxes.
+- `build/smg1` holds the release build of the current code. The WBFS in `out/` is older than the code: rebuild it (`python scripts/build.py wbfs`) when the user asks for a Wii build.
+- Next work, in order: `docs/WIP.md` items 1 and 2 (underwater tint in Luigi's half, blue band at the split line), then the untested items 5 to 10.
+- Start with `CLAUDE.md`, then this file, then `docs/WIP.md`. Working test commands: `docs/test-recipes.md`.
+- The user's Dolphin play profile is `build/dolphin-play`; their test session uses `build/testplay-disc` and `build/dolphin-testplay`. Hands off all three.
+
 Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Remote 1) is the game's own Mario. Player 2 (Wii Remote 2 + Nunchuk) is a second MarioActor playing Luigi. No PC or online parts.
 
 ## Layout
