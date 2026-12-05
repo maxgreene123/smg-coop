@@ -1,0 +1,80 @@
+/* The "Welcome to the Galaxy!" banner with split screen.
+ *
+ * Full-screen 2D layouts are drawn over the whole screen and clipped to the
+ * half being drawn (split.cpp), so a banner centred on the screen comes out
+ * cut in two: its left part in player 1's half, its right part in player
+ * 2's. The banner (ScenarioStarter's "Welcome" layout, shown as the fly-in
+ * lands, when player 2 has just joined and the screen splits) is instead
+ * drawn once in each half, at half size, centred in that half: each player
+ * sees the whole banner in their own picture.
+ *
+ * The layout is drawn twice with its panes placed for each half: the
+ * layout's view matrix (nw4r::lyt::DrawInfo, the parent of the root pane)
+ * scales it by a half around the screen centre and moves it to the half's
+ * centre, and its pane matrices are recalculated before each draw (its
+ * animations keep running untouched). In the 30 fps split mode the scissor
+ * keeps only the copy of the half being drawn; in the 60 fps mode the 2D
+ * pass covers both halves and both copies show.
+ */
+#include "kamek.h"
+#include "mp.hpp"
+#include "Game/Screen/LayoutActor.hpp"
+#include "Game/Screen/LayoutManager.hpp"
+#include "Game/Util/LayoutUtil.hpp"
+#include <nw4r/lyt/drawInfo.h>
+#include <nw4r/lyt/layout.h>
+
+// The banner's name (MR::createSimpleLayout's first argument in
+// ScenarioStarter::init, a string in main.dol): "Welcome表示".
+#define WELCOME_LAYOUT_NAME 0x8056376D
+
+// A half's centre in layout units (layouts are LAYOUT_HALF_WIDTH * 2 wide,
+// centred on the screen).
+#define HALF_CENTRE (LAYOUT_HALF_WIDTH * 0.5f)
+
+// The layout's view matrix: scaled around the screen centre, then moved
+// sideways.
+static void setLayoutView(nw4r::lyt::DrawInfo* info, f32 scale, f32 x) {
+    f32(*m)[4] = info->mViewMtx.m;
+
+    m[0][0] = scale;
+    m[0][1] = 0.0f;
+    m[0][2] = 0.0f;
+    m[0][3] = x;
+    m[1][0] = 0.0f;
+    m[1][1] = scale;
+    m[1][2] = 0.0f;
+    m[1][3] = 0.0f;
+    m[2][0] = 0.0f;
+    m[2][1] = 0.0f;
+    m[2][2] = 1.0f;
+    m[2][3] = 0.0f;
+}
+
+// Draw a full-screen layout once per half, at half size.
+static void drawInEachHalf(const LayoutActor* layout) {
+    LayoutManager* manager = layout->mLayoutManager;
+    nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
+
+    setLayoutView(info, 0.5f, -HALF_CENTRE);
+    manager->mLayout->CalculateMtx(*info);
+    layout->LayoutActor::draw();
+    setLayoutView(info, 0.5f, HALF_CENTRE);
+    manager->mLayout->CalculateMtx(*info);
+    layout->LayoutActor::draw();
+    // Back to the whole screen (calcAnim recalculates from here next frame).
+    setLayoutView(info, 1.0f, 0.0f);
+    manager->mLayout->CalculateMtx(*info);
+}
+
+// SimpleLayout's vtable entry for draw (every frame, shown or not).
+static void drawSimpleLayout(const LayoutActor* layout) {
+    if (mpState()->split.active && layout->mName == reinterpret_cast< const char* >(WELCOME_LAYOUT_NAME) &&
+        !MR::isDead(layout)) {
+        drawInEachHalf(layout);
+        return;
+    }
+    layout->LayoutActor::draw();
+}
+
+kmWritePointer(0x805C48C0, drawSimpleLayout);

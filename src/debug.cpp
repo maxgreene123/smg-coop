@@ -1,5 +1,7 @@
 /* Debug options for test runs (scripts/dolphin-test.sh), built with
  *   python scripts/build.py -D MP_DEBUG [options]
+ * One test option per build (plus the stage, the split mode and boss
+ * spots): every test at once does not fit the mod's 64 KB.
  * Options (-D ...):
  *   MP_DEBUG_STAGE=Name [MP_DEBUG_SCENARIO=N]
  *       load that galaxy straight from the title screen (no save file needed)

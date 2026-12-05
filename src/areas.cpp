@@ -1,4 +1,5 @@
-/* Areas, hazards and stood-on objects that only looked at player 1.
+/* Areas and stood-on objects that only looked at player 1 (hazards.cpp
+ * has the hazards).
  *
  * Mario's own update reads most areas at its own position (water, gravity,
  * 2D sections, lava and other floors, quicksand, checkpoints), so those
@@ -6,8 +7,6 @@
  * (MarioHolder's actor: player 1) from the object's side:
  *   - switch areas (hidden coins, cannons, gravity zones, stairs...);
  *   - stood-on objects (collapsing tiles, waiting platforms, flip panels);
- *   - long hazards whose one hit sensor follows player 1 (fire bars...);
- *   - black holes, which stopped swallowing after a respawn;
  *   - invisible walls (CollisionArea), which only pushed player 1 out;
  *   - "Death" floors, which killed player 1 whoever touched them;
  *   - the player light (dark rooms, caves), shared by both players.
@@ -180,91 +179,6 @@ static void moveFlipPanel(LiveActor* panel) {
 }
 
 kmWritePointer(0x805803FC, moveFlipPanel);
-
-/* --- hazards -------------------------------------------------------------- */
-
-/* Long hazards (fire bars, flame guns, lava geysers and prominences, fire
- * jets, rotating and searching beams, Bowser's shock waves, sandstorms,
- * fountains, rain clouds, Mecha-Bowser minis' fire, moving crystal cages)
- * move their one hit sensor, every frame, to the point of the hazard
- * nearest player 1 (their updateHitSensor reads MR::getPlayerPos): player 2
- * touching them anywhere else was never hit. The game's updateHitSensor now
- * runs for player 1, then as player 2, and the nearer result stays, or
- * each in turn when both touch (mpHazardFollowsPlayer2, hazards_more.cpp).
- * They only place the sensor, and FlameGun/Sandstorm its radius.
- */
-#define VTABLE_UPDATE_HIT_SENSOR 20  // LiveActor's vtable entry (offset 0x50)
-
-// A hazard whose updateHitSensor follows player 1 (US addresses).
-static bool isPlayerTrackingHazard(const LiveActor* host) {
-    u32 update = (*reinterpret_cast< u32* const* >(host))[VTABLE_UPDATE_HIT_SENSOR];
-    return update == 0x80063DEC ||  // KoopaShockWave
-           update == 0x8007F468 ||  // TombSpider (Tarantox: every sensor at the player's depth)
-           update == 0x8011E0C0 ||  // MechanicKoopaMini (fire)
-           update == 0x8013C818 ||  // SearchBeamer
-           update == 0x801B23AC ||  // BeamGoRoundBeam
-           update == 0x801CC384 ||  // CrystalCageMoving
-           update == 0x801D9D18 ||  // FireBar
-           update == 0x801DB4BC ||  // FirePressureRadiate
-           update == 0x801DC0C4 ||  // FlameGun
-           update == 0x801DE9F4 ||  // FountainBig
-           update == 0x801F0E3C ||  // LavaGeyser
-           update == 0x801F3878 ||  // LavaProminenceTriple
-           update == 0x80219AFC ||  // RainCloud
-           update == 0x80220050;    // Sandstorm
-}
-
-// Replaces HitSensorInfo::update's (virtual) call of the host's
-// updateHitSensor, for sensors placed by their host.
-static void updateHitSensor(LiveActor* host, HitSensor* sensor) {
-    MpPlayerScope saved;
-    TVec3f position1;
-    f32 radius1;
-    f32 distance1;
-    f32 distance2;
-
-    host->updateHitSensor(sensor);
-    if (mpActivePlayer2() == nullptr || !isPlayerTrackingHazard(host)) {
-        return;
-    }
-    position1 = sensor->mPosition;
-    radius1 = sensor->mRadius;
-    distance1 = position1.squared(*MR::getPlayerCenterPos());
-
-    mpEnterPlayer2(&saved);
-    host->updateHitSensor(sensor);
-    distance2 = sensor->mPosition.squared(*MR::getPlayerCenterPos());
-    mpLeavePlayer2(&saved);
-
-    if (!mpHazardFollowsPlayer2(host, radius1 > sensor->mRadius ? radius1 : sensor->mRadius, distance1, distance2)) {
-        sensor->mPosition = position1;
-        sensor->mRadius = radius1;
-    }
-}
-
-kmCall(0x80163A5C, updateHitSensor);
-
-// Black holes: one that swallows a player switches to its "demo" state
-// (only a sound) and never swallows anything again, which in one player is
-// the end (the miss restarts the stage). With a respawn (respawn.cpp) the
-// stage goes on, so it does so only when the swallowed player really
-// entered the game's black hole miss. Replaces BlackHole::attackSensor's
-// MR::isSensorPlayer, asked once a sensor was swallowed.
-static bool isSwallowedForGood(const HitSensor* sensor) {
-    MpState* state = mpState();
-    LiveActor* host;
-
-    if (!MR::isSensorPlayer(sensor)) {
-        return false;
-    }
-    host = sensor->mHost;
-    if (state->player2 == nullptr || (host != state->player2 && host != MR::getMarioHolder()->getMarioActor())) {
-        return true;
-    }
-    return host->isNerve(&NrvMarioActor::MarioActorNrvGameOverBlackHole::sInstance);
-}
-
-kmCall(0x801B8150, isSwallowedForGood);
 
 /* --- invisible walls ------------------------------------------------------ */
 

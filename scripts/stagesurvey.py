@@ -2,7 +2,7 @@
 """Count the game's object placements over every stage archive, to rank
 which enemies and objects matter most for co-op.
 
-    python -I scripts/stagedump.py [--find TEXT] [--top N] [--reads] [--galaxies]
+    python -I scripts/stagesurvey.py [--find TEXT] [--top N] [--reads] [--galaxies]
 
 Reads every StageData/*.arc (Yaz0 + RARC + BCSV placement tables, with
 scripts/stagedata.py's reader) and counts each object name in the

@@ -7,8 +7,9 @@
  * its own camera (split.cpp) and the game's "is Luigi" flag says what
  * player 2 is.
  *
- * Both players: button 1 teleports to the partner, and a player who would
- * die respawns at the partner (respawn.cpp). The two never hit each other,
+ * A player who would die respawns at the partner (respawn.cpp). In debug
+ * and test builds (MP_DEBUG, MP_WARP) button 1 teleports a player to the
+ * partner; release builds have no teleport. The two never hit each other,
  * but they are solid to each other: bodies that overlap push each other
  * apart.
  *
@@ -200,13 +201,19 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
     return true;
 }
 
-// Button 1 on a player's Wii Remote: go to the partner.
+// Debug and test builds: button 1 on a player's Wii Remote goes to the
+// partner (to catch up in tests; not in the release).
+#if defined(MP_DEBUG) || defined(MP_WARP)
 static void tryTeleport(MarioActor* actor, MarioActor* partner, s32 channel) {
     if ((mpPadTrigger(channel) & KPAD_1) && actor->isEnableNerveChange() && partner->isEnableNerveChange() &&
         !MR::isDemoActive()) {
         mpWarpBeside(actor, partner);
     }
 }
+#else
+inline void tryTeleport(MarioActor*, MarioActor*, s32) {
+}
+#endif
 
 // A player the other can bump into: playing, alive, bound to nothing.
 static bool isSolid(const MarioActor* player) {

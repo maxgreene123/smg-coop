@@ -1,5 +1,5 @@
 /* Scripted tests of the long hazards whose hit sensor follows a player
- * (areas.cpp, hazards_more.cpp), debug builds only:
+ * (hazards.cpp), debug builds only:
  *   python scripts/build.py -D MP_DEBUG -D MP_DEBUG_STAGE=Galaxy [-D MP_DEBUG_SCENARIO=N]
  *       -D MP_DEBUG_HAZARD [-D MP_DEBUG_HAZARD_WHO=1] [-D MP_DEBUG_HAZARD_ONLY=kind]
  * From t=1000 (t = frames since player 2 appeared), each kind of hazard the

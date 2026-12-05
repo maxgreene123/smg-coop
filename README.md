@@ -10,7 +10,6 @@ No game files here. Bring your own disc image.
 - **Split screen.** Off, 30 fps or 60 fps per half. Full screen in cutscenes.
 - **Own HUD each.** Life meter, lives counter, air meter. Coins, star bits and stars shared.
 - **Respawn at partner.** A death costs that player one life. Player returns above where partner last stood. Luigi out of lives sits out the stage.
-- **Teleport.** Button 1 jumps to partner.
 - **Solid players.** Mario and Luigi push each other. No walking through.
 - **Enemies see both.** Enemies, bosses and hazards go for the nearer player.
 - **Stage objects react to both.** Switches, collapsing tiles, invisible walls, black holes, power-ups.
@@ -22,7 +21,6 @@ No game files here. Bring your own disc image.
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi |
-| Button 1 | Teleport to partner |
 | D-pad left/right, Wii Remote 2 | Turn Luigi's camera |
 | + then button 2, Wii Remote 1 | Multiplayer settings |
 
@@ -92,11 +90,13 @@ Status and full checklist: [PLAN.md](PLAN.md).
 | `docs/testing.md` | How to test. Log format. Pass rules. |
 | `docs/test-recipes.md` | Test commands known to work. |
 | `docs/research/` | Notes per game system. Addresses, risks. |
+| `docs/WIP.md` | Open work. |
+| `drafts/` | Unmerged, untested code. |
+| `CLAUDE.md` | Rules and commands for coding agents. |
 
 ## Credits
 
 - [Petari](https://github.com/SMGCommunity/Petari): Super Mario Galaxy decompilation. Headers and symbols.
 - [Kamek](https://github.com/Treeki/Kamek): linker and hook macros (`include/kamek.h`).
-- Nebula Co-Op: idea of aiming enemies at the nearer player.
 
 Not affiliated with Nintendo. No Nintendo code or assets in this repo.

@@ -216,7 +216,7 @@ void mpLeavePlayer2(const MpPlayerScope* saved);
 void mpActAsPlayer2(void (*action)(s32), s32 arg);
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
 void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
-// hazards_more.cpp: whether a hazard's sensor (radius) follows player 2 this
+// hazards.cpp: whether a hazard's sensor (radius) follows player 2 this
 // frame, from each player's squared distance to where it would put it.
 bool mpHazardFollowsPlayer2(const LiveActor* host, f32 radius, f32 distance1, f32 distance2);
 // input.cpp: a Wii Remote's buttons, never swapped (call outside player 2's

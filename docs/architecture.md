@@ -48,13 +48,13 @@ Need the original function after a `kmBranch`? Trampoline: replay its first inst
 | `boot.cpp` | Reserve memory. Zero `MpState`. |
 | `frame.cpp` | Frame-loop hooks: before update, before calcAnim. |
 | `input.cpp` | `MR::getWPad` swaps remotes 1 and 2 inside player 2's scope. Raw button reads. |
-| `player2.cpp` | Create player 2. Park and unpark. Teleport. Players push each other apart. No binding to objects for player 2. Star handoff. |
+| `player2.cpp` | Create player 2. Park and unpark. Teleport (debug and test builds only). Players push each other apart. No binding to objects for player 2. Star handoff. |
 | `flyin.cpp` | Player 2 flies in beside player 1 at stage start. |
 | `interaction.cpp` | Player 2 is "the player" during any message or collision that involves player 2. |
 | `targeting.cpp` | Game's movement helpers aim at the nearer player. |
 | `aiming.cpp` | Enemy and boss logic that reads the player directly sees the nearer player. |
-| `areas.cpp` | Switch areas, stood-on objects, long hazards, black holes, invisible walls, death floors, player light. |
-| `hazards_more.cpp` | Electric rails. Turn-taking when both players touch one hazard. |
+| `areas.cpp` | Switch areas, stood-on objects, invisible walls, death floors, player light. |
+| `hazards.cpp` | Long hazards and electric rails hit either player. Turn-taking when both touch one. Black holes survive a respawn. |
 | `bosses.cpp` | Per-boss fixes: Major Burrows, Bomb Boos, airship cannon shells. |
 | `cutscenes.cpp` | Player 2 sits out cutscenes and the star get. Listens in conversations. |
 | `respawn.cpp` | Catch a death, spend a life, respawn above partner's last safe spot. Pits check player 2. |
