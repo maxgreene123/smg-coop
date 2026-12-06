@@ -3,6 +3,9 @@
  * also make player 1 jump, or hold enemies, when its pointer is on them.
  * The three MR::isStarPointerPointing2P* checks report "not pointing";
  * with player 2 off or away (parked), the co-star works as usual.
+ * What player 2 does with the pointer themselves (pull stars: binds.cpp)
+ * asks mpPlayer2Pointing instead: the game's own check, through the camera
+ * of the half Wii Remote 2's pointer is in (screenpos.cpp).
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -46,6 +49,19 @@ static bool pointing2POnPress(const LiveActor* actor, const char* strength, bool
 
 static bool pointing2POnTrigger(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
     return mpActivePlayer2() == nullptr && pointing2POnTriggerOriginal(actor, strength, touch, noShoot);
+}
+
+// Wii Remote 2's pointer is on the actor (with the pointer's reaction and
+// the rumble, as for Wii Remote 1's): 0 no, 1 in player 1's half, 2 in
+// player 2's.
+s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength) {
+    s32 half = mpPointerCamera(1) ? 2 : 1;
+
+    if (!pointing2POriginal(actor, strength, true, false)) {
+        half = 0;
+    }
+    mpPointerCamera(0);
+    return half;
 }
 
 kmBranch(0x803FAEDC, pointing2P);

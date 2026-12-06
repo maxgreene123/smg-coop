@@ -311,6 +311,12 @@ static void chooseHazards(HazardTest* test, const MarioActor* other) {
         if (kind < 0 || kind == HazardShockWave) {  // dead ones too: prominences wait dead
             continue;
         }
+        // No hit sensor: scenery, not a hazard. LavaProminenceEnvironment is
+        // LavaProminenceTriple's class (same vtable) without its "attack"
+        // sensor: hazardSpot read that sensor's position through null.
+        if (actor->mSensorKeeper == nullptr) {
+            continue;
+        }
         distance = actor->mPosition.distance(other->mPosition);
         far = distance >= TEST_APART;
         if (test->chosen[kind] == nullptr || (far && (!apart[kind] || distance < best[kind])) ||
@@ -429,6 +435,9 @@ static void testHazards(HazardTest* test, u32 t) {
         if (test->kind < 0) {
             if (local / TEST_WINDOW > 0 && nthKind(test, local / TEST_WINDOW - 1) >= 0) {
                 OSReport("[mp] hazard t=%u: all hazards tested\n", t);
+                mpDebugTestDone("hazard");
+            } else if (local == 0) {
+                mpDebugTestDone("hazard");  // none in this stage
             }
             return;
         }
@@ -584,6 +593,7 @@ static void testShockWaves(HazardTest* test, u32 t) {
     }
     if (local == SHOCK_TEST_FRAMES) {
         logResult(test, "KoopaShockWave");
+        mpDebugTestDone("hazard");
     }
 }
 #endif

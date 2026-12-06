@@ -184,7 +184,7 @@ struct MpDebug {
     bool demoActive;                   // a cutscene ran at the last check (start/end logs)
     u8 bossStep;                       // MP_DEBUG_BOSS_*: spots the players were put at
     u32 bossFrame;                     // ... the last one at this stageFrames
-    bool storyStarGet;                 // MP_DEBUG_STORY=3: the star-get has started
+    bool storyStarGet;                 // MP_DEBUG_STORY=3: the star-get has started (kept until the next stage runs: the test's end)
     u32 lastWatch;                     // player 2's life, hidden, parked and split last frame (change log)
     MpAreasDebug areas;                // debug_areas.cpp (MP_DEBUG_AREAS)
     LiveActor* aimTarget;              // MP_DEBUG_AIMING: the enemy under test
@@ -199,6 +199,13 @@ struct MpDebug {
     f32 pointerAim[2];                 // MP_DEBUG_POINTER: where Wii Remote 1 is made to point (debug_pointer.cpp)
     bool pointerAimSet;
     u32 titleFrame;                    // the frame the title screen's stage was set up at (the debug stage loads after it)
+    LiveActor* bossActor;              // MP_DEBUG_BOSS_ACTOR: the boss under watch (debug.cpp)
+    const void* bossNerve;             // ... its nerve at the last log
+    u16 bossLogs;                      // ... nerve changes logged so far
+    u16 bossWait;                      // MP_DEBUG_BOSS_COCOON: frames Tarantox's cocoon has waited
+    u32 bossPoundFrame;                // MP_DEBUG_BOSS_POUND: when player 2 was last put above the boss
+    u32 bindFrame;                     // MP_DEBUG_BINDS: the frame the target was chosen at (debug_binds.cpp)
+    bool bindCaught;                   // MP_DEBUG_BINDS_NERVE: the target reached that nerve
 };
 #endif
 
@@ -241,9 +248,12 @@ struct MpState {
     LiveActor* player2Boos[MP_PLAYER2_BOOS];  // bosses.cpp: the Bomb Boos player 2 caught with a spin...
     u8 player2BooCount;     // ... and how many of the slots are in use
     MarioActor* celebrating;  // cutscenes.cpp: the player who joins in the other's star-get, or null
+    u8 landingFrames;       // flyin.cpp: frames left in which a player 2 who missed the landing spot is put back
 #ifdef MP_PROFILE
     MpProfile profile;
 #endif
+    LiveActor* pullBeam2;   // binds.cpp: player 2's pull star beam (a GCapture) in the current stage, or null
+    u8 pullAsk;             // ... who points at the pull star being asked about (binds.cpp's ASK_*)
 };
 
 inline MpState* mpState() {
@@ -270,6 +280,7 @@ void mpSitOut(const char* what);
 void mpFollowConversation(MarioActor* player2, MarioActor* player1);
 void mpPlayer1Listens(MarioActor* player1, MarioActor* player2);  // ... and player 1 to player 2's (talk.cpp)
 bool mpPlayer2Conversation();  // cutscenes.cpp: the conversation cutscene that runs is player 2's
+void mpGuardLanding(MarioActor* player2, MarioActor* player1);  // flyin.cpp: before player 2's update, just after the fly-in
 void mpCelebrate(MarioActor* actor);  // cutscenes.cpp: before a player's update: beside the partner in their star-get
 // interaction.cpp: player 2 is "the player" (MarioHolder, input, Luigi flag)
 // between mpEnterPlayer2 and mpLeavePlayer2; nests.
@@ -289,6 +300,14 @@ bool mpIsBindHost(const MarioActor* player, const LiveActor* actor);
 bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved);
 void mpDropBind(MarioActor* actor);
 bool mpPlayer2TakesStar();  // binds.cpp: player 2 is bound to a Power Star (their star-get runs)
+void mpPullStarLetGo();     // binds.cpp: player 2's beam drops its pull star (player 2 is parked)
+// screenpos.cpp: the star pointer's camera is that of the half a Wii
+// Remote's pointer is in (0: Wii Remote 1's, the rule; 1: Wii Remote 2's,
+// for one test); true if that is player 2's half.
+bool mpPointerCamera(s32 channel);
+// costar.cpp: Wii Remote 2's pointer is on the actor, seen through the half
+// it is in: 0 no, 1 in player 1's half, 2 in player 2's.
+s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength);
 bool mpIsPlayer2Boo(const LiveActor* actor);  // bosses.cpp: a Bomb Boo on player 2's tongue catch (swung by player 2)
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
 void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
@@ -316,6 +335,7 @@ bool mpSpendLife(s32 index);   // lives.cpp: a death costs a life; false if none
 void mpDebugFrame();     // every frame, before the game's update
 void mpDebugSceneEnd();  // the stage goes away
 void mpDebugTitleStarted();  // the title screen's stage is being set up (player2.cpp)
+void mpDebugTestDone(const char* name);  // logs "[mp] test done: <name>": the scripted test is over (the test run stops there)
 void mpDebugAreasFrame(u32 stageFrames);  // debug_areas.cpp (MP_DEBUG_AREAS)
 void mpDebugAreasSceneEnd();
 void mpDebugAiming(MpState* state);  // debug_aiming.cpp (MP_DEBUG_AIMING)

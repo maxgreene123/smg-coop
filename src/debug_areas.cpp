@@ -379,9 +379,19 @@ static void testAirMeter(u32 t, MarioActor* p2) {
 
 #endif
 
+// Frames after AREAS_TEST_START at which tests 1 to 7 are over (their last
+// log window).
+static const u16 cTestFrames[] = { 120, 90, 600, 540, 120, 150, 900 };
+
+#define STRINGIFY(x) #x
+#define TO_STRING(x) STRINGIFY(x)
+
 void mpDebugAreasFrame(u32 t) {
     MarioActor* p2 = mpActivePlayer2();
 
+    if (t == AREAS_TEST_START + cTestFrames[MP_DEBUG_AREAS - 1]) {
+        mpDebugTestDone("areas " TO_STRING(MP_DEBUG_AREAS));
+    }
     if (p2 == nullptr) {
         return;
     }

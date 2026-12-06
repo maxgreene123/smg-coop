@@ -84,6 +84,10 @@ void mpDebugTalkFrame(MpState* state) {
         }
         OSReport("\n");
     }
+    // Over after the last log line (t=2200); at once with no character.
+    if (t == (debug->bindTarget != nullptr ? 2201 : 1200)) {
+        mpDebugTestDone("talk");
+    }
     target = debug->bindTarget;
     if (target == nullptr || state->player2Parked) {
         return;

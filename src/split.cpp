@@ -58,6 +58,7 @@
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/ImageEffectDirector.hpp"
 #include "Game/Screen/ImageEffectState.hpp"
+#include "Game/Screen/ImageEffectSystemHolder.hpp"
 #include "Game/System/GameSystem.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
@@ -540,6 +541,13 @@ void mpSplitBeforeCalcAnim() {
                                           (state->settings.splitScreen == SPLIT_AUTO && autoEveryFrame(split)));
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
+    }
+    // An image effect that is on when the screen splits (a cutscene ended
+    // under water or in a bloom area) would fade out over the next frames,
+    // drawn over half a picture at a time: a blue still in one half, white
+    // in the other. Off at once, before the first split frame is drawn.
+    if (split->active && MR::isExistImageEffectDirector()) {
+        MR::getImageEffectDirector()->mState->forceOff();
     }
     if (!split->active) {
         split->half = 0;

@@ -101,11 +101,41 @@ kmCall(0x800C2A20, startFlightBckWithInterpole);
 kmCall(0x800C2A70, startFlightBckWithInterpole);
 kmCall(0x800C2ABC, startFlightBckWithInterpole);
 
+// Player 2 lands FLY_SIDE beside player 1's landing spot, and some landing
+// spots are small (Melty Molten's first platform: player 2 came down past
+// its edge, into the lava). For LANDING_FRAMES after the flight: a player 2
+// who is in the air well below a player 1 who stands is put above player 1.
+#define LANDING_FRAMES 180
+#define LANDING_BELOW 250.0f   // this far below player 1's feet: missed the landing spot
+#define LANDING_ABOVE 100.0f   // put this far above player 1 (the players push apart)
+
+// Before each of player 2's updates (player2.cpp).
+void mpGuardLanding(MarioActor* player2, MarioActor* player1) {
+    MpState* state = mpState();
+    const TVec3f& gravity = player1->getAirGravityVec();
+    TVec3f pos;
+
+    if (state->landingFrames == 0) {
+        return;
+    }
+    state->landingFrames--;
+    if (!player1->getMovementStates()._1 || player2->getMovementStates()._1 ||
+        (player2->mPosition - player1->mPosition).dot(gravity) < LANDING_BELOW) {
+        return;
+    }
+    pos = player1->mPosition;
+    pos -= gravity * LANDING_ABOVE;
+    mpWarpPlayer(player2, pos);
+    state->landingFrames = 0;
+    OSReport("[mp] player 2 missed the landing spot: put above player 1\n");
+}
+
 static void endFlight() {
     MpState* state = mpState();
 
     state->player2FlyIn = false;
     state->player2Parked = false;
+    state->landingFrames = LANDING_FRAMES;
     OSReport("[mp] player 2 joins\n");
 }
 

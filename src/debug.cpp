@@ -5,8 +5,11 @@
  * Options (-D ...):
  *   MP_DEBUG_STAGE=Name [MP_DEBUG_SCENARIO=N] [MP_DEBUG_STAGE_DELAY=N]
  *       load that galaxy straight from the title screen (no save file
- *       needed), N frames (default 300) after the title screen's stage is
- *       set up. Every debug build skips the Wii strap screen at boot
+ *       needed), N frames (default 60) after the title screen's stage is
+ *       set up, or as soon after that as the title screen runs (it does
+ *       from about 37 frames; 300 was the default until 2026-12-06: dumped
+ *       frame numbers are 240 lower since). Every debug build skips the
+ *       Wii strap screen at boot
  *   MP_DEBUG_INPUT
  *       scripted Wii Remote 2 input once player 2 appears: hold the Nunchuk
  *       stick up, then press A (player 2 should walk, then jump; player 1
@@ -106,9 +109,30 @@
  *       Wii Remote 1's A is pressed through cutscenes (boss talk)
  *   [MP_DEBUG_BOSS_P2_X/Y/Z]
  *       then player 2 at that spot, apart from player 1, every 10 seconds
+ *   MP_DEBUG_END=N
+ *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
+ *       where a run with no script (a look at a stage) can stop
+ *   [MP_DEBUG_BOSS_ACTOR=VTABLE] (with MP_DEBUG_BOSS_X)
+ *       the boss: the actor with that vtable nearest player 1 once the
+ *       players are at the first spot. Logs "boss nrv N (x y z) dead D |
+ *       p1 A away life L | p2 B away life M" at each change of its nerve
+ *       (the first 150) and once a second
+ *   [MP_DEBUG_BOSS_COCOON] (Tarantox, MP_DEBUG_BOSS_ACTOR=0x8055D624)
+ *       three seconds after the gate cutscene Tarantox's cocoon breaks, as
+ *       a sling pod shot breaks it (the pods are pulled with the pointer)
+ *   [MP_DEBUG_BOSS_POUND] (Major Burrows, MP_DEBUG_BOSS_ACTOR=0x805566A8)
+ *       every five seconds player 2 is put above the boss and ground-pounds
+ *       (Nunchuk Z); the logged nerve is his state's. He should react to
+ *       player 2's ground pound (bosses.cpp): a nerve change on the frame
+ *       "player 2's ground pound lands"
  * Every debug build logs both players' positions once a second, each
  * cutscene's start and end, and gives both players the spin (story-locked;
  * debug runs start with no save).
+ * Every scripted test logs "[mp] test done: <name>" once its last step and
+ * its last log window are over (the table below; debug_*.cpp for theirs):
+ *   UNTIL='test done' sh scripts/dolphin-test.sh run SECONDS
+ * stops the run there. With MP_DEBUG_END the run ends at that t instead,
+ * whatever the test (to watch one for longer).
  */
 #include "mp.hpp"
 
@@ -126,6 +150,8 @@
 #include "Game/Util/SceneUtil.hpp"
 #include "Game/System/GameDataFunction.hpp"
 #include "Game/System/GameSystemObjHolder.hpp"
+#include "Game/System/GameSystem.hpp"
+#include "Game/System/GameSystemSceneController.hpp"
 #include "Game/Demo/DemoDirector.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Scene/LogoScene.hpp"
@@ -140,10 +166,65 @@
 #define MP_DEBUG_SCENARIO 1
 #endif
 // The debug stage is loaded this many frames after the title screen's
-// stage has been set up (its Mario created: player2.cpp tells).
+// stage has been set up (its Mario created: player2.cpp tells), or later:
+// once the title screen runs (sceneRuns).
 #ifndef MP_DEBUG_STAGE_DELAY
-#define MP_DEBUG_STAGE_DELAY 300
+#define MP_DEBUG_STAGE_DELAY 60
 #endif
+
+// When this file's scripted tests are over: the first t past the test's
+// last step and its last log window. Tests that end at no fixed t log
+// theirs themselves (MP_DEBUG_STORY=3, boss spots; debug_*.cpp).
+#if defined(MP_DEBUG_END)
+#define TEST_END MP_DEBUG_END
+#define TEST_NAME "t=" TO_STRING(MP_DEBUG_END)
+#elif defined(MP_DEBUG_FEATURES)
+#define TEST_END 1700  // the log's last line: t=1680
+#define TEST_NAME "features"
+#elif defined(MP_DEBUG_COLLIDE)
+#define TEST_END 1421
+#define TEST_NAME "collide"
+#elif defined(MP_DEBUG_PIT)
+#define TEST_END 1301
+#define TEST_NAME "pit"
+#elif defined(MP_DEBUG_INPUT)
+#define TEST_END 1300  // the jump (t=1220) has landed
+#define TEST_NAME "input"
+#elif defined(MP_DEBUG_PAUSE)
+#define TEST_END 1960  // unpaused at t=1880
+#define TEST_NAME "pause"
+#elif defined(MP_DEBUG_POWERUP)
+#define TEST_END 2400
+#define TEST_NAME "powerup"
+#elif defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 1
+#define TEST_END 1500
+#define TEST_NAME "story 1"
+#elif defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 2
+#define TEST_END 1460
+#define TEST_NAME "story 2"
+#elif defined(MP_DEBUG_AUTO)
+#define TEST_END 1960  // back to 60 fps at t=1902
+#define TEST_NAME "auto"
+#elif defined(MP_DEBUG_SCREEN)
+#define TEST_END 1320  // three rounds of lines with both players in play (t=1060, 1180, 1300)
+#define TEST_NAME "screen"
+#elif defined(MP_DEBUG_TURN)
+#define TEST_END 1260  // turned by t=1172, then a second and a half of that view
+#define TEST_NAME "turn"
+#endif
+// Another test's end counts, not the boss spots' (MP_DEBUG_HAZARD_SHOCK
+// uses them to get into Bowser's fight).
+#if defined(MP_DEBUG_BOSS_X) && !defined(TEST_END) && !defined(MP_DEBUG_STORY) && !defined(MP_DEBUG_HAZARD) && \
+    !defined(MP_DEBUG_AREAS) && !defined(MP_DEBUG_AIMING) && !defined(MP_DEBUG_BINDS) && !defined(MP_DEBUG_POINTER) && \
+    !defined(MP_DEBUG_TALK)
+#define BOSS_TEST_DONE
+#endif
+
+void mpDebugTestDone(const char* name) {
+#ifndef MP_DEBUG_END
+    OSReport("[mp] test done: %s\n", name);
+#endif
+}
 
 void mpDebugTitleStarted() {
     MpDebug* debug = &mpState()->debug;
@@ -151,6 +232,20 @@ void mpDebugTitleStarted() {
     if (debug->titleFrame == 0) {
         debug->titleFrame = debug->frame;
     }
+}
+
+#define GAME_SYSTEM_INSTANCE 0x806A1228         // SingletonHolder<GameSystem>::sInstance (US)
+#define SCENE_CONTROLLER_NRV_NORMAL 0x806A24B4  // NrvGameSystemSceneController::GameSystemSceneControllerNormal::sInstance
+#define STAGE_ASKED 0xFFFFFFFF                  // MpDebug::titleFrame once the debug stage has been asked for
+
+// A scene runs and no change of scene is under way: a stage asked for now
+// is loaded. (Asked for while the title screen is still being set up, the
+// request is lost: the set-up's next step takes its place.)
+static bool sceneRuns() {
+    const GameSystemSceneController* controller = (*reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE))->mSceneController;
+
+    return controller->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SCENE_CONTROLLER_NRV_NORMAL) &&
+           controller->mNextNerve == nullptr;
 }
 
 // Replaces LogoScene::exeStrapFadein (the first step of the Wii strap
@@ -390,6 +485,7 @@ static void logCutscenes(MpState* state) {
 #define MP_DEBUG_BOSS_FRAME 900
 #endif
 #define BOSS_STEP_FRAMES 120  // between two spots
+#define BOSS_END_FRAMES 1200  // of the fight, both players in play, until the test counts as done
 
 // The spots player 1 is put at, in order (a switch area that wakes the
 // boss up, then the arena...).
@@ -423,6 +519,17 @@ static void debugBoss(MpState* state) {
                  (int)spot.distance(p1->mPosition));
     }
 #endif
+#ifdef BOSS_TEST_DONE
+    // Done: 20 seconds in a row after the last spot (or the last cutscene
+    // since) with no cutscene and player 2 in play.
+    if (step >= sizeof(cBossSpots) / sizeof(cBossSpots[0])) {
+        if (state->player2Parked || MR::isDemoActive()) {
+            debug->bossFrame = debug->stageFrames;
+        } else if (debug->stageFrames == debug->bossFrame + BOSS_END_FRAMES) {
+            mpDebugTestDone("boss");
+        }
+    }
+#endif
     if (step >= sizeof(cBossSpots) / sizeof(cBossSpots[0]) || state->player2Parked || MR::isDemoActive()) {
         return;
     }
@@ -435,9 +542,132 @@ static void debugBoss(MpState* state) {
     debug->bossFrame = debug->stageFrames;
     mpWarpPlayer(p1, pos);
     mpWarpBeside(state->player2, p1);
+    // A player standing on moving ground (Space Junk's start planet turns)
+    // is carried along with it: Mario::moveRelativePosition would pull both
+    // straight back to where they stood. Forget the ground.
+    p1->getMario()->invalidateRelativePosition();
+    state->player2->getMario()->invalidateRelativePosition();
     OSReport("[mp] t=%u debug: players put at the boss, spot %u (%d %d %d)\n", debug->stageFrames, step, (int)pos.x,
              (int)pos.y, (int)pos.z);
 }
+
+#ifdef MP_DEBUG_BOSS_ACTOR
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+#ifdef MP_DEBUG_BOSS_COCOON
+#include "Game/Boss/TombSpider.hpp"
+#include "Game/Boss/TombSpiderActionCocoon.hpp"
+
+#define TOMB_SPIDER_NRV_ACTION_COCOON reinterpret_cast< const Nerve* >(0x8069EE28)  // NrvTombSpider::TombSpiderNrvActionCocoon::sInstance
+#define COCOON_NRV_BREAK reinterpret_cast< const Nerve* >(0x8069EEC4)  // NrvTombSpiderActionCocoon::TombSpiderActionCocoonNrvBreak::sInstance
+#define COCOON_WAIT_FRAMES 180
+#endif
+#ifdef MP_DEBUG_BOSS_POUND
+#include "Game/Boss/Dodoryu.hpp"
+#include "Game/Boss/DodoryuStateBase.hpp"
+
+#define KPAD_NUNCHUK_Z 0x2000
+#define POUND_EVERY 300   // frames between two ground pounds
+#define POUND_HEIGHT 500.0f
+#define POUND_PRESS 12    // frames after the put: Z is pressed (in the air)
+#endif
+#define BOSS_NERVE_LOGS 150
+
+// The boss under watch: the live actor with that vtable nearest player 1,
+// looked for once the players are at the first spot.
+static void debugBossActor(MpState* state) {
+    MpDebug* debug = &state->debug;
+    MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
+    MarioActor* p2 = state->player2;
+    LiveActor* boss = debug->bossActor;
+    u32 t = debug->stageFrames;
+    const void* nerve;
+
+    if (debug->bossStep == 0) {
+        return;
+    }
+    if (boss == nullptr) {
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        f32 bestDistance = 0.0f;
+
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            f32 distance = actor->mPosition.squared(p1->mPosition);
+            if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_BOSS_ACTOR && (boss == nullptr || distance < bestDistance)) {
+                boss = actor;
+                bestDistance = distance;
+            }
+        }
+        if (boss == nullptr) {
+            return;
+        }
+        debug->bossActor = boss;
+        OSReport("[mp] t=%u boss %p (vtable %08x) at (%d %d %d)\n", t, boss, MP_DEBUG_BOSS_ACTOR, (int)boss->mPosition.x,
+                 (int)boss->mPosition.y, (int)boss->mPosition.z);
+    }
+#ifdef MP_DEBUG_BOSS_POUND
+    {
+        // Major Burrows: the nerve that matters is his current state's
+        // (underground, coming up, out, hit...).
+        Dodoryu* burrows = static_cast< Dodoryu* >(boss);
+        DodoryuStateBase* burrowsState = burrows->mState[burrows->_CC];
+        nerve = burrowsState->mSpine != nullptr ? burrowsState->mSpine->mCurrNerve : nullptr;
+    }
+#else
+    nerve = boss->mSpine != nullptr ? boss->mSpine->mCurrNerve : nullptr;
+#endif
+    // Every nerve change (the first BOSS_NERVE_LOGS of them) and once a
+    // second: where the boss is, how far from each player, their health.
+    if ((nerve != debug->bossNerve && debug->bossLogs < BOSS_NERVE_LOGS) || t % 60 == 0) {
+        if (nerve != debug->bossNerve) {
+            debug->bossLogs++;
+        }
+        debug->bossNerve = nerve;
+        OSReport("[mp] t=%u boss nrv %p (%d %d %d) dead %d | p1 %d away life %u | p2 %d away life %u parked %d\n", t, nerve,
+                 (int)boss->mPosition.x, (int)boss->mPosition.y, (int)boss->mPosition.z, MR::isDead(boss),
+                 (int)boss->mPosition.distance(p1->mPosition), p1->mHealth, (int)boss->mPosition.distance(p2->mPosition),
+                 p2->mHealth, state->player2Parked);
+    }
+#ifdef MP_DEBUG_BOSS_COCOON
+    // Tarantox stays in its cocoon until a sling pod is shot at it (pulled
+    // and let go with the pointer: not scripted). Once the players have
+    // stood inside the planet for three seconds, the cocoon breaks as a
+    // shot breaks it (TombSpiderActionCocoon::receiveOtherMsg).
+    if (boss->isNerve(TOMB_SPIDER_NRV_ACTION_COCOON) && !MR::isDemoActive() && !state->player2Parked) {
+        if (++debug->bossWait == COCOON_WAIT_FRAMES) {
+            static_cast< TombSpider* >(boss)->mActionCocoon->setNerve(COCOON_NRV_BREAK);
+            OSReport("[mp] t=%u debug: Tarantox's cocoon breaks\n", t);
+        }
+    }
+#endif
+#ifdef MP_DEBUG_BOSS_POUND
+    // Player 2 is put above the boss and ground-pounds (Nunchuk Z in the
+    // air: debugInput), again and again: Major Burrows should react to
+    // player 2's ground pound as to player 1's (bosses.cpp).
+    if (!MR::isDemoActive() && !state->player2Parked && !MR::isDead(boss) && t >= debug->bossFrame + 240 &&
+        t >= debug->bossPoundFrame + POUND_EVERY) {
+        TVec3f pos = boss->mPosition;
+        pos -= boss->mGravity * POUND_HEIGHT;
+        mpWarpPlayer(p2, pos);
+        p2->getMario()->invalidateRelativePosition();
+        debug->bossPoundFrame = t;
+        OSReport("[mp] t=%u debug: player 2 put %d above the boss, ground-pounds\n", t, (int)POUND_HEIGHT);
+    }
+    if (debug->bossPoundFrame != 0 && t < debug->bossPoundFrame + 120 && !state->player2Parked) {
+        MpPlayerScope saved;
+        bool landed;
+
+        mpEnterPlayer2(&saved);
+        landed = MR::isPlayerHipDropLand();
+        mpLeavePlayer2(&saved);
+        if (landed) {
+            OSReport("[mp] t=%u player 2's ground pound lands, %d from the boss (state %lu nrv %p)\n", t,
+                     (int)boss->mPosition.distance(p2->mPosition), static_cast< Dodoryu* >(boss)->_CC, nerve);
+        }
+    }
+#endif
+}
+#endif
 #endif
 
 #ifdef MP_DEBUG_STORY
@@ -513,6 +743,11 @@ static void debugStory(MpState* state) {
         logStory(state, "conversation test");
     }
 #elif MP_DEBUG_STORY == 3
+    // The stage after the star-get (the dome) has been running for 2 seconds.
+    if (t == 120 && state->debug.storyStarGet) {
+        state->debug.storyStarGet = false;
+        mpDebugTestDone("story 3");
+    }
     if (t == 1200) {
         LiveActor* star = findActor(state, true);
         state->debug.star = star;
@@ -645,7 +880,12 @@ void mpDebugSceneEnd() {
     debug->star = nullptr;
     debug->demoActive = false;
     debug->bossStep = 0;
-    debug->storyStarGet = false;
+    // (storyStarGet stays: the next stage ends MP_DEBUG_STORY=3's test.)
+    debug->bossActor = nullptr;
+    debug->bossNerve = nullptr;
+    debug->bossLogs = 0;
+    debug->bossWait = 0;
+    debug->bossPoundFrame = 0;
 }
 
 void mpDebugFrame() {
@@ -653,8 +893,13 @@ void mpDebugFrame() {
 
     state->debug.frame++;
 #ifdef MP_DEBUG_STAGE
-    if (state->debug.titleFrame != 0 && state->debug.frame == state->debug.titleFrame + MP_DEBUG_STAGE_DELAY) {
-        OSReport("[mp] debug: loading %s scenario %d\n", TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
+    // Once: MP_DEBUG_STAGE_DELAY frames after the title screen's stage was
+    // set up, and not before its scene runs.
+    if (state->debug.titleFrame != 0 && state->debug.titleFrame != STAGE_ASKED &&
+        state->debug.frame - state->debug.titleFrame >= MP_DEBUG_STAGE_DELAY && sceneRuns()) {
+        OSReport("[mp] debug: loading %s scenario %d (%u frames after the title screen's set-up)\n", TO_STRING(MP_DEBUG_STAGE),
+                 MP_DEBUG_SCENARIO, state->debug.frame - state->debug.titleFrame);
+        state->debug.titleFrame = STAGE_ASKED;
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
     }
 #endif
@@ -711,6 +956,9 @@ void mpDebugFrame() {
     }
 #ifdef MP_DEBUG_BOSS_X
     debugBoss(state);
+#ifdef MP_DEBUG_BOSS_ACTOR
+    debugBossActor(state);
+#endif
 #endif
 #ifdef MP_DEBUG_STORY
     debugStory(state);
@@ -745,6 +993,11 @@ void mpDebugFrame() {
                  (int)(state->split.p2Forward[2] * 100.0f));
 #endif
     }
+#ifdef TEST_END
+    if (state->debug.stageFrames == TEST_END) {
+        OSReport("[mp] test done: " TEST_NAME "\n");
+    }
+#endif
 }
 
 // After the Wii Remotes are read: scripted input.
@@ -759,6 +1012,15 @@ static void debugInput() {
     if (mpState()->player2 != nullptr && MR::isDemoActive() && mpState()->debug.stageFrames % 20 < 4) {
         pressPad(0, KPAD_A, mpState()->debug.stageFrames % 20 == 0);
     }
+#if defined(MP_DEBUG_BOSS_ACTOR) && defined(MP_DEBUG_BOSS_POUND)
+    // Player 2's ground pound: Nunchuk Z, in the air above the boss.
+    if (mpState()->player2 != nullptr && mpState()->debug.bossPoundFrame != 0) {
+        u32 since = mpState()->debug.stageFrames - mpState()->debug.bossPoundFrame;
+        if (since >= POUND_PRESS && since < POUND_PRESS + 6) {
+            pressPad(1, KPAD_NUNCHUK_Z, since == POUND_PRESS);
+        }
+    }
+#endif
 #endif
 #ifdef MP_DEBUG_POWERUP
     // A Bee player 2 flies: A on Wii Remote 2 to jump, then A again in the
@@ -904,14 +1166,15 @@ static void debugInput() {
     if (state->player2 == nullptr || pad == nullptr) {
         return;
     }
-    // Stage intro first (about 10 s), then walk for 2 s, then jump.
-    if (t >= 900 && t < 1020) {
+    // Stage intro first (player 2 joins at about t=980 and stands through
+    // the landing pose), then walk for a second, then jump.
+    if (t >= 1100 && t < 1160) {
         pad->mStick->mStick.x = 0.0f;
         pad->mStick->mStick.y = 1.0f;
         pad->mStick->mSpeed = 1.0f;
     }
-    if (t >= 1080 && t < 1090) {
-        pressPad(1, KPAD_A, t == 1080);
+    if (t >= 1220 && t < 1230) {
+        pressPad(1, KPAD_A, t == 1220);
     }
 #endif
 }

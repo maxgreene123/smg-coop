@@ -15,13 +15,36 @@
  *                With MP_DEBUG_BINDS_BESIDE=d: held d units beside it,
  *                t=1200-1299, and shaking as below (Bomb Boos: the spin
  *                catches one that is near; bosses.cpp)
- *                With MP_DEBUG_BINDS_POINT as well (and WHO=1): no shaking;
- *                from t=1210 Wii Remote 1's pointer is on the target and
- *                from t=1240 its A is held (pull stars: player 1 is
- *                pulled, player 2 goes along parked; player2.cpp)
+ *                With MP_DEBUG_BINDS_POINT as well: no shaking; from t=1210
+ *                that player's pointer is on the target, where it shows in
+ *                their half through their camera, and from t=1240 their A
+ *                is held (pull stars: that player alone is pulled, by
+ *                their own beam; the other stays, never parked). WHO=3:
+ *                both at once, player 1 held on the other side (each
+ *                pulled by their own beam to the same star). "point"
+ *                lines: the pointer, the depth under it (what lies behind
+ *                the pull star), where the target shows and how deep it is
+ *                from that camera.
+ *                Before, t=1160-1199, the depth check: Wii Remote 1's
+ *                pointer is on player 1 in player 1's half and (player 2's
+ *                test) Wii Remote 2's on player 1 as player 2's half shows
+ *                them. "depth" lines: each pointer's depth beside player
+ *                1's distance from that camera (they should agree to about
+ *                a body's size, or to the ground just behind), and how far
+ *                Wii Remote 1's world position is from player 1
  *   t=1205-1700  that player's Wii Remote is shaken every 40 frames (launch
  *                and sling stars fire on a shake); not with WALK
  *   t=1500       ... and its A is pressed (poles, swings, vines: jump off)
+ * With MP_DEBUG_BINDS_FRAME=T every time above is T-1150 later (a target
+ * that only shows up in a boss fight).
+ * With MP_DEBUG_BINDS_NERVE=ADDRESS as well (and BESIDE): from that time a
+ * live target is looked for every frame until there is one (Bomb Boos come
+ * out of Bouldergeist's rocks), the times above count from then, and the
+ * holding and shaking stop once the target's nerve is that one (a caught
+ * Bomb Boo follows the player's hand: holding the player beside it would
+ * push both away). "bind: target caught" is logged then.
+ * With MP_DEBUG_BINDS_NEAR=d: only a target within d units of the spot
+ * counts (Bouldergeist's own Bomb Boos, not one elsewhere in the galaxy).
  * Every 20 frames (t=1160-2400): both players' position and bound flag,
  * whether an event camera runs on the game's camera, player 2 hidden and
  * parked, the target's nerve.
@@ -43,6 +66,7 @@ void mpDebugBindsInput() {
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/LiveActor/Spine.hpp"
+#include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
@@ -53,6 +77,7 @@ void mpDebugBindsInput() {
 #ifdef MP_DEBUG_BINDS_POINT
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #endif
 #include <revolution/os.h>
@@ -62,6 +87,9 @@ void mpDebugBindsInput() {
 #endif
 #ifndef MP_DEBUG_BINDS_UP
 #define MP_DEBUG_BINDS_UP 0.0f
+#endif
+#ifndef MP_DEBUG_BINDS_FRAME
+#define MP_DEBUG_BINDS_FRAME 1150
 #endif
 
 // The live actor with the test's vtable nearest a spot.
@@ -74,6 +102,9 @@ static LiveActor* findTarget(const TVec3f& spot) {
         LiveActor* actor = group->getActor(i);
         f32 distance = actor->mPosition.squared(spot);
         if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_BINDS && !MR::isDead(actor) &&
+#ifdef MP_DEBUG_BINDS_NEAR
+            distance < MP_DEBUG_BINDS_NEAR * MP_DEBUG_BINDS_NEAR &&
+#endif
             (best == nullptr || distance < bestDistance)) {
             best = actor;
             bestDistance = distance;
@@ -90,18 +121,30 @@ void mpDebugBindsFrame(MpState* state) {
     MarioActor* who = MP_DEBUG_BINDS_WHO == 1 ? p1 : p2;
     LiveActor* target;
 
-    if (t < 1150) {
+    if (t < MP_DEBUG_BINDS_FRAME) {
         debug->bindTarget = nullptr;  // a new stage: the last one's target is gone
         debug->bindLogs = 0;
+        debug->bindFrame = MP_DEBUG_BINDS_FRAME;
+        debug->bindCaught = false;
         return;
     }
-    if (t == 1150) {
+#ifdef MP_DEBUG_BINDS_NERVE
+    // Until one is caught: a live target, looked for again when there is
+    // none (yet) or the last one is gone.
+    if (!debug->bindCaught && !state->player2Parked && (debug->bindTarget == nullptr || MR::isDead(debug->bindTarget)) &&
+        (debug->bindTarget = findTarget(p1->mPosition)) != nullptr) {
+        debug->bindFrame = t;
+#else
+    if (t == MP_DEBUG_BINDS_FRAME) {
+#endif
 #ifdef MP_DEBUG_BINDS_X
         TVec3f spot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
 #else
         TVec3f spot = p1->mPosition;
 #endif
+#ifndef MP_DEBUG_BINDS_NERVE
         debug->bindTarget = findTarget(spot);
+#endif
         target = debug->bindTarget;
         OSReport("[mp] bind: target %p (vtable %08x)", target, MP_DEBUG_BINDS);
         if (target != nullptr) {
@@ -109,13 +152,28 @@ void mpDebugBindsFrame(MpState* state) {
         }
         OSReport("\n");
     }
+    // Over 300 frames after the last shake (t=1700; -D MP_DEBUG_END=2401 for
+    // every log line); at once with no object to test.
+    if (t == (debug->bindTarget != nullptr ? 2001 : 1200)) {
+        mpDebugTestDone("binds");
+    }
     target = debug->bindTarget;
     if (target == nullptr || state->player2Parked) {
         return;
     }
+    t -= debug->bindFrame - 1150;  // the times below: as for a target chosen at t=1150
+#ifdef MP_DEBUG_BINDS_NERVE
+    if (!debug->bindCaught && target->mSpine != nullptr &&
+        target->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(MP_DEBUG_BINDS_NERVE)) {
+        debug->bindCaught = true;
+        OSReport("[mp] bind t=%u: target caught (nerve %08x), %d from player 1, %d from player 2\n", debug->stageFrames,
+                 MP_DEBUG_BINDS_NERVE, (int)target->mPosition.distance(p1->mPosition),
+                 (int)target->mPosition.distance(p2->mPosition));
+    }
+#endif
 #if defined(MP_DEBUG_BINDS_WALK) || defined(MP_DEBUG_BINDS_BESIDE)
 #ifdef MP_DEBUG_BINDS_BESIDE
-    if (t >= 1200 && t < 1300 && !who->_934) {
+    if (t >= 1200 && t < 1300 && !debug->bindCaught) {
 #else
     if (t == 1200) {
 #endif
@@ -125,6 +183,15 @@ void mpDebugBindsFrame(MpState* state) {
         if (side.squared() < 0.01f) {
             side.set(0.0f, up.z, -up.y);
         }
+#if defined(MP_DEBUG_BINDS_POINT) && MP_DEBUG_BINDS_WHO == 2
+        // Player 2 alone points through their own camera: the target
+        // straight ahead of it (beside in an arbitrary direction it can
+        // end up below the picture, and the pointer never reaches it).
+        if (state->split.p2CameraValid) {
+            const f32* forward = state->split.p2Forward;
+            side.set(-forward[0], -forward[1], -forward[2]);
+        }
+#endif
 #ifdef MP_DEBUG_BINDS_WALK
         side.setLength(MP_DEBUG_BINDS_WALK);
 #else
@@ -132,7 +199,20 @@ void mpDebugBindsFrame(MpState* state) {
 #endif
         pos += side;
         pos += up * MP_DEBUG_BINDS_UP;
-        mpWarpPlayer(who, pos);
+        if (!who->_934) {
+            mpWarpPlayer(who, pos);
+            // (A player who stood on moving ground would be carried back to it:
+            // Mario::moveRelativePosition.)
+            who->getMario()->invalidateRelativePosition();
+        }
+#if MP_DEBUG_BINDS_WHO == 3
+        // Both: player 1 on the other side.
+        pos -= side * 2.0f;
+        if (!p1->_934) {
+            mpWarpPlayer(p1, pos);
+            p1->getMario()->invalidateRelativePosition();
+        }
+#endif
 #else
     if (t >= 1200 && t < 1260 && !who->_934) {
         TVec3f pos = target->mPosition;
@@ -140,18 +220,27 @@ void mpDebugBindsFrame(MpState* state) {
         mpWarpPlayer(who, pos);
 #endif
         if (t == 1200) {
-            OSReport("[mp] bind t=%u: player %d put on the target\n", t, MP_DEBUG_BINDS_WHO);
+            OSReport("[mp] bind t=%u: player %d put on the target\n", debug->stageFrames, MP_DEBUG_BINDS_WHO);
         }
     }
     if (t >= 1160 && t <= 2400 && t % 20 == 0) {
-        OSReport("[mp] bind t=%u p1 (%d %d %d) bound %d cam %d | p2 (%d %d %d) bound %d hidden %d parked %d | nrv %p, rush list %u %u, scopes %u, target (%d %d %d)\n", t,
+        t = debug->stageFrames;
+        OSReport("[mp] bind t=%u p1 (%d %d %d) bound %d cam %d | p2 (%d %d %d) bound %d hidden %d parked %d | nrv %p, rush list %u %u, scopes %u, target (%d %d %d), %d from p1, %d from p2, dead %d\n", t,
                  (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->_934, MR::isEventCameraActive(),
                  (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z, p2->_934, p2->_482,
                  state->player2Parked, target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, p1->_930, p2->_930, debug->bindScopes,
-                 (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z);
+                 (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z,
+                 (int)target->mPosition.distance(p1->mPosition), (int)target->mPosition.distance(p2->mPosition), MR::isDead(target));
         debug->bindScopes = 0;
     }
 }
+
+#ifdef MP_DEBUG_BINDS_POINT
+// How far in front of a camera a place is.
+static int viewDepth(const f32 (*view)[4], const TVec3f& pos) {
+    return (int)-(pos.x * view[2][0] + pos.y * view[2][1] + pos.z * view[2][2] + view[2][3]);
+}
+#endif
 
 // After the Wii Remotes are read (debug.cpp's debugInput).
 void mpDebugBindsInput() {
@@ -161,9 +250,11 @@ void mpDebugBindsInput() {
     WPad* pad = MR::getWPad(channel);
     u32* buttons = mpPadButtons(channel);  // [1] held, [2] just pressed
 
-    if (state->player2 == nullptr || state->debug.bindTarget == nullptr || pad == nullptr || buttons == nullptr) {
+    if (state->player2 == nullptr || state->debug.bindTarget == nullptr || pad == nullptr || buttons == nullptr ||
+        state->debug.bindCaught) {
         return;
     }
+    t -= state->debug.bindFrame - 1150;  // as in mpDebugBindsFrame
 #ifdef MP_DEBUG_BINDS_WALK
     {
         MarioActor* who = channel == 0 ? state->player1 : state->player2;
@@ -188,20 +279,81 @@ void mpDebugBindsInput() {
         }
     }
 #elif defined(MP_DEBUG_BINDS_POINT)
-    // Wii Remote 1's pointer on the target (through the game's camera)
-    // with A held: pull stars.
-    if (t >= 1210 && t < 1500) {
-        StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[0];
+    {
+        StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
+        StarPointerController* controller = &director->mControllers[channel];
+        const f32(*view)[4] = channel == 0 ? MR::getCameraViewMtx().mMtx : state->split.p2View;
         TVec2f screen;
+        bool visible;
 
-        MR::calcScreenPosition(&screen, state->debug.bindTarget->mPosition);
-        controller->mInfo.mPos.x = screen.x;
-        controller->mInfo.mPos.y = screen.y;
-        controller->mInfo.mInScreen = true;
-        if (t >= 1240) {
-            buttons[1] |= KPAD_A;
-            if (t == 1240) {
-                buttons[2] |= KPAD_A;
+        // The depth check, t=1160-1199: Wii Remote 1's pointer on player 1
+        // (who stands still), where player 1 shows in their half; for
+        // player 2's test Wii Remote 2's pointer too, where player 1 shows
+        // in player 2's half.
+        if (t >= 1160 && t < 1200) {
+            const TVec3f& centre = state->player1->_2A0;  // MR::getPlayerCenterPos
+            StarPointerController* first = &director->mControllers[0];
+
+            MR::calcScreenPosition(&screen, centre);
+            first->mInfo.mPos.x = screen.x;
+            first->mInfo.mPos.y = screen.y;
+            first->mInfo.mInScreen = true;
+            if (t >= 1180 && t % 4 == 0) {
+                OSReport("[mp] depth t=%u: pointer 1 depth %d, player 1 %d deep, world position %d from player 1", t,
+                         (int)first->mPastInfo.mViewDistZ, viewDepth(MR::getCameraViewMtx().mMtx, centre),
+                         (int)first->mWorldPos.distance(centre));
+            }
+            if (channel == 1) {
+                mpUsePlayer2View();
+                visible = MR::calcScreenPosition(&screen, centre);
+                mpUsePlayer1View();
+                if (t >= 1180 && t % 4 == 0) {
+                    OSReport(" | pointer 2 at (%d %d) of %d depth %d, player 1 at (%d %d) visible %d, %d deep",
+                             (int)controller->mPastInfo.mPos.x, (int)controller->mPastInfo.mPos.y, MR::getScreenWidth(),
+                             (int)controller->mPastInfo.mViewDistZ, (int)screen.x, (int)screen.y, visible,
+                             viewDepth(view, centre));
+                }
+                controller->mInfo.mPos.x = screen.x;
+                controller->mInfo.mPos.y = screen.y;
+                controller->mInfo.mInScreen = true;
+            }
+            if (t >= 1180 && t % 4 == 0) {
+                OSReport("\n");
+            }
+        }
+        // That player's pointer on the target (where it shows in their
+        // half, through their camera) with A held: pull stars. WHO=3: both
+        // players' pointers.
+        for (s32 ch = MP_DEBUG_BINDS_WHO == 3 ? 0 : channel; ch <= channel && t >= 1210 && t < 1500; ch++) {
+            const TVec3f& aim = state->debug.bindTarget->mPosition;
+            u32* held = mpPadButtons(ch);
+
+            controller = &director->mControllers[ch];
+            view = ch == 0 ? MR::getCameraViewMtx().mMtx : state->split.p2View;
+            if (ch == 1) {
+                mpUsePlayer2View();
+            }
+            visible = MR::calcScreenPosition(&screen, aim);
+            if (ch == 1) {
+                mpUsePlayer1View();
+            }
+            if (t % 20 == 0) {
+                // The pointer as the game has it this frame (last frame's
+                // write), the depth under it and how far the target is
+                // from that camera.
+                OSReport("[mp] point t=%u: pointer %d at (%d %d) of %d, on screen %d, depth %d | target at (%d %d) visible %d, %d deep\n",
+                         t, ch + 1, (int)controller->mPastInfo.mPos.x, (int)controller->mPastInfo.mPos.y,
+                         MR::getScreenWidth(), controller->mPastInfo.mInScreen, (int)controller->mPastInfo.mViewDistZ,
+                         (int)screen.x, (int)screen.y, visible, viewDepth(view, aim));
+            }
+            controller->mInfo.mPos.x = screen.x;
+            controller->mInfo.mPos.y = screen.y;
+            controller->mInfo.mInScreen = true;
+            if (t >= 1240 && held != nullptr) {
+                held[1] |= KPAD_A;
+                if (t == 1240) {
+                    held[2] |= KPAD_A;
+                }
             }
         }
     }

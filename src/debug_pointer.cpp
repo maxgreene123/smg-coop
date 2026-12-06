@@ -40,6 +40,9 @@ void mpDebugPointerFrame(MpState* state) {
     TVec2f screen;
 
     debug->pointerAimSet = false;
+    if (t == 1800) {
+        mpDebugTestDone("pointer");
+    }
     if (t < 1200 || t >= 1800 || state->player2Parked || !state->split.active) {
         return;
     }

@@ -14,8 +14,18 @@
  * position with) is that half's, its targets' screen positions are that
  * half's, and the depth under the pointer (read back from the drawn
  * picture) is read when that half is drawn. Left as player 1's: the
- * pointer's plane and ray helpers (pull stars, bubbles), which use the
- * game's camera.
+ * pointer's plane and ray helpers (bubbles), which use the game's camera.
+ * Wii Remote 2's pointer, where player 2 uses it (pull stars: binds.cpp,
+ * costar.cpp), is tested the same way: the pointer's camera is the camera
+ * of the half it is in for that one test. Its depth is not read on its own:
+ * every read takes both pointers' depths, after the half Wii Remote 1's
+ * pointer is in. With both pointers in one half that is Wii Remote 2's
+ * depth too; with Wii Remote 2's alone in player 2's half it reads "far"
+ * (60 fps mode: that half is not drawn yet, its depth just cleared), so
+ * nothing in front hides a target from Wii Remote 2. (Measured: a second
+ * read after player 2's half gives Wii Remote 2 its depth but reads "far"
+ * for Wii Remote 1's in the other half. Each pointer needs its own read,
+ * and its own projection and viewport for the world position.)
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -85,18 +95,21 @@ static bool calcWorldPositionFromScreen(TVec3f* worldPos, const TVec2f& screenPo
 
 kmBranch(0x803C708C, calcWorldPositionFromScreen);
 
-// Replaces StarPointerDirector::setGameSceneCameraMtx (the pointer's copy
-// of the camera, once a frame, with the CameraContext holding player 1's
-// view): the camera of the half Wii Remote 1's pointer is in.
-static void setPointerCamera(StarPointerDirector* director) {
+// The pointer's copy of the camera (with the CameraContext holding player
+// 1's view): the camera of the half that Wii Remote's pointer is in. Wii
+// Remote 1's is the rule; Wii Remote 2's is set for one test at a time
+// (costar.cpp), then Wii Remote 1's again.
+bool mpPointerCamera(s32 channel) {
     MpSplit* split = &mpState()->split;
+    StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
     StarPointerTransformHolder* holder = director->mTransHolder;
 
     split->pointerHalf = 0;
     if (!director->mIsUpdateTransHolder) {
-        return;
+        return false;
     }
-    if (split->active && split->p2CameraValid && director->mControllers[0].mInfo.mPos.x >= MR::getScreenWidth() * 0.5f) {
+    if (split->active && split->p2CameraValid &&
+        director->mControllers[channel].mInfo.mPos.x >= MR::getScreenWidth() * 0.5f) {
         split->pointerHalf = 1;
     }
     if (split->pointerHalf == 1) {
@@ -106,6 +119,13 @@ static void setPointerCamera(StarPointerDirector* director) {
     }
     holder->mProjMtx.setInline(MR::getCameraProjectionMtx());
     holder->mFovy = MR::getFovy();
+    return split->pointerHalf == 1;
+}
+
+// Replaces StarPointerDirector::setGameSceneCameraMtx (the pointer's copy
+// of the camera, taken once a frame).
+static void setPointerCamera(StarPointerDirector*) {
+    mpPointerCamera(0);
 }
 
 kmBranch(0x8038585C, setPointerCamera);

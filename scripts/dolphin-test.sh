@@ -12,6 +12,13 @@
 #       build (python scripts/build.py), for SECONDS, then stop. Debug builds
 #       can jump straight into a galaxy (src/debug.cpp), so no save states.
 #       Set FRAMES=0 to skip dumping frames (dumping slows emulation down).
+#       Set UNTIL='regex' to stop as soon as a log line matches (grep -E),
+#       for example UNTIL='test done': every scripted debug test logs
+#       "[mp] test done: <name>" at its end, and -D MP_DEBUG_END=N logs
+#       "[mp] test done: t=N" (src/debug.cpp). SECONDS is then the upper
+#       limit. Dolphin runs SETTLE more seconds (default 1) after the match,
+#       so the frames up to it are dumped. The last line printed says why
+#       the run stopped.
 #       Output: build/dolphin-user/Logs/dolphin.log, build/dolphin-user/Dump/Frames/
 set -e
 
@@ -28,10 +35,11 @@ win() { cygpath -w "$1"; }
 
 # Stop the Dolphin processes using this harness's user folder, and no
 # others (the user may be playing in another Dolphin at the same time).
+# Prints how many it stopped.
 stop_harness_dolphin() {
-	powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
+	powershell -NoProfile -Command "\$n = 0; Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
 		Where-Object { \$_.CommandLine -like '*$(win "$user") *' } |
-		ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }" > /dev/null 2>&1 || true
+		ForEach-Object { Stop-Process -Id \$_.ProcessId -Force; \$n++ }; \$n" 2> /dev/null | tr -d "[:space:]" || true
 }
 
 setup() {
@@ -137,9 +145,12 @@ run)
 	seconds=${2:-20}
 	# One run per profile at a time: a Dolphin left over from an interrupted
 	# run would keep the log and frame folder busy.
-	stop_harness_dolphin
-	sleep 1
-	rm -rf "$user/Dump/Frames" "$user/Logs/dolphin.log"
+	# (Only then a wait, for the stopped Dolphin to let go of its files.)
+	if [ "$(stop_harness_dolphin)" != 0 ]; then
+		sleep 1
+	fi
+	log="$user/Logs/dolphin.log"
+	rm -rf "$user/Dump/Frames" "$log"
 	# Dolphin's Qt interface takes the window's place from the profile's
 	# Qt.ini, not from RenderWindowXPos/YPos.
 	echo "window: $(python "$repo/scripts/window.py" "$(win "$user/Config/Qt.ini")")"
@@ -161,15 +172,32 @@ run)
 	powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
 		Where-Object { \$_.CommandLine -like '*$(win "$user")*' } |
 		ForEach-Object { (Get-Process -Id \$_.ProcessId).PriorityClass = 'Idle' }" > /dev/null 2>&1 || true
-	sleep "$seconds"
-	stop_harness_dolphin
+	# Until the time limit, or sooner: a log line matches UNTIL (looked for
+	# once a second), or Dolphin is gone (a crash, or closed by hand).
+	start=$(date +%s)
+	stopped="time limit, $seconds s"
+	[ -z "$UNTIL" ] || stopped="$stopped: no log line matched '$UNTIL'"
+	while elapsed=$(($(date +%s) - start)); [ "$elapsed" -lt "$seconds" ]; do
+		if ! kill -0 "$pid" 2> /dev/null; then
+			stopped="Dolphin was gone after $elapsed s"
+			break
+		fi
+		if [ -n "$UNTIL" ] && grep -qaE -- "$UNTIL" "$log" 2> /dev/null; then
+			stopped="a log line matched '$UNTIL' after $elapsed s (limit $seconds s)"
+			sleep "${SETTLE:-1}"
+			break
+		fi
+		sleep 1
+	done
+	stop_harness_dolphin > /dev/null
 	wait "$pid" 2>/dev/null || true
 	frames=$(ls "$user/Dump/Frames" 2>/dev/null | wc -l)
 	echo "frames: $frames in $user/Dump/Frames"
-	echo "log:    $user/Logs/dolphin.log ($(wc -l < "$user/Logs/dolphin.log" 2>/dev/null || echo 0) lines)"
+	echo "log:    $log ($(wc -l < "$log" 2>/dev/null || echo 0) lines)"
+	echo "stopped: $stopped"
 	;;
 *)
-	sed -n '2,16p' "$0"
+	sed -n '2,22p' "$0"
 	exit 1
 	;;
 esac

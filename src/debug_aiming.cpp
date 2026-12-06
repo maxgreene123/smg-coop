@@ -120,6 +120,10 @@ void mpDebugAiming(MpState* state) {
                      MP_DEBUG_AIMING, all);
         }
     }
+    // Over after the last log line (t=2400); at once with no enemy to test.
+    if (t == (debug->aimTarget != nullptr ? 2401 : 1200)) {
+        mpDebugTestDone("aiming");
+    }
     target = debug->aimTarget;
     if (target == nullptr || state->player2Parked) {
         return;

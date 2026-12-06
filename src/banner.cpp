@@ -25,6 +25,7 @@
 #include "Game/Screen/LayoutActor.hpp"
 #include "Game/Screen/LayoutManager.hpp"
 #include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/SceneUtil.hpp"
 #include <nw4r/lyt/drawInfo.h>
 #include <nw4r/lyt/layout.h>
 
@@ -112,6 +113,29 @@ static void drawCounter(const LayoutActor* layout) {
     }
     layout->LayoutActor::draw();
 }
+
+// StarPieceCounter's vtable entry for draw (LayoutActor's). In the Comet
+// Observatory the star bit counter sits at the bottom centre, across the
+// split line and over player 2's lives counter: moved left, into player
+// 1's half. (In galaxies it is at the bottom right, in player 2's half.)
+#define ASTRO_PIECES_LEFT 48.0f
+
+static void drawStarPieceCounter(const LayoutActor* layout) {
+    LayoutManager* manager = layout->mLayoutManager;
+    nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
+
+    if (!mpState()->split.active || !MR::isStageAstroLocation() || MR::isDead(layout)) {
+        layout->LayoutActor::draw();
+        return;
+    }
+    setLayoutView(info, 1.0f, -ASTRO_PIECES_LEFT, 0.0f);
+    manager->mLayout->CalculateMtx(*info);
+    layout->LayoutActor::draw();
+    setLayoutView(info, 1.0f, 0.0f, 0.0f);
+    manager->mLayout->CalculateMtx(*info);
+}
+
+kmWritePointer(0x805C51AC, drawStarPieceCounter);
 
 kmWritePointer(0x805C4238, drawCounter);  // PurpleCoinCounter
 kmWritePointer(0x805BE3D4, drawCounter);  // BombTimerLayout

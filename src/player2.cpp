@@ -23,8 +23,8 @@
  * free, no cutscene) for half a second.
  *
  * Each player grabs poles, swings, vines and rides and takes launch stars,
- * sling stars and pipes on their own (binds.cpp). Cannons are player 1's
- * (aimed with Wii Remote 1's pointer): when player 1 fires one, player 2
+ * sling stars, pipes and pull stars on their own (binds.cpp). Cannons are
+ * player 1's (aimed with Wii Remote 1's pointer): when player 1 fires one, player 2
  * travels along, parked, and appears beside player 1 once player 1 has
  * landed.
  */
@@ -50,13 +50,12 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon or held by a pull star's beam: player 2 cannot
-// use those (binds.cpp: both are aimed with Wii Remote 1's pointer) and
-// goes along, parked until player 1 stands again (between two pull stars
-// player 1 floats free: player 2 stays parked through the whole crossing).
+// Player 1 is in a cannon: player 2 cannot use those (binds.cpp: aimed with
+// Wii Remote 1's pointer) and goes along, parked until player 1 stands
+// again. (Not on a pull star: player 2 has their own beam, binds.cpp,
+// and follows or stays as they like.)
 static bool isTravelling(const MarioActor* player) {
-    return player->_934 && player->_924 != nullptr &&
-           (player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND) || player->_924->isType(ATYPE_G_CAPTURE_BIND));
+    return player->_934 && player->_924 != nullptr && player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND);
 }
 
 // Move a player, like MarioAccess::setTrans does for player 1.
@@ -78,6 +77,7 @@ void mpWarpPlayer(MarioActor* actor, const TVec3f& pos) {
 // holding on to something lets go.
 void mpParkPlayer2(MarioActor* player2) {
     mpDropBind(player2);
+    mpPullStarLetGo();
     player2->_482 = true;
     MR::forceDeleteEffectAll(player2);
     MR::invalidateHitSensors(player2);
@@ -241,6 +241,7 @@ static void movePlayer(MarioActor* actor) {
         tryTeleport(player2, player1, 1);
         mpFollowConversation(player2, player1);
         mpCelebrate(player2);
+        mpGuardLanding(player2, player1);
     }
 
     mpUsePlayer2View();  // controls follow player 2's camera (split screen)
@@ -348,6 +349,7 @@ static void forgetPlayer2(DrawSyncManager* manager) {
 
     state->player2 = nullptr;
     state->player1 = nullptr;
+    state->pullBeam2 = nullptr;
     // The stage's HUD goes with it (stages are torn down on a background
     // thread while frames still run: nothing may be left pointing into the
     // old stage; split.cpp looks its camera up each time).
