@@ -273,6 +273,9 @@ struct MpState {
     f32 talkNextDistance[2];         // ... its distance, squared
     TalkMessageCtrl* talkOther;      // the other player's character (not the director's candidate), or null...
     u8 talkOtherPlayer;              // ... that player: 0 player 1, 1 player 2
+    bool cannonAiming;      // cannon.cpp: player 2 aims a cannon (its aim view replaces their chase camera)...
+    f32 cannonPoint[2];     // ... Wii Remote 2's pointer in player 2's half (-1..1), smoothed as the cannon's camera does
+    f32 cannonBlend[2];     // ... and blended: what turns the aim view
 };
 
 inline MpState* mpState() {
@@ -340,7 +343,8 @@ void mpSplitBeforeCalcAnim();
 void mpSetScissorUnclipped(u32 left, u32 top, u32 width, u32 height);  // split.cpp: GXSetScissor, not kept in the half
 void mpUsePlayer1View();       // split.cpp: the CameraContext shows player 1's / 2's view
 void mpUsePlayer2View();
-void mpHudFrame();             // hud.cpp, every frame before calcAnim
+void mpCannonView(MpSplit* split, const MarioActor* player2);  // cannon.cpp: player 2 aims a cannon: its view (split.cpp, after the chase camera)
+void mpHudFrame();            // hud.cpp, every frame before calcAnim
 void mpLivesFrame();           // lives.cpp, from mpHudFrame
 void mpLivesStageStart();      // lives.cpp, when a stage creates player 2
 bool mpSpendLife(s32 index);   // lives.cpp: a death costs a life; false if none left

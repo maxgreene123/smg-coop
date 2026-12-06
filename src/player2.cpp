@@ -23,10 +23,9 @@
  * free, no cutscene) for half a second.
  *
  * Each player grabs poles, swings, vines and rides and takes launch stars,
- * sling stars, pipes and pull stars on their own (binds.cpp). Cannons are
- * player 1's (aimed with Wii Remote 1's pointer): when player 1 fires one, player 2
- * travels along, parked, and appears beside player 1 once player 1 has
- * landed.
+ * sling stars, pipes, pull stars and cannons on their own (binds.cpp,
+ * cannon.cpp). When player 1 gets into a cannon, player 2 travels along,
+ * parked, and appears beside player 1 once player 1 has landed.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -50,10 +49,10 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon: player 2 cannot use those (binds.cpp: aimed with
-// Wii Remote 1's pointer) and goes along, parked until player 1 stands
-// again. (Not on a pull star: player 2 has their own beam, binds.cpp,
-// and follows or stays as they like.)
+// Player 1 is in a cannon: player 2 goes along, parked until player 1
+// stands again (the pair arrives together; player 2 uses a cannon alone
+// otherwise: cannon.cpp). (Not on a pull star: player 2 has their own beam,
+// binds.cpp, and follows or stays as they like.)
 static bool isTravelling(const MarioActor* player) {
     return player->_934 && player->_924 != nullptr && player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND);
 }

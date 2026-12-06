@@ -32,8 +32,20 @@
  *                1's distance from that camera (they should agree to about
  *                a body's size, or to the ground just behind), and how far
  *                Wii Remote 1's world position is from player 1
+ *                With MP_DEBUG_BINDS_CANNON instead (cannons: vtable
+ *                0x805847FC): no shaking; t=1260-1699 that player's pointer
+ *                is on screen in the middle of their picture (their half
+ *                while split), moved by MP_DEBUG_BINDS_CANNON_X/Y screen
+ *                units (default 0); the A press at t=1500 fires. Pass for
+ *                player 2: "player 2 aims a cannon", "player 2 fires a
+ *                cannon", player 2 lands far away, "p1" in place with
+ *                "bound 0 cam 0", never "parked 1"; frames: player 2's
+ *                half shows the cannon's aim view while aiming. With
+ *                MP_DEBUG_BINDS_CANNON_CANCEL as well: "Player 2: Off"
+ *                t=1400-1429 (player 2 lets go while aiming; the cannon
+ *                goes back to waiting, its sight and frame off), then on
  *   t=1205-1700  that player's Wii Remote is shaken every 40 frames (launch
- *                and sling stars fire on a shake); not with WALK
+ *                and sling stars fire on a shake); not with WALK, CANNON
  *   t=1500       ... and its A is pressed (poles, swings, vines: jump off)
  * With MP_DEBUG_BINDS_FRAME=T every time above is T-1150 later (a target
  * that only shows up in a boss fight).
@@ -74,7 +86,7 @@ void mpDebugBindsInput() {
 #include "Game/System/WPadStick.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
-#ifdef MP_DEBUG_BINDS_POINT
+#if defined(MP_DEBUG_BINDS_POINT) || defined(MP_DEBUG_BINDS_CANNON)
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -90,6 +102,12 @@ void mpDebugBindsInput() {
 #endif
 #ifndef MP_DEBUG_BINDS_FRAME
 #define MP_DEBUG_BINDS_FRAME 1150
+#endif
+#ifndef MP_DEBUG_BINDS_CANNON_X
+#define MP_DEBUG_BINDS_CANNON_X 0.0f
+#endif
+#ifndef MP_DEBUG_BINDS_CANNON_Y
+#define MP_DEBUG_BINDS_CANNON_Y 0.0f
 #endif
 
 // The live actor with the test's vtable nearest a spot.
@@ -157,6 +175,14 @@ void mpDebugBindsFrame(MpState* state) {
     if (t == (debug->bindTarget != nullptr ? 2001 : 1200)) {
         mpDebugTestDone("binds");
     }
+#ifdef MP_DEBUG_BINDS_CANNON_CANCEL
+    // Cannons: "Player 2: Off" t=1400-1429 (player 2 parked while aiming:
+    // lets go of the cannon), then on again.
+    if (t == 1400 || t == 1430) {
+        state->settings.player2 = t == 1430;
+        OSReport("[mp] bind t=%u: player 2 setting %d\n", t, state->settings.player2);
+    }
+#endif
     target = debug->bindTarget;
     if (target == nullptr || state->player2Parked) {
         return;
@@ -356,6 +382,22 @@ void mpDebugBindsInput() {
                 }
             }
         }
+    }
+#elif defined(MP_DEBUG_BINDS_CANNON)
+    // Cannons: that player's pointer on screen, in the middle of their
+    // picture (their half; the whole screen while not split) moved
+    // MP_DEBUG_BINDS_CANNON_X/Y units, t=1260-1699; A at t=1500 (below)
+    // fires.
+    if (t >= 1260 && t < 1700) {
+        StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[channel];
+        f32 x = MR::getScreenWidth() * 0.5f;
+
+        if (state->split.active) {
+            x *= channel == 1 ? 1.5f : 0.5f;
+        }
+        controller->mInfo.mPos.x = x + MP_DEBUG_BINDS_CANNON_X;
+        controller->mInfo.mPos.y = MR::getScreenHeight() * 0.5f + MP_DEBUG_BINDS_CANNON_Y;
+        controller->mInfo.mInScreen = true;
     }
 #else
     if (t >= 1205 && t < 1700 && t % 40 < 3) {

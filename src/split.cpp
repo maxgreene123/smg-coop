@@ -574,6 +574,7 @@ void mpSplitBeforeCalcAnim() {
         return;
     }
     updatePlayer2Camera(split, player2, context);
+    mpCannonView(split, player2);  // cannon.cpp: player 2 aims a cannon: its aim view instead
     if (split->everyFrame) {
         split->half = 0;
         split->drawHalf = -1;  // drawScene3D draws both

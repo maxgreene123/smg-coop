@@ -117,10 +117,8 @@ static MarioActor* aimFor(const LiveActor* actor) {
  * jumps). Nothing to do means:
  *   - no aim to put back afterwards (not inside an aimed actor's logic), and
  *   - player 2 is not in play (no bind, no aim), or
- *   - player 2 is bound to nothing and swings no Bomb Boo, and the actor
- *     is not player 2's pull star beam (mpEnterBind enters nothing: the
- *     beam runs as player 2 also before it holds them), and the class's
- *     init function lies in none of the
+ *   - player 2 is bound to nothing and swings no Bomb Boo (mpEnterBind
+ *     enters nothing), and the class's init function lies in none of the
  *     64 KB pages that hold aimFor's ranges (so aimFor gives null). The
  *     pages hold a little more than the ranges: those actors take the full
  *     functions, which decide as before.
