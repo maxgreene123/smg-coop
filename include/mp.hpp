@@ -49,6 +49,8 @@ class MarioSubMeter;
 class PlayerLeft;
 class LayoutActor;
 class TalkMessageCtrl;
+class ImageEffectDirector;
+class ImageEffectState;
 
 // Settings (pause menu page, settings.cpp); each is the index of a value.
 #define SPLIT_OFF 0
@@ -116,6 +118,8 @@ struct MpSplit {
     u16 fallbackFrames;  // frames left at 30 fps
     bool p2Plane;        // player 2 is in a 2D section: their camera views its plane head-on
     u8 p2Blocked;        // frames in a row that walls have held player 2's camera close to them
+    f32 p2GlowFade;      // glow.cpp: the sea's bloom in player 2's half (0..1, fading by player 2's camera)
+    bool drawing3D;      // split.cpp: GameScene::draw3D runs (a half's picture; splitfx.cpp's capture patch)
 };
 
 // Per-player HUD (hud.cpp).
@@ -342,6 +346,10 @@ u32* mpPadButtons(s32 channel);   // [1] held, [2] just pressed (debug builds on
 void mpSplitBeforeUpdate();    // split.cpp, frame.cpp calls these
 void mpSplitBeforeCalcAnim();
 void mpSetScissorUnclipped(u32 left, u32 top, u32 width, u32 height);  // split.cpp: GXSetScissor, not kept in the half
+// glow.cpp: every frame while split, image effects other than bloom off;
+// whether the image effect director's state may run while split.
+void mpGlowSplitFrame();
+bool mpGlowAllowed(const ImageEffectDirector* director, const ImageEffectState* state);
 void mpUsePlayer1View();       // split.cpp: the CameraContext shows player 1's / 2's view
 void mpUsePlayer2View();
 void mpCannonView(MpSplit* split, const MarioActor* player2);  // cannon.cpp: player 2 aims a cannon: its view (split.cpp, after the chase camera)

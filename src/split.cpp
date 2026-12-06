@@ -40,10 +40,9 @@
  * refracts the screen capture maps it to the half being drawn: the water
  * objects (splitTexProjection), "indirect" particles
  * (splitParticleProjection) and models (reloadBakedTexMtx: planets' waters,
- * ice, crystals...; their waves reach a few pixels over the split line,
- * into the other half's picture). Full-screen image effects
- * (bloom, screen blur) copy and redraw the whole screen, which does not mix
- * with drawing a half at a time: they are off while the screen is split.
+ * ice, crystals...; their waves reach a few pixels over the split line:
+ * splitfx.cpp patches the capture there). Bloom runs per half
+ * (glow.cpp); screen blur and depth of field are off while split.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -568,17 +567,18 @@ void mpSplitBeforeCalcAnim() {
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
     }
-    // An image effect that is on when the screen splits (a cutscene ended
-    // under water or in a bloom area) would fade out over the next frames,
-    // drawn over half a picture at a time: a blue still in one half, white
-    // in the other. Off at once, before the first split frame is drawn.
-    if (split->active && MR::isExistImageEffectDirector()) {
-        MR::getImageEffectDirector()->mState->forceOff();
+    // Screen blur or depth of field still on when the screen splits would
+    // fade out over the next frames, drawn over half a picture at a time.
+    // Off at once, before the first split frame is drawn (glow.cpp; bloom
+    // works per half).
+    if (split->active) {
+        mpGlowSplitFrame();
     }
     if (!split->active) {
         split->half = 0;
         split->drawHalf = -1;
         split->p2CameraValid = false;
+        split->p2GlowFade = 0.0f;
         return;
     }
     updatePlayer2Camera(split, player2, context);
@@ -630,8 +630,10 @@ static void drawScene3D(const GameScene* scene) {
     u32 start = OSGetTick();
 #endif
 
+    split->drawing3D = true;
     if (!isDrawingBothHalves(split)) {
         scene->draw3D();
+        split->drawing3D = false;
 #ifdef MP_DEBUG
         mpState()->debug.drawTicks += OSGetTick() - start;
 #endif
@@ -651,6 +653,7 @@ static void drawScene3D(const GameScene* scene) {
     scene->draw3D();
     mpUsePlayer1View();
     MR::loadViewMtx();
+    split->drawing3D = false;
     split->drawHalf = -1;
     MR::setDefaultViewportAndScissor();  // the HUD (draw2D) goes over both halves
 #ifdef MP_DEBUG
@@ -1078,12 +1081,12 @@ kmCall(0x804234BC, prepareShapeDraw);  // J3DShapePacket::drawFast
 kmCall(0x802A7E44, prepareShapeDraw);  // J3DModelX::shapePacketDrawFast
 
 // The image effect state ImageEffectDirector::movement applies this frame:
-// none while split. The director keeps its own state (the effect of the
-// area player 1 is in, or one turned on by hand: the sea turns bloom on
-// when player 1's camera goes under water), which comes back when the
-// screen is whole again.
+// while split, bloom (glow.cpp draws it per half) or none. The director
+// keeps its own state (the effect of the area player 1 is in, or one turned
+// on by hand: the sea turns bloom on when player 1's camera goes under
+// water), which comes back when the screen is whole again.
 static ImageEffectState* imageEffectState(ImageEffectDirector* director) {
-    if (mpState()->split.active) {
+    if (mpState()->split.active && !mpGlowAllowed(director, director->mState)) {
         return director->mStateNull;
     }
     return director->mState;
