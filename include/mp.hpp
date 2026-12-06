@@ -46,6 +46,8 @@ class MarioActor;
 class MarioMeter;
 class MarioSubMeter;
 class PlayerLeft;
+class LayoutActor;
+class TalkMessageCtrl;
 
 // Settings (pause menu page, settings.cpp); each is the index of a value.
 #define SPLIT_OFF 0
@@ -207,6 +209,13 @@ struct MpDebug {
     u32 bossPoundFrame;                // MP_DEBUG_BOSS_POUND: when player 2 was last put above the boss
     u32 bindFrame;                     // MP_DEBUG_BINDS: the frame the target was chosen at (debug_binds.cpp)
     bool bindCaught;                   // MP_DEBUG_BINDS_NERVE: the target reached that nerve
+    LiveActor* talkTarget2;            // MP_DEBUG_TALK_WHO=3: player 2's character (debug_talk.cpp)...
+    u8 talkPhase;                      // ... 1 the first talker presses A, 2 the second, 3 done
+    u8 talkFirst;                      // ... the first talker (1 or 2)
+    bool talkSeenBusy;                 // ... a talk ran in this phase
+    u32 talkPhaseFrame;                // ... when the phase began
+    void* gapsTimer;                   // MP_DEBUG_GAPS: the comet's TimeLimitLayout (banner.cpp)
+    u32 gapsLastLives;                 // MP_DEBUG_GAPS: lives and pending flags last logged
 };
 #endif
 
@@ -243,18 +252,27 @@ struct MpState {
     MarioActor* player1;    // player 1 in the current stage (MarioHolder's actor outside player 2's scopes), or null
     bool p2NoCamera;        // binds.cpp: running code acts for player 2: it starts no event cameras (the game's camera is player 1's)
     bool player1Parked;     // cutscenes.cpp: player 2 took the stage's star: player 1 sits out its star-get (hidden, not updated)
-    bool talkBusy;          // talk.cpp: a conversation runs (TalkDirector is past its waiting nerves)...
+    bool talkBusy;          // talk.cpp: a conversation runs (TalkDirector is past its waiting nerves, not a short talk)...
     bool talkPlayer2;       // ... and it is player 2's
     bool player1Listening;  // cutscenes.cpp: player 1 stands listening to player 2's conversation
     LiveActor* player2Boos[MP_PLAYER2_BOOS];  // bosses.cpp: the Bomb Boos player 2 caught with a spin...
     u8 player2BooCount;     // ... and how many of the slots are in use
     MarioActor* celebrating;  // cutscenes.cpp: the player who joins in the other's star-get, or null
     u8 landingFrames;       // flyin.cpp: frames left in which a player 2 who missed the landing spot is put back
+    bool retryKill;         // respawn.cpp: the game sends player 1 back to retry (lost race, time up): its own miss, no respawn
 #ifdef MP_PROFILE
     MpProfile profile;
 #endif
     LiveActor* pullBeam2;   // binds.cpp: player 2's pull star beam (a GCapture) in the current stage, or null
     u8 pullAsk;             // ... who points at the pull star being asked about (binds.cpp's ASK_*)
+    // talk.cpp: the second talk slot, for the player the talk director did
+    // not choose (set up in the stage's TalkDirector::init, read only from
+    // its hooks).
+    LayoutActor* talkButton;         // the second "A" prompt (an IconAButton)
+    TalkMessageCtrl* talkNext[2];    // per player, the nearest character offering a talk this frame...
+    f32 talkNextDistance[2];         // ... its distance, squared
+    TalkMessageCtrl* talkOther;      // the other player's character (not the director's candidate), or null...
+    u8 talkOtherPlayer;              // ... that player: 0 player 1, 1 player 2
 };
 
 inline MpState* mpState() {
@@ -343,6 +361,8 @@ void mpDebugPointerFrame(MpState* state);  // debug_pointer.cpp (MP_DEBUG_POINTE
 void mpDebugPointerInput();
 void mpDebugTalkFrame(MpState* state);  // debug_talk.cpp (MP_DEBUG_TALK), likewise
 void mpDebugTalkInput();
+void mpDebugGapsFrame(MpState* state);  // debug_gaps.cpp (MP_DEBUG_GAPS), likewise
+void mpDebugGapsInput();
 #else
 inline void mpDebugFrame() {
 }

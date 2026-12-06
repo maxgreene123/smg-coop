@@ -15,29 +15,68 @@
  *     and the "A" prompt shows above that player, in their half;
  *   - once started, the player who started it, until the director is idle
  *     again: its update runs as that player (their Wii Remote turns the
- *     pages, their talk pose ends with it).
+ *     pages, their talk pose ends with it). A short talk (a balloon a
+ *     character shows by itself as a player comes near) holds nobody: it
+ *     does not count as a talk here, so it does not keep the other player
+ *     from theirs.
  * The talk camera is the game's, so player 1's: player 1's conversations
  * show full screen under it, as before. Player 2's start no camera and the
  * screen stays split (split.cpp): player 2 sees the character through their
  * own camera, player 1 keeps their view. The other player listens: player
  * 2 as before, player 1 through mpPlayer1Listens (cutscenes.cpp).
- * The director keeps one candidate at a time: with the players at two
- * different characters, only one of them gets the "A" balloon.
+ *
+ * The director keeps one candidate at a time (and one "A" prompt, above its
+ * player). With the players at two different characters the mod keeps a
+ * second slot for the other player:
+ *   - each request is noted for the player it runs as: per player, the
+ *     nearest character in talk range (talkNext), turned once a frame, after
+ *     the director's movement, into the other player's slot (talkOther:
+ *     their character, when it is not the director's candidate);
+ *   - a second "A" prompt (an IconAButton the mod adds when the director is
+ *     made) shows above that player, in their half: placed by the game's own
+ *     code for its prompt (TalkStateNormal::updateButton, as that player,
+ *     through their camera), open by the game's rule for it;
+ *   - that player's A press, as the character's request comes, makes the
+ *     character the director's candidate (the old one let go as exePrep lets
+ *     a lost one go): the game's request then says yes, and the character's
+ *     own start call tests A as that player and starts the talk.
+ * One conversation runs at a time: while it runs there is no second slot.
  */
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/NPC/TalkDirector.hpp"
 #include "Game/NPC/TalkMessageCtrl.hpp"
+#include "Game/NPC/TalkMessageInfo.hpp"
+#include "Game/NPC/TalkState.hpp"
+#include "Game/NPC/TalkSupportPlayerWatcher.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Screen/IconAButton.hpp"
+#include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
+#ifdef MP_DEBUG
+#include <JSystem/JKernel/JKRHeap.hpp>
+#endif
 
 // TalkDirector's nerves while no conversation runs (US addresses).
 #define TALK_NRV_WAIT reinterpret_cast< const Nerve* >(0x806A1880)  // NrvTalkDirector::TalkDirectorNrvWait::sInstance
 #define TALK_NRV_PREP reinterpret_cast< const Nerve* >(0x806A1884)  // ... TalkDirectorNrvPrep (a candidate, A not pressed yet)
 
+// TalkMessageInfo::mTalkType values (TalkMessageInfo::isNormalTalk...).
+#define TALK_TYPE_NORMAL 0
+#define TALK_TYPE_COMPOSE 3
+
 static inline bool isIdle(const TalkDirector* director) {
     return director->isNerve(TALK_NRV_WAIT) || director->isNerve(TALK_NRV_PREP);
+}
+
+// A talk holds a player: past the waiting nerves, and not a short talk (a
+// balloon a character shows by itself, which holds nobody and gives way to
+// the next candidate).
+static bool isTalking(const TalkDirector* director) {
+    return !isIdle(director) && director->mTalkState != nullptr &&
+           !TalkFunction::isShortTalk(director->mTalkState->_04);
 }
 
 // A talk with this character is, or would be, player 2's.
@@ -107,17 +146,77 @@ static asm void movementOriginal(register TalkDirector*) {
     bctr
 }
 
+// The other player pressed A at their character: it becomes the director's
+// candidate. The old one is let go as exePrep lets a lost one go (its
+// state's prep closes the game's prompt and a compose balloon), or a short
+// talk's balloon (the director is past Prep) closed and ended as exeTalk and
+// exeNext end a lost one; the new one taken as request takes one in Wait.
+static void takeTalk(TalkDirector* director, TalkMessageCtrl* ctrl) {
+    TalkState* old = director->mTalkState;
+
+    if (old != nullptr) {
+        if (isIdle(director)) {
+            old->prep(nullptr);
+        } else {
+            old->clos();
+            director->termTalk();
+        }
+        old->_04->_18 = 0;  // TalkFunction::onTalkStateNone
+    }
+    director->mMsgCtrl = ctrl;
+    director->_3C = ctrl;
+    director->_40 = ctrl;
+    director->mTalkState = director->initState(ctrl);
+    director->setNerve(TALK_NRV_PREP);
+    mpState()->talkOther = nullptr;
+#ifdef MP_DEBUG
+    OSReport("[mp] player %d takes the talk director with A\n", mpState()->talkOtherPlayer + 1);
+#endif
+}
+
+// A character offering its talk to "the player" (the one it runs as): the
+// nearest one in talk range is noted for that player. Only talks started
+// with A (normal and compose talks: the ones with the game's "A" prompt).
+static void noteTalk(TalkDirector* director, TalkMessageCtrl* ctrl, bool player2Talk) {
+    MpState* state = mpState();
+    s32 player = player2Talk ? 1 : 0;
+    u8 type = TalkFunction::getMessageInfo(ctrl)->mTalkType;
+    f32 distance;
+
+    if ((type != TALK_TYPE_NORMAL && type != TALK_TYPE_COMPOSE) || director->isInvalidTalk() ||
+        MR::isPlayerElementModeHopper() || !ctrl->isNearPlayer(ctrl->mTalkDistance)) {
+        return;
+    }
+    distance = ctrl->mHostActor->mPosition.squared(*MR::getPlayerPos());
+    if (state->talkNext[player] == nullptr || distance < state->talkNextDistance[player]) {
+        state->talkNext[player] = ctrl;
+        state->talkNextDistance[player] = distance;
+    }
+}
+
 // Replaces TalkDirector::request (a character offers its talk: near enough?).
 static bool request(TalkDirector* director, TalkMessageCtrl* ctrl, bool force) {
+    MpState* state = mpState();
+    bool player2Talk = isPlayer2Talk(ctrl);
+    // That player's own Wii Remote (in player 2's scope remotes 1 and 2 swap).
+    bool take = ctrl == state->talkOther && (mpPadTrigger(state->talkOtherPlayer ^ state->p2Context) & KPAD_A) &&
+                !state->talkBusy;
     MpPlayerScope saved;
     bool result;
 
-    if (!isPlayer2Talk(ctrl)) {
-        return requestOriginal(director, ctrl, force);
+    if (player2Talk) {
+        enterTalk(&saved);
     }
-    enterTalk(&saved);
+    if (take) {
+        takeTalk(director, ctrl);
+    }
     result = requestOriginal(director, ctrl, force);
-    mpLeavePlayer2(&saved);
+    if (!force && !state->talkBusy && mpActivePlayer2() != nullptr) {
+        noteTalk(director, ctrl, player2Talk);
+    }
+    if (player2Talk) {
+        mpLeavePlayer2(&saved);
+    }
     return result;
 }
 
@@ -151,7 +250,7 @@ static bool start(TalkDirector* director, TalkMessageCtrl* ctrl, bool noCheck, b
     if (player2Talk) {
         mpLeavePlayer2(&saved);
     }
-    if (result && wasIdle && !isIdle(director)) {
+    if (result && wasIdle && isTalking(director)) {
         state->talkBusy = true;
         state->talkPlayer2 = player2Talk;
         if (player2Talk) {
@@ -159,6 +258,67 @@ static bool start(TalkDirector* director, TalkMessageCtrl* ctrl, bool noCheck, b
         }
     }
     return result;
+}
+
+// After the director's movement (once a frame): the other player's slot
+// (their nearest character, when it is not the director's candidate) and
+// its prompt, placed and opened as the game's own (TalkStateNormal::prep)
+// by that player and through their camera.
+static void updateOther(TalkDirector* director) {
+    MpState* state = mpState();
+    IconAButton* button = static_cast< IconAButton* >(state->talkButton);
+    const TalkMessageCtrl* candidate = director->isNerve(TALK_NRV_PREP) ? director->mTalkState->_04 : director->_3C;
+    s32 other = candidate != nullptr && isPlayer2Talk(candidate) ? 0 : 1;
+    TalkMessageCtrl* ctrl = state->talkNext[other];
+    TalkStateNormal* normal = director->mStateHolder->mTalkNormal;
+    IconAButton* own;
+    MpPlayerScope saved;
+
+    state->talkNext[0] = nullptr;
+    state->talkNext[1] = nullptr;
+    if (candidate == nullptr || ctrl == candidate || state->talkBusy) {
+        ctrl = nullptr;
+    }
+    state->talkOther = ctrl;
+    state->talkOtherPlayer = other;
+    if (button == nullptr) {
+        return;
+    }
+    if (ctrl == nullptr) {
+        if (state->talkBusy) {
+            button->kill();  // at once: a conversation may pause the prompt's own movement
+        } else {
+            button->term();
+        }
+        return;
+    }
+    if (other == 1) {
+        enterTalk(&saved);
+        if (state->split.active) {
+            mpUsePlayer2View();
+        }
+    }
+    if (director->mStateHolder->_00->isEnableTalkPlayerStateNormal()) {
+        own = normal->mAButton;
+        normal->mAButton = button;
+        normal->updateButton();
+        normal->mAButton = own;
+        if (MR::isDead(button)) {
+            if (TalkFunction::getMessageInfo(ctrl)->isBalloonSign()) {
+                button->openWithRead();
+            } else {
+                button->openWithTalk();
+            }
+        }
+    } else {
+        button->term();
+    }
+    if (other == 1) {
+        if (state->split.active) {
+            mpUsePlayer1View();
+        }
+        mpLeavePlayer2(&saved);
+    }
 }
 
 // Replaces TalkDirector::movement: the conversation itself, and before
@@ -185,12 +345,40 @@ static void movement(TalkDirector* director) {
     if (player2Talk) {
         mpLeavePlayer2(&saved);
     }
-    state->talkBusy = !isIdle(director);
+    state->talkBusy = isTalking(director);
     if (!state->talkBusy) {
         state->talkPlayer2 = false;
     }
+    updateOther(director);
 }
 
+// Replaces TalkDirector's vtable entry for init (the director is made with
+// the stage's first character): the second "A" prompt, made and connected
+// as the game's own (TalkStateHolder's constructor).
+static void initDirector(TalkDirector* director, const JMapInfoIter& iter) {
+    MpState* state = mpState();
+    LayoutActor* button;
+#ifdef MP_DEBUG
+    s32 heapFree;
+#endif
+
+    director->TalkDirector::init(iter);
+#ifdef MP_DEBUG
+    heapFree = JKRHeap::getCurrentHeap()->getFreeSize();
+#endif
+    button = new IconAButton(true, false);
+    button->initWithoutIter();
+    state->talkButton = button;
+    state->talkNext[0] = nullptr;
+    state->talkNext[1] = nullptr;
+    state->talkOther = nullptr;
+#ifdef MP_DEBUG
+    OSReport("[mp] talk director: second A prompt made (%d bytes of heap)\n",
+             heapFree - JKRHeap::getCurrentHeap()->getFreeSize());
+#endif
+}
+
+kmWritePointer(0x805A237C, initDirector);
 kmBranch(0x8029E920, request);
 kmBranch(0x8029EB6C, test);
 kmBranch(0x8029EC64, start);

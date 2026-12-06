@@ -93,6 +93,11 @@ kmWritePointer(0x805C48C0, drawSimpleLayout);
 #define TIMER_SCALE 0.75f
 
 static void drawTimer(const LayoutActor* layout) {
+#ifdef MP_DEBUG_GAPS
+    if (!MR::isDead(layout)) {
+        mpState()->debug.gapsTimer = const_cast< LayoutActor* >(layout);
+    }
+#endif
     if (mpState()->split.active && !MR::isDead(layout)) {
         drawInEachHalf(layout, TIMER_SCALE, -(1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
         return;

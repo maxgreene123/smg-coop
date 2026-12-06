@@ -71,7 +71,15 @@ bool mpSpendLife(s32 index) {
 
     if (index == 0) {
         if (GameDataFunction::getPlayerLeft() <= 0) {
-            return false;
+            // Player 1 has none left: one of player 2's, if there is one
+            // (a game over while the partner still has lives would end the
+            // session for both).
+            if (state->player2Lives <= 0 || state->player2Out) {
+                return false;
+            }
+            state->player2Lives--;
+            showLives(state->hud.lives2, state->player2Lives);
+            return true;
         }
         GameDataFunction::addPlayerLeft(-1);
         state->lastGameLives = GameDataFunction::getPlayerLeft();
@@ -223,6 +231,7 @@ void mpLivesFrame() {
         if (state->player2Lives > LIVES_MAX) {
             state->player2Lives = LIVES_MAX;
         }
+        state->player2Out = false;  // a player 2 who sat out with no lives plays again
     }
     state->lastGameLives = gameLives;
 

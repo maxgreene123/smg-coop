@@ -61,7 +61,7 @@ static bool catchDeath(const LiveActor* actor) {
     s32 index = playerIndex(actor);
     MarioActor* partner;
 
-    if (index < 0 || !state->settings.respawnAtPartner || state->player2Parked) {
+    if (index < 0 || !state->settings.respawnAtPartner || state->player2Parked || state->retryKill) {
         return false;
     }
     partner = index == 0 ? state->player2 : MR::getMarioHolder()->getMarioActor();
@@ -127,7 +127,26 @@ static asm void forceKillOriginal(register MarioActor* actor, register u32 type)
     bctr
 }
 
+// Kill types 1, 2 and 5 are not deaths but the game sending the player back
+// to try again: a lost race (against Cosmic Mario, the penguins, a Boo) and
+// a comet's or a mission's time running out (MR::forceKillPlayerByWaterRace,
+// ...ByGhostRace, ...ByGroundRace). They must stay the game's own miss: the
+// stage restarts. Caught as deaths, a lost race restarted nothing, and a
+// timer that had run out killed player 1 again on every frame until the
+// lives were gone.
+static bool isRetryKill(u32 type) {
+    return type == 1 || type == 2 || type == 5;
+}
+
 static void forceKill(MarioActor* actor, u32 type) {
+    MpState* state = mpState();
+
+    if (isRetryKill(type)) {
+        state->retryKill = true;  // catchDeath lets the game-over nerve through
+        forceKillOriginal(actor, type);
+        state->retryKill = false;
+        return;
+    }
     if (actor->isEnableNerveChange() && catchDeath(actor)) {
         return;
     }

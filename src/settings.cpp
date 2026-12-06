@@ -190,6 +190,9 @@ static void appearPauseMenu(PauseMenu* menu) {
     MpMenu* page = &mpState()->menu;
 
     menu->PauseMenu::appear();
+#ifdef MP_DEBUG_GAPS
+    OSReport("[mp] gaps t=%u: pause menu appears\n", mpState()->debug.stageFrames);
+#endif
     if (page->open) {
         page->open = false;
         showTitles(menu);
