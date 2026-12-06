@@ -7,13 +7,20 @@
  * 1's pointer points, where star bits fly), and which object the pointer is
  * on (star pointer targets). Split, each camera fills its half: the
  * conversions use the half of the camera they use, player 2's while the
- * CameraContext holds player 2's view, player 1's otherwise. The pointer's
- * own camera (taken during the update) is always player 1's, and the depth
- * under the pointer (read back from the drawn picture) is read only on
- * frames that draw player 1's half.
+ * CameraContext holds player 2's view, player 1's otherwise.
+ * Wii Remote 1's pointer aims through the camera of the half it is in: the
+ * pointer's own camera (StarPointerDirector's copy, taken once a frame:
+ * what its targets are tested against and its depth turned into a world
+ * position with) is that half's, its targets' screen positions are that
+ * half's, and the depth under the pointer (read back from the drawn
+ * picture) is read when that half is drawn. Left as player 1's: the
+ * pointer's plane and ray helpers (pull stars, bubbles), which use the
+ * game's camera.
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Screen/StarPointerTarget.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -78,8 +85,33 @@ static bool calcWorldPositionFromScreen(TVec3f* worldPos, const TVec2f& screenPo
 
 kmBranch(0x803C708C, calcWorldPositionFromScreen);
 
+// Replaces StarPointerDirector::setGameSceneCameraMtx (the pointer's copy
+// of the camera, once a frame, with the CameraContext holding player 1's
+// view): the camera of the half Wii Remote 1's pointer is in.
+static void setPointerCamera(StarPointerDirector* director) {
+    MpSplit* split = &mpState()->split;
+    StarPointerTransformHolder* holder = director->mTransHolder;
+
+    split->pointerHalf = 0;
+    if (!director->mIsUpdateTransHolder) {
+        return;
+    }
+    if (split->active && split->p2CameraValid && director->mControllers[0].mInfo.mPos.x >= MR::getScreenWidth() * 0.5f) {
+        split->pointerHalf = 1;
+    }
+    if (split->pointerHalf == 1) {
+        holder->mViewMtx.setInline(split->p2View);
+    } else {
+        holder->mViewMtx.setInline(MR::getCameraViewMtx());
+    }
+    holder->mProjMtx.setInline(MR::getCameraProjectionMtx());
+    holder->mFovy = MR::getFovy();
+}
+
+kmBranch(0x8038585C, setPointerCamera);
+
 // Replaces StarPointerTarget::calcScreenPositionFromView: a target's place
-// on screen, seen by the pointer's camera (player 1's).
+// on screen, seen by the pointer's camera.
 static bool calcPointerTargetScreenPosition(const StarPointerTarget*, TVec2f* screenPos, const TVec3f& viewPos) {
     const Mtx44Ptr proj = MR::getStarPointerProjMtx();
     f32 inverseW = 1.0f / -viewPos.z;
@@ -90,7 +122,7 @@ static bool calcPointerTargetScreenPosition(const StarPointerTarget*, TVec2f* sc
     if (x > 1.0f || x < -1.0f || y > 1.0f || y < -1.0f || z > 0.0f) {
         return false;
     }
-    toScreen(&screenPos->x, &screenPos->y, x, y, false);
+    toScreen(&screenPos->x, &screenPos->y, x, y, mpState()->split.pointerHalf == 1);
     return true;
 }
 
@@ -108,12 +140,12 @@ static asm void setStarPointerDrawSyncTokenOriginal() {
 }
 
 // Replaces MR::setStarPointerDrawSyncToken (the depth under the pointers is
-// read back once the picture is drawn): not on frames drawing player 2's
-// half, whose depth is not seen by player 1's camera.
+// read back once the picture is drawn): only when the half the pointer is
+// in has been drawn (the other half's depth is not seen by its camera).
 static void setStarPointerDrawSyncToken() {
     const MpSplit* split = &mpState()->split;
 
-    if (split->active && split->drawHalf == 1) {
+    if (split->active && split->drawHalf >= 0 && split->drawHalf != split->pointerHalf) {
         return;
     }
     setStarPointerDrawSyncTokenOriginal();

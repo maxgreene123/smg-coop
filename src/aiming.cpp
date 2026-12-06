@@ -25,12 +25,22 @@
  * Everything else (binds, cutscenes, animations, hiding, warps) still means
  * player 1, as do ground-pound events (bosses.cpp checks both players').
  *
+ * Rides (poles, swings, vines, ropes: Game/Ride) are in too: free, they
+ * keep their grab point beside "the player" (a swing's sensor at the
+ * player's height, a pole's along its length: placed in the actor's hit
+ * sensor update, the third part of LiveActor::movement) and judge by the
+ * player whether they can be grabbed again after a jump off. Seeing only
+ * player 1, they could not be caught where player 2 was, and caught a
+ * player 2 who had just jumped off again at once.
+ *
  * Left out:
- *   - actors whose code is not an enemy's or a boss's (map objects, rides,
- *     NPCs, cutscenes: their reads are mostly about player 1's rides, talks,
- *     stood-on platforms and races); told apart by where the class's init
- *     function lies in the game's code (Game/Enemy and Game/Boss);
+ *   - actors whose code is none of those (map objects, NPCs, cutscenes:
+ *     their reads are mostly about player 1's talks, stood-on platforms and
+ *     races); told apart by where the class's init function lies in the
+ *     game's code (Game/Enemy, Game/Boss, Game/Ride);
  *   - the actor player 1 is bound to (a grab, a ride): it keeps player 1;
+ *     the one player 2 is bound to runs with player 2 as "the player"
+ *     altogether (binds.cpp);
  *   - Megaleg (TripodBoss): its "is the player on me" check must stay
  *     player 1's (the battle starts when player 1 climbs on);
  *   - while a cutscene runs, or player 2 is parked, dead or respawning.
@@ -44,6 +54,7 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Util/DemoUtil.hpp"
+#include "Game/Util/ActorSensorUtil.hpp"
 
 // Where the game's Game/Enemy and Game/Boss code lies (US main.dol, from
 // Petari's splits): a class whose init function lies there is an enemy's or
@@ -52,6 +63,8 @@
 #define BOSS_TEXT_END 0x8009199C
 #define ENEMY_TEXT_START 0x800CB8B4
 #define ENEMY_TEXT_END 0x80154AC0
+#define RIDE_TEXT_START 0x8031DDB4
+#define RIDE_TEXT_END 0x8033E418
 #define VTABLE_INIT 3                 // NameObj's vtable entry for init (offset 0xC)
 #define TRIPOD_BOSS_INIT 0x80085FBC   // TripodBoss::init (Megaleg)
 
@@ -68,7 +81,8 @@ static MarioActor* aimFor(const LiveActor* actor) {
         return nullptr;
     }
     init = (*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT];
-    if (!(init >= ENEMY_TEXT_START && init < ENEMY_TEXT_END) && !(init >= BOSS_TEXT_START && init < BOSS_TEXT_END) ||
+    if (!(init >= ENEMY_TEXT_START && init < ENEMY_TEXT_END) && !(init >= BOSS_TEXT_START && init < BOSS_TEXT_END) &&
+            !(init >= RIDE_TEXT_START && init < RIDE_TEXT_END) ||
         init == TRIPOD_BOSS_INIT) {
         return nullptr;
     }
@@ -99,10 +113,15 @@ static MarioActor* aimFor(const LiveActor* actor) {
 static void updateSpine(Spine* spine, LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;  // an actor running another's logic
+    MpPlayerScope saved;
+    bool bound = mpEnterBind(actor, &saved);  // binds.cpp: player 2 holds it
 
-    state->aimPlayer = aimFor(actor);
+    state->aimPlayer = bound ? nullptr : aimFor(actor);
     spine->update();
     state->aimPlayer = outer;
+    if (bound) {
+        mpLeavePlayer2(&saved);
+    }
 }
 
 // Replaces LiveActor::movement's call of Spine::update (the actor's nerve);
@@ -117,15 +136,32 @@ static asm void updateSpineInMovement(register Spine* spine) {
 static void controlActor(LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;
+    MpPlayerScope saved;
+    bool bound = mpEnterBind(actor, &saved);
+
+    state->aimPlayer = bound ? nullptr : aimFor(actor);
+    actor->control();
+    state->aimPlayer = outer;
+    if (bound) {
+        mpLeavePlayer2(&saved);
+    }
+}
+
+// Replaces LiveActor::movement's call of MR::tryUpdateHitSensorsAll (the
+// actor places its hit sensors: LiveActor::updateHitSensor).
+static void updateSensors(LiveActor* actor) {
+    MpState* state = mpState();
+    MarioActor* outer = state->aimPlayer;
 
     state->aimPlayer = aimFor(actor);
-    actor->control();
+    MR::tryUpdateHitSensorsAll(actor);
     state->aimPlayer = outer;
 }
 
 #ifndef MP_DEBUG_AIMING_OFF  // A/B tests: the game's own aiming
 kmCall(0x801654FC, updateSpineInMovement);
 kmCall(0x8016551C, controlActor);
+kmCall(0x8016556C, updateSensors);
 #endif
 
 /* --- the player the game's player reads answer with --------------------- */

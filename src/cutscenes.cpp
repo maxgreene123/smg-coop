@@ -13,7 +13,9 @@
  * Bowser's next planet, through Tarantox's gate), and drive "the player"
  * (player 1) with animations and positions meant for one player.
  * The star-get (GameScene's PowerStarGet / GrandStarGet nerves) is not a
- * cutscene: the stage keeps running while player 1 is bound to the star.
+ * cutscene: the stage keeps running while the player who took the star is
+ * bound to it. Either player takes stars (binds.cpp); the other one sits
+ * the star-get out.
  * Player 2 dying then, with player 1 bound (not free to be respawned at),
  * started the game's miss, which replaces the star-get: the star was lost.
  *
@@ -34,8 +36,8 @@
  * Conversations are short and player 2 is often standing right there:
  * player 2 stays in the picture and listens, standing still and facing the
  * speaker (Mario's own talk state, which ignores the controls), and is free
- * again when the conversation ends. Only the game's player starts
- * conversations (TalkDirector reads player 1's position and Wii Remote 1).
+ * again when the conversation ends. Either player starts conversations
+ * (talk.cpp); the other one listens.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -47,7 +49,9 @@
 #include "Game/Player/MarioState.hpp"
 #include "Game/Scene/GameSceneFunction.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
+#include "Game/Util/EffectUtil.hpp"
 #include <revolution/os.h>
 
 // The cutscene NPC conversations run as (TalkDirector::prepTalk,
@@ -84,6 +88,11 @@ static bool isSitOutCutscene() {
 }
 
 const char* mpPlayer2Cutscene(const MarioActor* player1) {
+    // Player 2 holds the stage's star: their star-get runs (or is about
+    // to), and nothing takes them off it.
+    if (mpPlayer2TakesStar()) {
+        return nullptr;
+    }
     if (GameSceneFunction::isExecStageClearDemo()) {
         return "star get";
     }
@@ -102,7 +111,7 @@ const char* mpPlayer2Cutscene(const MarioActor* player1) {
 void mpSitOut(const char* what) {
     MpState* state = mpState();
 
-    if (state->player2 == nullptr || state->player2Parked) {
+    if (state->player2 == nullptr || state->player2Parked || mpPlayer2TakesStar()) {
         return;
     }
     mpParkPlayer2(state->player2);
@@ -125,18 +134,70 @@ kmCall(0x800BA678, startDemoCasts);
 // MR::requestPowerStarGetDemo / MR::requestGrandStarGetDemo (a single
 // branch each to GameSceneFunction's): PowerStar::exeStageClearDemo's first
 // step, as player 1 takes the star.
+// The star-get starts: the player who did not take the star sits it out.
+// Player 2 is parked as for a cutscene. Player 1, when player 2 took the
+// star, is hidden, made untouchable and no longer updated (player2.cpp's
+// movePlayer) until the stage ends with the star-get: the star plays it
+// around player 2 (binds.cpp), and nothing may hurt or move player 1 under
+// it (a miss would replace the star-get).
+static void startStarGet() {
+    MpState* state = mpState();
+    MarioActor* player1 = state->player1;
+
+    if (!mpPlayer2TakesStar()) {
+        mpSitOut("star get");
+        return;
+    }
+    if (player1 != nullptr && !state->player1Parked) {
+        mpDropBind(player1);
+        player1->_482 = true;
+        MR::forceDeleteEffectAll(player1);
+        MR::invalidateHitSensors(player1);
+        state->player1Parked = true;
+        OSReport("[mp] player 2 takes the star: player 1 sits out the star get\n");
+    }
+}
+
 static void requestPowerStarGetDemo() {
-    mpSitOut("star get");
+    startStarGet();
     GameSceneFunction::requestPowerStarGetDemo();
 }
 
 static void requestGrandStarGetDemo() {
-    mpSitOut("star get");
+    startStarGet();
     GameSceneFunction::requestGrandStarGetDemo();
 }
 
 kmBranch(0x803F84A0, requestPowerStarGetDemo);
 kmBranch(0x803F84A4, requestGrandStarGetDemo);
+
+// Player 2's conversation cutscene runs (talk.cpp): the screen stays split
+// (split.cpp).
+bool mpPlayer2Conversation() {
+    return mpState()->talkPlayer2 && MR::isDemoActive(TALK_DEMO_NAME);
+}
+
+// Before each of player 1's updates (player2.cpp): while player 2 talks to
+// a character in a conversation cutscene (talk.cpp), player 1 stands and
+// faces the speaker, as player 2 does for player 1's conversations below.
+void mpPlayer1Listens(MarioActor* player1, MarioActor* player2) {
+    MpState* state = mpState();
+    Mario* mario = player1->getMario();
+    bool talking = mpPlayer2Conversation();
+    const LiveActor* speaker;
+
+    if (talking && !state->player1Listening) {
+        if (player1->getMovementStates()._1 && mario->_97C == nullptr && player1->isEnableNerveChange() &&
+            !player1->_934 && player1->mHealth > 0) {
+            speaker = MR::getTalkingActor();
+            mario->startTalk(speaker != nullptr ? speaker : player2);
+            state->player1Listening = true;
+        }
+    } else if (!talking && state->player1Listening) {
+        mario->endTalk();
+        state->player1Listening = false;
+    }
+}
 
 // Before each of player 2's updates (player2.cpp): during a conversation
 // player 2 stands and faces the speaker, like player 1 (Mario::startTalk),

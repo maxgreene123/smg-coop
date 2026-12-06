@@ -22,13 +22,11 @@
  * comes back once player 1 has settled (on the ground or swimming, shown,
  * free, no cutscene) for half a second.
  *
- * Objects that bind the player (poles, swings, vines, rides, launch stars,
- * pipes...) take over "the player": animations, position, camera. Bound to
- * player 2 they would drive player 1, so player 2 never binds to one (a
- * Power Star player 2 touches pulls player 1 onto it, for the team). When
- * player 1 uses a travel object (launch star, sling star, pipe, cannon,
- * warp pad), player 2 travels along, parked, and appears beside player 1
- * once player 1 has landed.
+ * Each player grabs poles, swings, vines and rides and takes launch stars,
+ * sling stars and pipes on their own (binds.cpp). Cannons are player 1's
+ * (aimed with Wii Remote 1's pointer): when player 1 fires one, player 2
+ * travels along, parked, and appears beside player 1 once player 1 has
+ * landed.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -49,68 +47,14 @@
 #define LANDED_FRAMES 30          // player 1 on the ground this long: intro over
 #define APPEAR_SIDE 50.0f         // player 2 appears this far beside player 1 (on its footing)
 #define APPEAR_HEIGHT 60.0f       // ... and this far above
-#define HANDOFF_NEAR 100.0f       // player 1's feet this close to a star player 2 touched: already there
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Vtables of the objects that carry the player somewhere (US addresses).
-static bool isTravelObject(const LiveActor* actor) {
-    u32 vtable = *reinterpret_cast< const u32* >(actor);
-    return vtable == 0x8058FF8C ||  // SuperSpinDriver (launch star)
-           vtable == 0x8058C5AC ||  // SpinDriver (sling star)
-           vtable == 0x8057EFCC ||  // EarthenPipe
-           vtable == 0x805847FC ||  // MarioLauncher (cannon)
-           vtable == 0x8059173C;    // WarpPod
-}
-
-// Player 1 is bound to (riding) a travel object.
+// Player 1 is in a cannon (MarioLauncher's vtable, US): player 2 cannot
+// use one (binds.cpp) and goes along.
 static bool isTravelling(const MarioActor* player) {
-    return player->_934 && player->_924 != nullptr && isTravelObject(player->_924->mHost);
+    return player->_934 && player->_924 != nullptr && *reinterpret_cast< const u32* >(player->_924->mHost) == 0x805847FC;
 }
-
-// A Power Star (or Grand Star) player 2 touched: player 1 goes onto it and
-// takes it for the team, once free to grab a star (not in the game's miss,
-// not bound to anything: pole, ride, another star) and with no cutscene
-// running; while player 1 is busy, player 2 can keep touching the star.
-// Stars are "high priority" rush targets (MarioActor::getHighPriorityTarget):
-// player 1 grabs one mid-air, hanging or hurt; their feet go to the star's
-// centre, so the sensors overlap (75 + 120 units) even after a frame of
-// falling. Not again once player 1 is there: warping every frame would pin
-// a player 1 who cannot grab it yet (pressed flat, stunned, the star still
-// rising) in mid-air. Not while player 1's respawn is pending: it would
-// move player 1 above player 2 right after.
-static void bringPlayer1ToStar(HitSensor* star) {
-    MarioActor* player1 = MR::getMarioHolder()->getMarioActor();
-
-    if (!player1->isEnableNerveChange() || player1->_934 || mpState()->respawnPending[0] || MR::isDemoActive()) {
-        return;
-    }
-    if (player1->mPosition.squared(star->mPosition) < HANDOFF_NEAR * HANDOFF_NEAR) {
-        return;
-    }
-    mpWarpPlayer(player1, star->mPosition);
-    OSReport("[mp] player 2 touched a star: player 1 takes it\n");
-}
-
-// Replaces MarioActor::addRushSensor, which lists the objects a player can
-// bind to (every way of binding picks from that list): the same, except
-// that player 2's list stays empty.
-static void addRushSensor(MarioActor* actor, HitSensor* sensor, bool flag) {
-    if (!MR::isSensorAutoRush(sensor) && !MR::isSensorRush(sensor)) {
-        return;
-    }
-    if (actor == mpState()->player2) {
-        if (sensor->isType(ATYPE_POWER_STAR_BIND)) {
-            bringPlayer1ToStar(sensor);
-        }
-        return;
-    }
-    actor->_7E4[actor->_930] = sensor;
-    actor->_8E4[actor->_930] = flag;
-    actor->_930++;
-}
-
-kmBranch(0x802C824C, addRushSensor);
 
 // Move a player, like MarioAccess::setTrans does for player 1.
 void mpWarpPlayer(MarioActor* actor, const TVec3f& pos) {
@@ -127,8 +71,10 @@ void mpWarpPlayer(MarioActor* actor, const TVec3f& pos) {
     MR::updateHitSensorsAll(actor);
 }
 
-// Hide like MarioAccess::hide, and turn off its hit sensors.
+// Hide like MarioAccess::hide, and turn off its hit sensors. A player 2
+// holding on to something lets go.
 void mpParkPlayer2(MarioActor* player2) {
+    mpDropBind(player2);
     player2->_482 = true;
     MR::forceDeleteEffectAll(player2);
     MR::invalidateHitSensors(player2);
@@ -206,7 +152,7 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
 #if defined(MP_DEBUG) || defined(MP_WARP)
 static void tryTeleport(MarioActor* actor, MarioActor* partner, s32 channel) {
     if ((mpPadTrigger(channel) & KPAD_1) && actor->isEnableNerveChange() && partner->isEnableNerveChange() &&
-        !MR::isDemoActive()) {
+        !actor->_934 && !MR::isDemoActive()) {
         mpWarpBeside(actor, partner);
     }
 }
@@ -265,7 +211,11 @@ static void movePlayer(MarioActor* actor) {
     actor->_EEB = true;  // test builds: both players can spin (warping skips the story)
 #endif
     if (actor == player1) {
+        if (state->player1Parked) {
+            return;  // cutscenes.cpp: sits out player 2's star-get
+        }
         mpRememberSafeSpot(player1, 0);
+        mpPlayer1Listens(player1, player2);
         if (!state->player2Parked) {
             mpRespawnIfPending(player1, 0, player2);
             tryTeleport(player1, player2, 0);
@@ -290,9 +240,11 @@ static void movePlayer(MarioActor* actor) {
 
     mpUsePlayer2View();  // controls follow player 2's camera (split screen)
     state->p2Context = true;
+    state->p2NoCamera = true;  // binds.cpp: player 2's own state code (warp pads) starts no event cameras
     gIsLuigi = !state->player1Luigi;
     player2->MarioActor::movement();
     gIsLuigi = state->player1Luigi;
+    state->p2NoCamera = false;
     state->p2Context = false;
     mpUsePlayer1View();
 }
@@ -328,6 +280,11 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     }
 
     state->player2 = nullptr;
+    state->player1 = player1;
+    state->player1Parked = false;
+    state->player1Listening = false;
+    state->talkBusy = false;
+    state->talkPlayer2 = false;
     player2 = new MarioActor("Player2");
     state->creatingPlayer2 = true;
     player2->init2(pos, rot, INIT_ANIMATION_NORMAL);
@@ -377,6 +334,7 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     MpState* state = mpState();
 
     state->player2 = nullptr;
+    state->player1 = nullptr;
     // The stage's HUD goes with it (stages are torn down on a background
     // thread while frames still run: nothing may be left pointing into the
     // old stage; split.cpp looks its camera up each time).

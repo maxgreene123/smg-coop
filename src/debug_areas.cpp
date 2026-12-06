@@ -12,6 +12,7 @@
  *   6  a fire bar hurts player 2 standing in it away from player 1
  *                                    (HellProminenceGalaxy, KoopaBattleVs1Galaxy)
  *   7  player 2's air meter shows and drains under water (HeavenlyBeachGalaxy)
+ *      (-D MP_DEBUG_AREAS_BOTH: player 1 goes under water too)
  * Each logs "[mp] areas ..." lines saying what to expect.
  */
 #include "kamek.h"
@@ -31,6 +32,7 @@
 #include "Game/Screen/MarioSubMeter.hpp"
 #include "Game/Screen/SubMeterLayout.hpp"
 #include "Game/Util/AreaObjUtil.hpp"
+#include "Game/Util/GravityUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
@@ -239,27 +241,53 @@ static void testBlackHole(u32 t, MarioActor* p2) {
 
 #elif MP_DEBUG_AREAS == 4
 // 4: player 2 dropped onto a flip panel (t+0) then onto a collapsing tile (t+300).
+// Above it by the gravity field there (a map object's mGravity is not the
+// planet's: the drop used to land beside the panel).
 static void dropOnto(MarioActor* p2, LiveActor* actor) {
     TVec3f pos = actor->mPosition;
-    pos -= actor->mGravity * 80.0f;
+    TVec3f gravity(0.0f, -1.0f, 0.0f);
+
+    MR::calcGravityVectorOrZero(actor, pos, &gravity, nullptr, 0);
+    pos -= gravity * 80.0f;
     mpWarpPlayer(p2, pos);
+    OSReport("[mp] areas: player 2 dropped at (%d %d %d), up (%d %d %d)/100\n", (int)pos.x, (int)pos.y, (int)pos.z,
+             (int)(-gravity.x * 100.0f), (int)(-gravity.y * 100.0f), (int)(-gravity.z * 100.0f));
+}
+
+// The first flip panel lying face up in the gravity field there (the
+// stage's first panels hang on a wall of their planet).
+static LiveActor* flatPanel(const MpAreasDebug* debug) {
+    for (u32 i = 0; i < debug->count; i++) {
+        LiveActor* panel = static_cast< LiveActor* >(debug->objects[i]);
+        MtxPtr mtx = panel->getBaseMtx();
+        TVec3f gravity(0.0f, -1.0f, 0.0f);
+
+        MR::calcGravityVectorOrZero(panel, panel->mPosition, &gravity, nullptr, 0);
+        if (mtx != nullptr && -(mtx[0][1] * gravity.x + mtx[1][1] * gravity.y + mtx[2][1] * gravity.z) > 0.9f) {
+            return panel;
+        }
+    }
+    return nullptr;
 }
 
 static void testStandOn(u32 t, MarioActor* p2) {
     MpAreasDebug* debug = areasDebug();
-    LiveActor* panel = debug->count > 0 ? static_cast< LiveActor* >(debug->objects[0]) : nullptr;
+    LiveActor* panel = static_cast< LiveActor* >(debug->target);
     LiveActor* tile = debug->count2 > 0 ? static_cast< LiveActor* >(debug->objects2[0]) : nullptr;
 
     if (t == AREAS_TEST_START) {
-        OSReport("[mp] areas: %u flip panels, %u collapsing tiles\n", debug->count, debug->count2);
+        panel = flatPanel(debug);
+        debug->target = panel;
+        OSReport("[mp] areas: %u flip panels, %u collapsing tiles; panel %p\n", debug->count, debug->count2, panel);
     }
     if (panel != nullptr && t == AREAS_TEST_START) {
         debug->targetNerve = panel->mSpine->mCurrNerve;
         dropOnto(p2, panel);
     }
     if (panel != nullptr && t > AREAS_TEST_START && t < AREAS_TEST_START + 240 && t % 20 == 0) {
-        OSReport("[mp] areas t=%u flip panel %p p2 on it %d, nerve changed %d (expect 1)\n", t, panel,
-                 MR::isActorOnPlayer(panel), panel->mSpine->mCurrNerve != debug->targetNerve);
+        OSReport("[mp] areas t=%u flip panel %p p2 on it %d, nerve changed %d (expect 1); p2 (%d %d %d) ground %d\n", t, panel,
+                 MR::isActorOnPlayer(panel), panel->mSpine->mCurrNerve != debug->targetNerve, (int)p2->mPosition.x,
+                 (int)p2->mPosition.y, (int)p2->mPosition.z, p2->getMovementStates()._1);
     }
     if (tile != nullptr && t == AREAS_TEST_START + 300) {
         debug->targetNerve = tile->mSpine->mCurrNerve;
@@ -335,6 +363,10 @@ static void testAirMeter(u32 t, MarioActor* p2) {
     }
     if (water != nullptr && t >= AREAS_TEST_START && t < AREAS_TEST_START + 10 && insidePoint(water, &pos)) {
         mpWarpPlayer(p2, pos);
+#ifdef MP_DEBUG_AREAS_BOTH  // player 1 too: both cameras under water (to compare the halves)
+        pos.x += 150.0f;
+        mpWarpPlayer(mpState()->player1, pos);
+#endif
     }
     if (t >= AREAS_TEST_START && t < AREAS_TEST_START + 900 && t % 30 == 0) {
         Mario* mario = p2->getMario();

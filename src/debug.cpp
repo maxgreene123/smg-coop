@@ -18,10 +18,26 @@
  *   MP_DEBUG_POWERUP
  *       player 2 is put on the stage's first power-up item (then, if still
  *       caged, given a Bee Mushroom as the item would): player 2 (not
- *       player 1) should change form, not parked by its own cutscene
+ *       player 1) should change form, not parked by its own cutscene;
+ *       t=2000-2150 Wii Remote 2's A is held: a Bee player 2 flies and
+ *       player 2's Bee meter shows ("sub meter 2") and runs down ("fly")
  *   MP_DEBUG_TRAVEL
  *       player 1 is put on a launch star and shakes Wii Remote 1: player 2
  *       should vanish, travel along and reappear beside player 1
+ *   MP_DEBUG_BINDS=VTABLE [MP_DEBUG_BINDS_X/Y/Z] [MP_DEBUG_BINDS_UP=h]
+ *   [MP_DEBUG_BINDS_WHO=1]
+ *       debug_binds.cpp: player 2 (or player 1) is put on the nearest
+ *       object with that vtable (launch star, pipe, pole, swing...) and
+ *       shakes: that player alone should bind and ride (binds.cpp)
+ *   MP_DEBUG_POINTER
+ *       debug_pointer.cpp: Wii Remote 1's pointer is held on player 2 in
+ *       their half, then on player 1: the world position under it should
+ *       be at that player (screenpos.cpp)
+ *   MP_DEBUG_TALK [MP_DEBUG_TALK_WHO=1]
+ *       debug_talk.cpp: player 2 (or player 1) is put beside the nearest
+ *       character and presses A: that player should talk (talk.cpp)
+ *   MP_DEBUG_CAMERA
+ *       logs player 2's chase camera once a second (split.cpp)
  *   MP_DEBUG_WARP (with MP_WARP)
  *       scripted pause menu: the Warp row's next destination (Good Egg 1)
  *   MP_DEBUG_TURN
@@ -189,9 +205,13 @@ static void debugPowerUp(MpState* state) {
         mpActAsPlayer2(MarioAccess::changeItemStatus, 2);  // 2: Bee
         OSReport("[mp] debug: player 2 gets a Bee Mushroom\n");
     }
-    if (t >= 1180 && t < 2400 && t % 60 == 0) {
-        OSReport("[mp] t=%u p1 mode %u | p2 mode %u parked %d (%d %d %d)\n", t, p1->mPlayerMode, p2->mPlayerMode,
-                 state->player2Parked, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+    // t=2000-2150: Wii Remote 2's A is held (debugInput): a Bee player 2
+    // flies; player 2's Bee meter should show (sub meter 2) and its flight
+    // time (fly) run down, then refill on the ground.
+    if (t >= 1180 && t < 2400 && (t % 60 == 0 || (t >= 1990 && t < 2260 && t % 15 == 0))) {
+        OSReport("[mp] t=%u p1 mode %u | p2 mode %u parked %d (%d %d %d) ground %d | sub meter %u fly %d\n", t,
+                 p1->mPlayerMode, p2->mPlayerMode, state->player2Parked, (int)p2->mPosition.x, (int)p2->mPosition.y,
+                 (int)p2->mPosition.z, p2->getMovementStates()._1, state->hud.subMode2, (int)p2->getMario()->_402);
     }
 }
 #endif
@@ -472,6 +492,13 @@ static void debugStory(MpState* state) {
             MR::showModel(star);
             MR::validateHitSensors(star);
             star->setNerve(reinterpret_cast< const Nerve* >(POWER_STAR_NRV_WAIT));
+#ifdef MP_DEBUG_STORY_STAR_HERE
+            // Above player 1 (Good Egg's own star is in Dino Piranha's
+            // arena: going there starts the boss's cutscene).
+            star->mPosition = state->player1->mPosition;
+            star->mPosition -= state->player1->getAirGravityVec() * 400.0f;
+            MR::updateHitSensorsAll(star);
+#endif
             OSReport("[mp] story: power star %p at (%d %d %d)\n", star, (int)star->mPosition.x, (int)star->mPosition.y,
                      (int)star->mPosition.z);
         } else {
@@ -626,6 +653,9 @@ void mpDebugFrame() {
 #endif
     mpDebugAiming(state);  // debug_aiming.cpp (MP_DEBUG_AIMING)
     mpHazardDebugFrame();  // debug_hazards.cpp (MP_DEBUG_HAZARD)
+    mpDebugBindsFrame(state);  // debug_binds.cpp (MP_DEBUG_BINDS)
+    mpDebugPointerFrame(state);  // debug_pointer.cpp (MP_DEBUG_POINTER)
+    mpDebugTalkFrame(state);  // debug_talk.cpp (MP_DEBUG_TALK)
 #ifdef MP_DEBUG_SCREEN
     debugScreen(state);
 #endif
@@ -666,17 +696,43 @@ void mpDebugFrame() {
         OSReport("[mp] t=%u p1 %p (%d %d %d) p2 %p (%d %d %d)\n", state->debug.stageFrames, p1,
                  (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p2,
                  (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+#ifdef MP_DEBUG_CAMERA
+        // Player 2's chase camera (split.cpp): where it wants to be, how far
+        // walls let it, its distance and height, its up.
+        OSReport("[mp] t=%u p2 camera eye (%d %d %d) target (%d %d %d) pull %d%% back %d height %d up (%d %d %d)/100 water %d\n",
+                 state->debug.stageFrames, (int)state->split.p2Eye[0], (int)state->split.p2Eye[1],
+                 (int)state->split.p2Eye[2], (int)state->split.p2Target[0], (int)state->split.p2Target[1],
+                 (int)state->split.p2Target[2], (int)(state->split.p2Pull * 100.0f), (int)state->split.p2Back,
+                 (int)state->split.p2Height, (int)(state->split.p2Up[0] * 100.0f), (int)(state->split.p2Up[1] * 100.0f),
+                 (int)(state->split.p2Up[2] * 100.0f), state->split.p2CameraInWater);
+#endif
     }
 }
 
 // After the Wii Remotes are read: scripted input.
 static void debugInput() {
+    mpDebugBindsInput();  // debug_binds.cpp (MP_DEBUG_BINDS)
+    mpDebugPointerInput();  // debug_pointer.cpp (MP_DEBUG_POINTER)
+    mpDebugTalkInput();  // debug_talk.cpp (MP_DEBUG_TALK)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state
     // looks for a held A).
     if (mpState()->player2 != nullptr && MR::isDemoActive() && mpState()->debug.stageFrames % 20 < 4) {
         pressPad(0, KPAD_A, mpState()->debug.stageFrames % 20 == 0);
+    }
+#endif
+#ifdef MP_DEBUG_POWERUP
+    // A Bee player 2 flies: A on Wii Remote 2 to jump, then A again in the
+    // air, held.
+    if (mpState()->player2 != nullptr) {
+        u32 pt = mpState()->debug.stageFrames;
+        if (pt >= 2000 && pt < 2008) {
+            pressPad(1, KPAD_A, pt == 2000);
+        }
+        if (pt >= 2014 && pt < 2150) {
+            pressPad(1, KPAD_A, pt == 2014);
+        }
     }
 #endif
 #ifdef MP_DEBUG_FEATURES

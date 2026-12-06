@@ -17,12 +17,15 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/Map/WaterAreaHolder.hpp"
+#include "Game/Map/WaterInfo.hpp"
 #include "Game/MapObj/FallOutFieldDraw.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/ImageEffectLocalUtil.hpp"
 #include "Game/Screen/LensFlare.hpp"
 #include "Game/Screen/WaterCameraFilter.hpp"
+#include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -218,13 +221,20 @@ kmCall(0x80402C0C, project2DViewport);
  * ripple centres on player 1, so player 2's half got the filter whenever
  * player 1's camera was in water, and never when only player 2's was. In
  * player 2's half the filter now fades by whether player 2's camera is in
- * water and centres on player 2; the tint stays the game's (from player 1's
- * camera depth). The drawing already suits a half (whole-EFB copy, quad
- * over the screen clipped to the half, screenpos.cpp for the centre).
+ * water, centres on player 2 and is tinted by player 2's camera depth (the
+ * game takes red and green out of the picture, more the deeper the camera:
+ * the blue of deep water). The drawing already suits a half (whole-EFB
+ * copy, quad over the screen clipped to the half, screenpos.cpp for the
+ * centre).
+ * The sea itself also asks whether the camera is under water
+ * (MR::isCameraInWater: its surface seen from below, its glow): while
+ * player 2's half is drawn, the answer is player 2's camera's.
  */
 #define WATER_FADE 20.0f  // alpha per frame (WaterCameraFilter's own fade)
 #define WATER_ALPHA 255.0f
 #define WAVE_SPEED 0.5f   // ripple turn per frame, degrees (WaterCameraFilter::control)
+#define WATER_TINT 50.0f  // red and green taken out at full depth (WaterCameraFilter's sWaterColor)
+#define WATER_DEEP 3000.0f  // ... reached this far under the surface
 
 // Where a view's camera is: minus the translation turned back by the
 // rotation (the view is a rotation and a translation).
@@ -240,14 +250,28 @@ static void controlFilter(WaterCameraFilter* filter) {
     MpSplit* split = &mpState()->split;
     f32 alpha = split->p2WaterAlpha;
     TVec3f eye;
+    WaterInfo water;
 
     filter->WaterCameraFilter::control();
     if (!split->active || !split->p2CameraValid) {
         split->p2WaterAlpha = 0.0f;
+        split->p2CameraInWater = false;
         return;
     }
     cameraPosition(&eye, split->p2View);
-    if (MR::isInWater(eye)) {
+    // As WaterAreaHolder::movement does for the game's camera.
+    split->p2CameraInWater = MR::getWaterAreaObj(&water, eye);
+    if (split->p2CameraInWater) {
+        f32 depth;
+
+        MR::getWaterAreaInfo(&water, eye, TVec3f(0.0f, -1.0f, 0.0f), false);
+        depth = water.mCamWaterDepth;
+        if (depth < 0.0f) {
+            depth = 0.0f;
+        } else if (depth > WATER_DEEP) {
+            depth = WATER_DEEP;
+        }
+        split->p2WaterTint = static_cast< u8 >(depth / WATER_DEEP * WATER_TINT);
         alpha += WATER_FADE;
         // The game turns the ripple only while player 1's camera is in water.
         if (!MR::isCameraInWater()) {
@@ -269,10 +293,11 @@ static void controlFilter(WaterCameraFilter* filter) {
 
 kmWritePointer(0x805C6214, controlFilter);
 
-// WaterCameraFilter::draw without its state check, at the given strength,
-// with the ripple centred on the given position.
-static void drawFilter(const WaterCameraFilter* filter, const TVec3f& center, f32 alpha) {
+// WaterCameraFilter::draw without its state check, at the given strength
+// and tint, with the ripple centred on the given position.
+static void drawFilter(const WaterCameraFilter* filter, const TVec3f& center, f32 alpha, u8 tint) {
     WaterCameraFilter* writable = const_cast< WaterCameraFilter* >(filter);
+    GXColor gameColor = writable->mWaterColor.mGXColor;
     GXRenderModeObj* mode = JUTVideo::getManager()->getRenderMode();
     f32 gameAlpha = writable->mWaterAlpha;
     TVec2f screen(0.0f, 0.0f);
@@ -283,9 +308,15 @@ static void drawFilter(const WaterCameraFilter* filter, const TVec3f& center, f3
     GXSetCopyFilter(GX_FALSE, mode->sample_pattern, GX_FALSE, mode->vfilter);
     filter->mScreenTex->capture(0, 0, GX_TF_RGB565, false, 0);
     GXSetCopyFilter(GX_FALSE, mode->sample_pattern, GX_TRUE, mode->vfilter);
-    writable->mWaterAlpha = alpha;  // loadMaterial puts it in the tint colour
+    writable->mWaterAlpha = alpha;  // loadMaterial puts both in the tint colour
+#ifndef MP_DEBUG_WATER_OLD  // A/B tests: the game's tint (player 1's camera's) and camera-in-water answer
+    writable->mWaterColor.mGXColor.r = tint;
+    writable->mWaterColor.mGXColor.g = tint;
+    writable->mWaterColor.mGXColor.b = 0;
+#endif
     filter->loadMaterial();
     writable->mWaterAlpha = gameAlpha;
+    writable->mWaterColor.mGXColor = gameColor;
 
     // Texture coordinate 0.5 of the ripple falls on the centre.
     MR::calcScreenPosition(&screen, center);
@@ -323,11 +354,28 @@ static void drawWaterFilter(const WaterCameraFilter* filter) {
         return;
     }
     if (alpha > 0.0f) {
-        drawFilter(filter, player2->_2A0, alpha);  // _2A0: the centre (MR::getPlayerCenterPos)
+        drawFilter(filter, player2->_2A0, alpha, split->p2WaterTint);  // _2A0: the centre (MR::getPlayerCenterPos)
     }
 }
 
 kmWritePointer(0x805C61E4, drawWaterFilter);
+
+// Replaces MR::isCameraInWater (one branch to
+// WaterAreaFunction::isCameraInWaterForCameraUtil): player 2's camera's
+// answer while the CameraContext holds player 2's view (their half is being
+// drawn).
+static bool isCameraInWater() {
+    const MpSplit* split = &mpState()->split;
+
+    if (split->active && split->p2ViewSet) {
+        return split->p2CameraInWater;
+    }
+    return WaterAreaFunction::isCameraInWaterForCameraUtil();
+}
+
+#ifndef MP_DEBUG_WATER_OLD
+kmBranch(0x803C8A3C, isCameraInWater);
+#endif
 
 /* --- the dark-matter void ------------------------------------------------- */
 

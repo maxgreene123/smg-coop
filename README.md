@@ -13,6 +13,10 @@ No game files here. Bring your own disc image.
 - **Solid players.** Mario and Luigi push each other. No walking through.
 - **Enemies see both.** Enemies, bosses and hazards go for the nearer player.
 - **Stage objects react to both.** Switches, collapsing tiles, invisible walls, black holes, power-ups.
+- **Each player rides alone.** Launch stars, sling stars, pipes, poles, swings, vines: Mario and Luigi each use them on their own. One player per object at a time.
+- **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. Mario sits it out.
+- **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens.
+- **Pointer in both halves.** Wii Remote 1's pointer aims through the camera of the half it is in.
 - **Settings page.** In pause menu.
 
 ## Controls
@@ -63,15 +67,15 @@ Game ID is RMGEMP. Save is separate from the original game's.
 
 ## Known limits
 
-- Luigi cannot grab poles, vines, rides, launch stars or pipes. Mario uses one: Luigi rides along.
-- Only Mario talks to characters. Luigi listens.
-- Luigi touches a Power Star: Mario gets pulled onto it and takes it.
-- Wii Remote 1's pointer aims through Mario's half only.
-- Lens flares off while split. Bloom off while split.
-- Luigi's half has no blue underwater tint yet.
+- Cannons and pull stars are Mario's (aimed with Wii Remote 1's pointer). Luigi rides along in Mario's cannon.
+- Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks.
+- Two players at two different characters: only one gets the "A" prompt at a time.
+- Pull stars and bubbles follow Wii Remote 1's pointer through Mario's camera only.
+- Untested for Luigi: sling stars, vines, Star Ball, manta ray, bubbles, sling pods.
+- Lens flares off while split. Bloom off while split: water has its blue tint by depth, not its glow.
 - 60 fps: thin blue band can show at the split line on rippling water or ice.
-- "Welcome to the Galaxy!" banner spans both halves.
-- Untested: most bosses past Bowser 1, Dino Piranha and Kingfin. Bullet Bill homing on Luigi. Flip panels under Luigi. Bee flight meter.
+- Comet timer and purple coin counter span both halves.
+- Bosses tested: Bowser 1, Dino Piranha, Fiery Dino Piranha, Kingfin, Topmaniac; intros of Major Burrows and Bowser 3. The others are untested. So are Bullet Bill homing on Luigi and the Bee flight meter running down.
 
 Status and full checklist: [PLAN.md](PLAN.md).
 

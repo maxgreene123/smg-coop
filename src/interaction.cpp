@@ -10,6 +10,8 @@
  * player 2's own update). Two choke points cover the game's interactions:
  *   - HitSensor::receiveMessage: every message between actors;
  *   - HitSensorInfo::doObjCol's call to attackSensor: every collision.
+ * The object player 2 is bound to (a pole, a ride, a launch star: binds.cpp)
+ * counts as player 2 in both.
  * Objects whose catch starts a cutscene built around player 1 (the Star
  * Bunnies, the penguin race) ignore player 2.
  */
@@ -19,6 +21,8 @@
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
+#include "Game/Util/ActorSensorUtil.hpp"
+#include <revolution/os.h>
 
 // While player 2 is "the player"; nests (saves what it replaces).
 void mpEnterPlayer2(MpPlayerScope* saved) {
@@ -28,6 +32,7 @@ void mpEnterPlayer2(MpPlayerScope* saved) {
     saved->holderActor = holder->mActor;
     saved->p2Context = state->p2Context;
     saved->luigi = gIsLuigi;
+    saved->noCamera = state->p2NoCamera;
     holder->mActor = state->player2;
     state->p2Context = true;
     gIsLuigi = !state->player1Luigi;
@@ -39,6 +44,7 @@ void mpLeavePlayer2(const MpPlayerScope* saved) {
     MR::getMarioHolder()->mActor = saved->holderActor;
     state->p2Context = saved->p2Context;
     gIsLuigi = saved->luigi;
+    state->p2NoCamera = saved->noCamera;
 }
 
 void mpActAsPlayer2(void (*action)(s32), s32 arg) {
@@ -59,34 +65,73 @@ static bool isPlayer1OnlyCatch(const LiveActor* actor) {
            vtable == 0x8059D53C;    // PenguinSkater
 }
 
+// A player asks to bind to an object (binds.cpp).
+static bool isBindRequest(u32 msg) {
+    return msg == ACTMES_RUSH_BEGIN || msg == ACTMES_AUTORUSH_BEGIN || msg == ACTMES_IS_RUSH_TAKEOVER;
+}
+
 // Replaces HitSensor::receiveMessage (receiver's host handles the message).
 static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
+    MpState* state = mpState();
     MarioActor* player2 = mpActivePlayer2();
     LiveActor* host = receiver->mHost;
+    LiveActor* from = sender->mHost;
     MpPlayerScope saved;
     bool result;
 
-    if (player2 == nullptr || (sender->mHost != player2 && host != player2)) {
+    if (player2 == nullptr) {
         return host->receiveMessage(msg, sender, receiver);
     }
-    if (sender->mHost == player2 && isPlayer1OnlyCatch(host)) {
+    // An object holds one player: no binding to what the other is bound to
+    // (most objects would take the second player and lose the first).
+    if (isBindRequest(msg) && (from == player2 && mpIsBindHost(state->player1, host) ||
+                               from == state->player1 && mpIsBindHost(player2, host))) {
+        return false;
+    }
+    // Player 2's, or the object's player 2 is bound to (binds.cpp)?
+    if (from != player2 && host != player2 && !mpIsBindHost(player2, host) && !mpIsBindHost(player2, from)) {
+        return host->receiveMessage(msg, sender, receiver);
+    }
+    if (from == player2 && isPlayer1OnlyCatch(host)) {
         return false;
     }
     mpEnterPlayer2(&saved);
+    // binds.cpp: a bind's cameras are not for player 2; another object's
+    // answer to player 2 (a boss hit) may start its own.
+    state->p2NoCamera = (player2->_934 || isBindRequest(msg)) && !mpPlayer2TakesStar();
     result = host->receiveMessage(msg, sender, receiver);
     mpLeavePlayer2(&saved);
     return result;
 }
 
+#ifdef MP_DEBUG_BINDS
+// debug_binds.cpp: the first bind requests to the object under test and
+// their answers.
+static bool receiveMessageLogged(HitSensor* receiver, u32 msg, HitSensor* sender) {
+    MpDebug* debug = &mpState()->debug;
+    bool result = receiveMessage(receiver, msg, sender);
+
+    if (isBindRequest(msg) && receiver->mHost == debug->bindTarget && debug->bindLogs < 40) {
+        debug->bindLogs++;
+        OSReport("[mp] bind request t=%u msg %x from %p (y %d) to sensor type %x: %d\n", debug->stageFrames, msg,
+                 sender->mHost, (int)sender->mHost->mPosition.y, receiver->mType, result);
+    }
+    return result;
+}
+
+kmBranch(0x80163760, receiveMessageLogged);
+#else
 kmBranch(0x80163760, receiveMessage);
+#endif
 
 // Replaces HitSensorInfo::doObjCol's (virtual) call of attackSensor: an
-// object colliding with player 2 handles it with player 2 as the player.
+// object colliding with player 2 handles it with player 2 as the player,
+// and so does the object player 2 is bound to (a ride hitting things).
 static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
     MarioActor* player2 = mpActivePlayer2();
     MpPlayerScope saved;
 
-    if (player2 == nullptr || other->mHost != player2 || host == player2) {
+    if (player2 == nullptr || host == player2 || (other->mHost != player2 && !mpIsBindHost(player2, host))) {
         host->attackSensor(own, other);
         return;
     }
@@ -94,6 +139,7 @@ static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
         return;
     }
     mpEnterPlayer2(&saved);
+    mpState()->p2NoCamera = player2->_934 && !mpPlayer2TakesStar();
     host->attackSensor(own, other);
     mpLeavePlayer2(&saved);
 }

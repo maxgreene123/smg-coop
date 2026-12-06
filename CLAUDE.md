@@ -51,9 +51,11 @@ Regression after any change to players, lives, respawn, input, frame loop: `-D M
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB. Build prints the size. Release is at 48 KB.
+- Code limit 64 KB. Build prints the size. Release is at 55 KB.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
+- Player 1 for sure: `mpState()->player1`. `MarioHolder`'s actor is player 2 inside a scope.
+- Scripted input goes in `debugInput` (after the remotes are read), not in `mpDebugFrame`.
 - Mario's "up": `getAirGravityVec()`. Not `getGravityVec()`.
 - One test option per debug build.
 - C string `\n` inside a Python heredoc becomes a real newline. Use the Edit tool for string literals.

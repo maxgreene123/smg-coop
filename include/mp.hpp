@@ -19,7 +19,7 @@
 #include <JSystem/JGeometry/THex.hpp>
 
 #define MP_CODE_ADDR 0x806C0000
-#define MP_STATE_ADDR 0x806D0000  // 64 KB of code (48 KB release; up to 59 KB with one debug test, more with all at once)
+#define MP_STATE_ADDR 0x806D0000  // 64 KB of code (55 KB release; up to 61 KB with one debug test, more with all at once)
 #define MP_ARENA_LO 0x806D1000    // 4 KB of state (boot.cpp checks it fits)
 
 // Wii Remote buttons (KPAD bits).
@@ -94,6 +94,9 @@ struct MpSplit {
     f32 bakedMirror[3][4];  // ... and the mirror camera's texture matrix then (mirror reflections)
     // splitfx.cpp
     f32 p2WaterAlpha;    // player 2's underwater filter, fading like the game's (0 off, 255 full)
+    bool p2CameraInWater;  // player 2's camera is under water (MR::isCameraInWater while drawing their half)
+    u8 p2WaterTint;      // ... and how deep, as the filter's tint (0..WATER_TINT)
+    u8 pointerHalf;      // screenpos.cpp: the half Wii Remote 1's pointer is in (its camera, its depth read-back)
     bool scissorOpened;  // FallOutFieldDraw opened the scissor to the whole screen (player 2's half)
     u32 savedScissor[4]; // ... the one in effect before
 };
@@ -149,6 +152,11 @@ struct MpDebug {
     u32 hazardTest[32];                // debug_hazards.cpp's state (MP_DEBUG_HAZARD)
     u8 waterReloads;                   // MP_DEBUG_WATER_LOG: baked texture matrices logged (split.cpp)
     const void* waterPacket;           // ... the last one's shape packet
+    LiveActor* bindTarget;             // MP_DEBUG_BINDS: the object under test (debug_binds.cpp)
+    u32 bindLogs;                      // ... bind requests logged so far (interaction.cpp)
+    u32 bindScopes;                    // ... times its logic ran as player 2's (binds.cpp)
+    f32 pointerAim[2];                 // MP_DEBUG_POINTER: where Wii Remote 1 is made to point (debug_pointer.cpp)
+    bool pointerAimSet;
 };
 #endif
 
@@ -180,6 +188,12 @@ struct MpState {
     MpDebug debug;
 #endif
     MarioActor* aimPlayer;  // aiming.cpp: the player the running enemy's own logic sees, or null
+    MarioActor* player1;    // player 1 in the current stage (MarioHolder's actor outside player 2's scopes), or null
+    bool p2NoCamera;        // binds.cpp: running code acts for player 2: it starts no event cameras (the game's camera is player 1's)
+    bool player1Parked;     // cutscenes.cpp: player 2 took the stage's star: player 1 sits out its star-get (hidden, not updated)
+    bool talkBusy;          // talk.cpp: a conversation runs (TalkDirector is past its waiting nerves)...
+    bool talkPlayer2;       // ... and it is player 2's
+    bool player1Listening;  // cutscenes.cpp: player 1 stands listening to player 2's conversation
 };
 
 inline MpState* mpState() {
@@ -204,16 +218,26 @@ void mpParkPlayer2(MarioActor* player2);  // player2.cpp: hidden, untouchable, n
 const char* mpPlayer2Cutscene(const MarioActor* player1);
 void mpSitOut(const char* what);
 void mpFollowConversation(MarioActor* player2, MarioActor* player1);
+void mpPlayer1Listens(MarioActor* player1, MarioActor* player2);  // ... and player 1 to player 2's (talk.cpp)
+bool mpPlayer2Conversation();  // cutscenes.cpp: the conversation cutscene that runs is player 2's
 // interaction.cpp: player 2 is "the player" (MarioHolder, input, Luigi flag)
 // between mpEnterPlayer2 and mpLeavePlayer2; nests.
 struct MpPlayerScope {
     MarioActor* holderActor;
     bool p2Context;
     bool luigi;
+    bool noCamera;
 };
 void mpEnterPlayer2(MpPlayerScope* saved);
 void mpLeavePlayer2(const MpPlayerScope* saved);
 void mpActAsPlayer2(void (*action)(s32), s32 arg);
+// binds.cpp: a player is bound to (holds, rides) the actor; player 2 as
+// "the player" for the logic of the object they are bound to (false: not
+// theirs, nothing entered; leave with mpLeavePlayer2); a player lets go.
+bool mpIsBindHost(const MarioActor* player, const LiveActor* actor);
+bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved);
+void mpDropBind(MarioActor* actor);
+bool mpPlayer2TakesStar();  // binds.cpp: player 2 is bound to a Power Star (their star-get runs)
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
 void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
 // hazards.cpp: whether a hazard's sensor (radius) follows player 2 this
@@ -243,6 +267,12 @@ void mpDebugAreasFrame(u32 stageFrames);  // debug_areas.cpp (MP_DEBUG_AREAS)
 void mpDebugAreasSceneEnd();
 void mpDebugAiming(MpState* state);  // debug_aiming.cpp (MP_DEBUG_AIMING)
 void mpHazardDebugFrame();  // debug_hazards.cpp (MP_DEBUG_HAZARD), from mpDebugFrame
+void mpDebugBindsFrame(MpState* state);  // debug_binds.cpp (MP_DEBUG_BINDS), from mpDebugFrame
+void mpDebugBindsInput();                // ... and after the Wii Remotes are read
+void mpDebugPointerFrame(MpState* state);  // debug_pointer.cpp (MP_DEBUG_POINTER), likewise
+void mpDebugPointerInput();
+void mpDebugTalkFrame(MpState* state);  // debug_talk.cpp (MP_DEBUG_TALK), likewise
+void mpDebugTalkInput();
 #else
 inline void mpDebugFrame() {
 }

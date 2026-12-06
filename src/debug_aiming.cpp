@@ -1,6 +1,8 @@
 /* MP_DEBUG_AIMING=VTABLE (debug builds): which player an enemy goes for
  * (aiming.cpp). t = frames since player 2 appeared.
  *   t=1150  the live actor with that vtable nearest player 1 is the target
+ *           (none alive yet, as with Bullet Bills and Torpedo Teds between
+ *           shots: looked for again every frame until t=1199)
  *   t=1200  phase 1: player 2 is put beside it (MP_DEBUG_AIMING_NEAR units,
  *           default 450, on its side away from player 1); player 1 stays where he stands
  *           (or, with MP_DEBUG_AIMING_FAR=d, is put d units away on the
@@ -101,9 +103,22 @@ void mpDebugAiming(MpState* state) {
         debug->aimTarget = nullptr;  // a new stage: the last one's target is gone
         return;
     }
-    if (t == 1150) {
+    if (t >= 1150 && t < 1200 && debug->aimTarget == nullptr) {
         debug->aimTarget = findTarget(p1);
-        OSReport("[mp] aim: target %p (vtable %08x)\n", debug->aimTarget, MP_DEBUG_AIMING);
+        if (debug->aimTarget == nullptr && t != 1150 && t != 1199) {
+            return;
+        }
+        {
+            AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+            s32 all = 0;
+            for (s32 i = 0; i < group->getObjNum(); i++) {
+                if (*reinterpret_cast< u32* >(group->getActor(i)) == MP_DEBUG_AIMING) {
+                    all++;
+                }
+            }
+            OSReport("[mp] aim t=%u: target %p (vtable %08x; %ld such actors, dead ones included)\n", t, debug->aimTarget,
+                     MP_DEBUG_AIMING, all);
+        }
     }
     target = debug->aimTarget;
     if (target == nullptr || state->player2Parked) {

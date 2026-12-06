@@ -46,6 +46,7 @@
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/Camera/CameraContext.hpp"
+#include "Game/Scene/GameSceneFunction.hpp"
 #include "Game/LiveActor/MirrorCamera.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Player/MarioActor.hpp"
@@ -417,8 +418,10 @@ void mpSplitBeforeCalcAnim() {
     split->fbWidth = MR::getFrameBufferWidth();
     // (Not CameraDirector::isEventCameraActive: bosses fight under event
     // cameras, and player 2 must keep their half there.)
+    // Full screen in cutscenes (not player 2's conversations: talk.cpp) and
+    // for the star-get, whoever took the star.
     split->active = state->settings.splitScreen != SPLIT_OFF && player2 != nullptr && context != nullptr &&
-                    !MR::isDemoActive();
+                    (!MR::isDemoActive() || mpPlayer2Conversation()) && !GameSceneFunction::isExecStageClearDemo();
     split->everyFrame = split->active && state->settings.splitScreen == SPLIT_EVERY_FRAME;
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
@@ -912,14 +915,24 @@ static void prepareShapeDraw(J3DShapePacket* packet) {
 kmCall(0x804234BC, prepareShapeDraw);  // J3DShapePacket::drawFast
 kmCall(0x802A7E44, prepareShapeDraw);  // J3DModelX::shapePacketDrawFast
 
-// Replaces ImageEffectDirector::movement's call to updateAuto (which picks
-// the effect of the image effect area player 1 is in): no effect while split.
-static void updateImageEffect(ImageEffectDirector* director) {
+// The image effect state ImageEffectDirector::movement applies this frame:
+// none while split. The director keeps its own state (the effect of the
+// area player 1 is in, or one turned on by hand: the sea turns bloom on
+// when player 1's camera goes under water), which comes back when the
+// screen is whole again.
+static ImageEffectState* imageEffectState(ImageEffectDirector* director) {
     if (mpState()->split.active) {
-        director->setState(director->mStateNull);
-    } else {
-        director->updateAuto();
+        return director->mStateNull;
     }
+    return director->mState;
 }
 
-kmCall(0x80363444, updateImageEffect);
+// Replaces ImageEffectDirector::movement's load of mState for its update
+// (lwz r3, 0x2C(r30)); movement keeps the director in r30.
+static asm ImageEffectState* imageEffectStateInMovement() {
+    nofralloc
+    mr r3, r30
+    b imageEffectState
+}
+
+kmCall(0x803634E4, imageEffectStateInMovement);
