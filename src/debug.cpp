@@ -3,8 +3,10 @@
  * One test option per build (plus the stage, the split mode and boss
  * spots): every test at once does not fit the mod's 64 KB.
  * Options (-D ...):
- *   MP_DEBUG_STAGE=Name [MP_DEBUG_SCENARIO=N]
- *       load that galaxy straight from the title screen (no save file needed)
+ *   MP_DEBUG_STAGE=Name [MP_DEBUG_SCENARIO=N] [MP_DEBUG_STAGE_DELAY=N]
+ *       load that galaxy straight from the title screen (no save file
+ *       needed), N frames (default 300) after the title screen's stage is
+ *       set up. Every debug build skips the Wii strap screen at boot
  *   MP_DEBUG_INPUT
  *       scripted Wii Remote 2 input once player 2 appears: hold the Nunchuk
  *       stick up, then press A (player 2 should walk, then jump; player 1
@@ -91,9 +93,11 @@
  *       2  a conversation from t=1200 to t=1390 while Wii Remote 2's stick
  *          is pushed (t=1240-1360): player 2 listens (talk state, stays
  *          put), then jumps at t=1420
- *       3  the stage's first Power Star waits at its spot (t=1200) and
- *          player 2 is put on it from t=1300: player 1 is pulled onto it and
- *          takes it, player 2 sits out the star-get, the stage clears
+ *       3  the stage's first Power Star waits at its spot (t=1200; above
+ *          player 1 with MP_DEBUG_STORY_STAR_HERE) and player 2 (player 1
+ *          with MP_DEBUG_STORY_WHO=1) is put on it from t=1300: that
+ *          player takes it, the other one celebrates beside them
+ *          ("player N celebrates the star too"), the stage clears
  *   MP_DEBUG_BOSS_X=x MP_DEBUG_BOSS_Y=y MP_DEBUG_BOSS_Z=z [MP_DEBUG_BOSS_FRAME=N]
  *   [MP_DEBUG_BOSS2_X/Y/Z, MP_DEBUG_BOSS3_X/Y/Z]
  *       put player 1 at that spot (a boss arena), player 2 beside, at t=N
@@ -124,6 +128,7 @@
 #include "Game/System/GameSystemObjHolder.hpp"
 #include "Game/Demo/DemoDirector.hpp"
 #include "Game/Util/EventUtil.hpp"
+#include "Game/Scene/LogoScene.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "kamek.h"
 #include <revolution/os.h>
@@ -134,7 +139,31 @@
 #ifndef MP_DEBUG_SCENARIO
 #define MP_DEBUG_SCENARIO 1
 #endif
-#define DEBUG_STAGE_FRAME 1900  // the title screen is up by then
+// The debug stage is loaded this many frames after the title screen's
+// stage has been set up (its Mario created: player2.cpp tells).
+#ifndef MP_DEBUG_STAGE_DELAY
+#define MP_DEBUG_STAGE_DELAY 300
+#endif
+
+void mpDebugTitleStarted() {
+    MpDebug* debug = &mpState()->debug;
+
+    if (debug->titleFrame == 0) {
+        debug->titleFrame = debug->frame;
+    }
+}
+
+// Replaces LogoScene::exeStrapFadein (the first step of the Wii strap
+// reminder at boot: fade in, up to 20 seconds on screen without a button
+// press, fade out): straight on to what follows it, so test runs start 21
+// seconds sooner. Debug builds only.
+#define LOGO_NRV_WAIT_READ_DONE reinterpret_cast< const Nerve* >(0x806A1C20)  // LogoSceneWaitReadDoneSystemArchive::sInstance
+
+static void skipStrapScreen(LogoScene* scene) {
+    scene->setNerve(LOGO_NRV_WAIT_READ_DONE);
+}
+
+kmBranch(0x803405CC, skipStrapScreen);
 #ifdef MP_DEBUG_POWERUP
 #include "Game/MapObj/MorphItemObjNeo.hpp"
 #include "Game/Player/MarioAccess.hpp"
@@ -505,8 +534,15 @@ static void debugStory(MpState* state) {
             OSReport("[mp] story: no power star in this stage\n");
         }
     }
-    if (state->debug.star != nullptr && t >= 1300 && t < 2600 && t % 10 == 0 && !state->player2Parked) {
-        mpWarpPlayer(state->player2, state->debug.star->getSensor("body")->mPosition);
+    {
+#if defined(MP_DEBUG_STORY_WHO) && MP_DEBUG_STORY_WHO == 1
+        MarioActor* who = state->player1;
+#else
+        MarioActor* who = state->player2;
+#endif
+        if (state->debug.star != nullptr && t >= 1300 && t < 2600 && t % 10 == 0 && !state->player2Parked && !who->_934) {
+            mpWarpPlayer(who, state->debug.star->getSensor("body")->mPosition);
+        }
     }
     if (!state->debug.storyStarGet && GameSceneFunction::isExecStageClearDemo()) {
         state->debug.storyStarGet = true;
@@ -617,7 +653,7 @@ void mpDebugFrame() {
 
     state->debug.frame++;
 #ifdef MP_DEBUG_STAGE
-    if (state->debug.frame == DEBUG_STAGE_FRAME) {
+    if (state->debug.titleFrame != 0 && state->debug.frame == state->debug.titleFrame + MP_DEBUG_STAGE_DELAY) {
         OSReport("[mp] debug: loading %s scenario %d\n", TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
     }
@@ -699,12 +735,14 @@ void mpDebugFrame() {
 #ifdef MP_DEBUG_CAMERA
         // Player 2's chase camera (split.cpp): where it wants to be, how far
         // walls let it, its distance and height, its up.
-        OSReport("[mp] t=%u p2 camera eye (%d %d %d) target (%d %d %d) pull %d%% back %d height %d up (%d %d %d)/100 water %d\n",
+        OSReport("[mp] t=%u p2 camera eye (%d %d %d) target (%d %d %d) pull %d%% back %d height %d up (%d %d %d)/100 water %d plane %d forward (%d %d %d)/100\n",
                  state->debug.stageFrames, (int)state->split.p2Eye[0], (int)state->split.p2Eye[1],
                  (int)state->split.p2Eye[2], (int)state->split.p2Target[0], (int)state->split.p2Target[1],
                  (int)state->split.p2Target[2], (int)(state->split.p2Pull * 100.0f), (int)state->split.p2Back,
                  (int)state->split.p2Height, (int)(state->split.p2Up[0] * 100.0f), (int)(state->split.p2Up[1] * 100.0f),
-                 (int)(state->split.p2Up[2] * 100.0f), state->split.p2CameraInWater);
+                 (int)(state->split.p2Up[2] * 100.0f), state->split.p2CameraInWater, state->split.p2Plane,
+                 (int)(state->split.p2Forward[0] * 100.0f), (int)(state->split.p2Forward[1] * 100.0f),
+                 (int)(state->split.p2Forward[2] * 100.0f));
 #endif
     }
 }
@@ -785,12 +823,13 @@ static void debugInput() {
     }
     switch (mpState()->debug.stageFrames) {
     case 1400: pressPad(0, KPAD_2, true); break;  // 2: settings
-    case 1460: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen off
+    case 1460: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen Auto
+    case 1490: pressPad(0, KPAD_RIGHT, true); break;  // right again: split screen off
     case 1520: pressPad(0, KPAD_DOWN, true); break;  // down: Player 2
     case 1580: pressPad(0, KPAD_RIGHT, true); break;  // right: player 2 off
     case 1640: pressPad(0, KPAD_LEFT, true); break;  // left: player 2 on
     case 1700: pressPad(0, KPAD_UP, true); break;  // up: split screen
-    case 1760: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen on
+    case 1760: pressPad(0, KPAD_RIGHT, true); break;  // right: split screen on (30 fps)
     case 1820: pressPad(0, KPAD_2, true); break;  // 2: titles
     case 1880: pressPad(0, KPAD_PLUS, true); break;  // +: unpause
     }

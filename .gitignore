@@ -5,6 +5,8 @@ out/
 # Third-party tools and sources (see README: Petari, Kamek, wit)
 Petari/
 tools/
+# The user's own Dolphin profiles, saves and test disc: never commit, never touch
+play/
 # Working folders
 agents/
 work/

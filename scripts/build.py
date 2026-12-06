@@ -13,7 +13,7 @@ the game's functions. Outputs:
 With "wbfs": out/wbfs/<name> [RMGEMP]/RMGEMP.wbfs for USB Loader GX.
 -D defines a preprocessor macro (debug options, see src/debug.cpp).
 --check DIR compiles and links into DIR only (objects and main.dol there;
-the extracted game is left alone), with --src adding sources (drafts) to
+the extracted game is left alone), with --src adding sources (work in progress) to
 src/*.cpp: a way to check code without touching a game being played.
 
 Needs: Petari cloned and built once (python configure.py --version RMGE01;
@@ -44,7 +44,10 @@ def layout(name):
 
 
 CODE_ADDR = layout("MP_CODE_ADDR")
-STATE_ADDR = layout("MP_STATE_ADDR")
+# Where the code must end: release builds keep to 64 KB; debug builds (-D
+# MP_DEBUG, Dolphin test runs) have room for a scripted test on top. Set in
+# main().
+STATE_ADDR = layout("MP_RELEASE_STATE_ADDR")
 
 GAME_ID = "RMGEMP"
 GAME_NAME = "Super Mario Galaxy Multiplayer"
@@ -210,6 +213,10 @@ def main():
     # frame timing (MP_PROFILE), never debug or test options.
     if "wbfs" in args.targets and any(d.split("=")[0] != "MP_PROFILE" for d in args.defines):
         parser.error("wbfs is for the real Wii: no -D options (except MP_PROFILE)")
+
+    if any(d.split("=")[0] == "MP_DEBUG" for d in args.defines):
+        global STATE_ADDR
+        STATE_ADDR = layout("MP_DEBUG_STATE_ADDR")
 
     ext = externals()
     out = Path(args.check).resolve() if args.check else BUILD

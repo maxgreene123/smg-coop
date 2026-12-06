@@ -1,12 +1,14 @@
-/* Frame time on a real Wii (draft, see work/wii/NOTES.md).
+/* Frame time on a real Wii (see docs/research/wii.md, section 6).
  *
  *   python scripts/build.py wbfs -D MP_PROFILE
  *
  * Times each frame of GameSystem::frameLoop with the Wii's own clock and
  * shows the averages of the last 4 seconds of play in the pause menu (in
  * place of the scenario name; the Multiplayer page works as usual):
- *   2P cpu 10.9/14.8 draw 3.1/4.0 gpu 2.0 ms slow 3% split 60
- *   1P cpu 8.1/11.0 draw 2.4/3.0 gpu 1.2 ms slow 0%
+ *   2P cpu 10.9/14.8 draw 3.1/4.0 gpu 2.0
+ *   1P cpu 8.1/11.0 draw 2.4/3.0 gpu 1.2
+ *   slow 2P 3% 1P 0% split 60
+ * (milliseconds)
  * 2P: both players playing; 1P: player 2 absent or parked ("Player 2: Off"
  * in the Multiplayer page gives the same stage without player 2, for
  * comparison).
@@ -19,7 +21,7 @@
  * At 60 Hz a frame has 16.7 ms: cpu + draw + gpu must stay below it.
  * Dolphin logs the same numbers ([mp] profile ...), with its emulated clock.
  *
- * Its state is MpState::profile (zeroed at boot).
+ * Its state is MpState::profile (zeroed at boot). Not in release builds.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -95,21 +97,27 @@ static wchar_t* appendStats(wchar_t* p, const wchar_t* label, const MpProfileSta
     p = appendText(p, L"/");
     p = appendMs(p, stats->drawMaxUs);
     p = appendText(p, L" gpu ");
-    p = appendMs(p, stats->gpuWaitUs / frames);
-    p = appendText(p, L" ms slow ");
-    p = appendUInt(p, stats->slowFrames * 100 / frames);
+    return appendMs(p, stats->gpuWaitUs / frames);
+}
+
+// The share of frames that took more than one TV frame.
+static wchar_t* appendSlow(wchar_t* p, const wchar_t* label, const MpProfileStats* stats) {
+    p = appendText(p, label);
+    p = appendUInt(p, stats->frames != 0 ? stats->slowFrames * 100 / stats->frames : 0);
     return appendText(p, L"%");
 }
 
 static void formatText(MpProfile* profile) {
-    static const wchar_t* const cSplit[] = { L" no split", L" split 30", L" split 60" };
+    static const wchar_t* const cSplit[] = { L" no split", L" split 30", L" split 60", L" split auto" };
     wchar_t* p = profile->text;
     u8 split = mpState()->settings.splitScreen;
 
     p = appendStats(p, L"2P", &profile->shown[1]);
-    p = appendText(p, split <= 2 ? cSplit[split] : L"");
     p = appendText(p, L"\n");
-    appendStats(p, L"1P", &profile->shown[0]);
+    p = appendStats(p, L"1P", &profile->shown[0]);
+    p = appendSlow(p, L"\nslow 2P ", &profile->shown[1]);
+    p = appendSlow(p, L" 1P ", &profile->shown[0]);
+    appendText(p, split <= SPLIT_AUTO ? cSplit[split] : L"");
 }
 
 /* --- timing -------------------------------------------------------------- */

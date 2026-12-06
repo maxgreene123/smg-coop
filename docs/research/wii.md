@@ -1,10 +1,12 @@
 # Real Wii review: hardware differences, memory, frame time (2026-12-05)
 
+> **Status, 2026-12-06.** Review notes of the first session. The drafts were in `work/wii/` and are merged: `powerup_archives.cpp` into `src/powerups.cpp`, `memwatch.cpp` into `src/debug_memory.cpp`, `profile.cpp` into `src/profile.cpp`, the `SPLIT_AUTO` draft (6.4) into `src/split.cpp`. Code sizes quoted here are of that day: the release is at 57.7 KB of 64 KB now, and debug builds have their own 80 KB. The current real Wii list is [WIP.md](../WIP.md), "Real Wii checks"; section 7 here is longer (its points 5, 7 and 9 are not in that list). Kept as written on 2026-12-05; the rest of this file is not updated. "Fixed in draft" now means merged into `src/`. The `--check ... --src work/...` commands no longer apply (`work/` is not in git). Check an address against `src/` before relying on it. Current state: [features.md](../features.md), [checklist.md](../checklist.md).
+
 Scope: the mod as of 2026-12-05 ~10:45 (src/ including the new 60 fps split mode and
 bosses.cpp), the release WBFS `out/wbfs/.../RMGEMP.wbfs` (10:18), Petari for
 the game side. Nothing was run in Dolphin; evidence comes from the DOL/apploader
 bytes, Petari source, and the existing logs (`build/dolphin-user`,
-`build/dolphin-testplay`, `build/sweep`).
+`play/dolphin-testplay`, `build/sweep`).
 
 Drafts here (all compile with `python scripts/build.py --check build/check-wii --src work/wii/<file>.cpp`,
 together and with/without their defines; with all three the mod code is 0x7ce0 bytes in a release build, 0x8dd8 with `MP_PROFILE` and the memory options, of 0x10000):
@@ -90,7 +92,7 @@ USB Loader GX runs the disc's apploader, patches each loaded section (video mode
 - Out of memory = `memoryErrorCallback` -> `OSPanic` -> PPCHalt (frozen screen on a Wii). In Dolphin it prints `in "HeapMemoryWatcher.cpp" on line 537` (the sweep's grep for `panic` would not match it; it would show as "player 2 joins" missing).
 - **What the mod costs:**
   - fixed: 0x11060 bytes (68 KB) of MEM1 below the arena.
-  - per stage, MEM1 scene heap: player 2's MarioActor instance about **507 KB** (pointer gap between player 1 0x810C9E18 and player 2 0x81145CB8, `build/dolphin-testplay/Logs/dolphin.log`, PeachCastleGarden), plus Luigi's archives, which a Mario save never stations, so `ResourceHolderManager::createAndAddInner` mounts them synchronously into the *current* heap (MEM1): Luigi.arc 238 KB, LuigiFace.arc 174 KB, BoneLuigi.arc 44 KB, LuigiShadow.arc 20 KB decompressed = **476 KB** + ResourceHolder/J3DModelData. LuigiTornado is not loaded (initTornadoMario skips it; guarded). Total about **1.0-1.1 MB MEM1 per stage**, plus the second MarioMeter/PlayerLeft layouts (tens of KB). With `powerup_archives.cpp`: player 2's power-up models (MEM1 instances, Ice adds 20 IceStep actors) and the Luigi power-up archives (MEM2 file cache, up to ~210 KB per kind present).
+  - per stage, MEM1 scene heap: player 2's MarioActor instance about **507 KB** (pointer gap between player 1 0x810C9E18 and player 2 0x81145CB8, `play/dolphin-testplay/Logs/dolphin.log`, PeachCastleGarden), plus Luigi's archives, which a Mario save never stations, so `ResourceHolderManager::createAndAddInner` mounts them synchronously into the *current* heap (MEM1): Luigi.arc 238 KB, LuigiFace.arc 174 KB, BoneLuigi.arc 44 KB, LuigiShadow.arc 20 KB decompressed = **476 KB** + ResourceHolder/J3DModelData. LuigiTornado is not loaded (initTornadoMario skips it; guarded). Total about **1.0-1.1 MB MEM1 per stage**, plus the second MarioMeter/PlayerLeft layouts (tens of KB). With `powerup_archives.cpp`: player 2's power-up models (MEM1 instances, Ice adds 20 IceStep actors) and the Luigi power-up archives (MEM2 file cache, up to ~210 KB per kind present).
   - MEM2: small (two JUTTextures in MarioActorDraw, MarioShadow).
   - Extra disc reads per stage: 301 KB (compressed Luigi archives), a fraction of a second over USB.
 - **Dolphin vs Wii:** MEM1 is identical (same DOL, same apploader-placed FST: arena 0x806D1000-0x817EC260 in both). MEM2 is not: Dolphin gives the game IOS33's layout (log: "MEM2 Arena : 0x90000800 - 0x935e0000"); a Wii running from USB Loader GX uses a cIOS (d2x base 56/57/58, or any IOS >= 37), whose MEM2 arena ends at **0x933E0000**: the MEM2 scene heap is 2 MB smaller on the Wii. The unmodified game copes (it is played this way), and the mod adds little MEM2, so the risk is the margin in the heaviest stages plus `powerup_archives.cpp`'s archives once the file cache fills.

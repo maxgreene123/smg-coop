@@ -50,10 +50,13 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon (MarioLauncher's vtable, US): player 2 cannot
-// use one (binds.cpp) and goes along.
+// Player 1 is in a cannon or held by a pull star's beam: player 2 cannot
+// use those (binds.cpp: both are aimed with Wii Remote 1's pointer) and
+// goes along, parked until player 1 stands again (between two pull stars
+// player 1 floats free: player 2 stays parked through the whole crossing).
 static bool isTravelling(const MarioActor* player) {
-    return player->_934 && player->_924 != nullptr && *reinterpret_cast< const u32* >(player->_924->mHost) == 0x805847FC;
+    return player->_934 && player->_924 != nullptr &&
+           (player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND) || player->_924->isType(ATYPE_G_CAPTURE_BIND));
 }
 
 // Move a player, like MarioAccess::setTrans does for player 1.
@@ -215,6 +218,7 @@ static void movePlayer(MarioActor* actor) {
             return;  // cutscenes.cpp: sits out player 2's star-get
         }
         mpRememberSafeSpot(player1, 0);
+        mpCelebrate(player1);
         mpPlayer1Listens(player1, player2);
         if (!state->player2Parked) {
             mpRespawnIfPending(player1, 0, player2);
@@ -236,6 +240,7 @@ static void movePlayer(MarioActor* actor) {
         mpRespawnIfPending(player2, 1, player1);
         tryTeleport(player2, player1, 1);
         mpFollowConversation(player2, player1);
+        mpCelebrate(player2);
     }
 
     mpUsePlayer2View();  // controls follow player 2's camera (split screen)
@@ -274,6 +279,11 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     MarioActor* player2;
 
     player1->init2(pos, rot, animation);
+#ifdef MP_DEBUG
+    if (MR::isEqualSceneName("Game") && MR::isStageFileSelect()) {
+        mpDebugTitleStarted();  // debug.cpp: the debug stage loads a little later
+    }
+#endif
     // Not on the file select screen (a game stage with its own Mario).
     if (state->creatingPlayer2 || !MR::isEqualSceneName("Game") || MR::isStageFileSelect()) {
         return;
@@ -285,6 +295,9 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     state->player1Listening = false;
     state->talkBusy = false;
     state->talkPlayer2 = false;
+    memset(state->player2Boos, 0, sizeof(state->player2Boos));
+    state->player2BooCount = 0;
+    state->celebrating = nullptr;
     player2 = new MarioActor("Player2");
     state->creatingPlayer2 = true;
     player2->init2(pos, rot, INIT_ANIMATION_NORMAL);

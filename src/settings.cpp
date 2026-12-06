@@ -23,13 +23,13 @@
 
 struct Setting {
     const wchar_t* name;
-    const wchar_t* values[3];
+    const wchar_t* values[4];
     u8 count;    // of values
     u32 offset;  // u8 in MpSettings: the value's index
 };
 
 static const Setting sSettings[] = {
-    { L"Split screen", { L"Off", L"30 fps", L"60 fps" }, 3, offsetof(MpSettings, splitScreen) },
+    { L"Split screen", { L"Off", L"30 fps", L"60 fps", L"Auto" }, 4, offsetof(MpSettings, splitScreen) },
     { L"Player 2", { L"Off", L"On" }, 2, offsetof(MpSettings, player2) },
     { L"Respawn", { L"Lose a life", L"At partner" }, 2, offsetof(MpSettings, respawnAtPartner) },
 };

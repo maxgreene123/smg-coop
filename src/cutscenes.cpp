@@ -14,8 +14,11 @@
  * (player 1) with animations and positions meant for one player.
  * The star-get (GameScene's PowerStarGet / GrandStarGet nerves) is not a
  * cutscene: the stage keeps running while the player who took the star is
- * bound to it. Either player takes stars (binds.cpp); the other one sits
- * the star-get out.
+ * bound to it. Either player takes stars (binds.cpp); the other one joins
+ * in for a Power Star (they are put beside the one with the star and do
+ * the same star-get animation, as a cutscene would pose them: the game's
+ * "remote demo" state) and sits a Grand Star's long star-get out; so does
+ * a partner who cannot join (dead, respawning, parked).
  * Player 2 dying then, with player 1 bound (not free to be respawned at),
  * started the game's miss, which replaces the star-get: the star was lost.
  *
@@ -25,9 +28,10 @@
  *     player starts (a power-up transformation is started by the
  *     transforming MarioActor and ended by that player's own update:
  *     parking player 2 there would freeze its cutscene forever);
- *   - from the moment player 1 takes a star (MR::requestPowerStarGetDemo,
- *     MR::requestGrandStarGetDemo), before the star-get's hit-stop, and for
- *     the whole star-get;
+ *   - from the moment player 1 takes a Grand Star
+ *     (MR::requestGrandStarGetDemo), before the star-get's hit-stop, and
+ *     for the whole star-get; for a Power Star only if player 2 cannot
+ *     join in (see above);
  *   - while player 1 goes through the game's own miss (no respawn).
  * player2.cpp checks the same before each of player 2's updates (a
  * cutscene that started without passing the hooks below), and brings
@@ -44,6 +48,7 @@
 #include "Game/Demo/DemoDirector.hpp"
 #include "Game/Demo/DemoSimpleCastHolder.hpp"
 #include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Player/MarioState.hpp"
@@ -52,7 +57,9 @@
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/EffectUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
+#include <cstring>
 
 // The cutscene NPC conversations run as (TalkDirector::prepTalk,
 // MR::startTalkingSequence). Shift-JIS, like the game's.
@@ -90,7 +97,7 @@ static bool isSitOutCutscene() {
 const char* mpPlayer2Cutscene(const MarioActor* player1) {
     // Player 2 holds the stage's star: their star-get runs (or is about
     // to), and nothing takes them off it.
-    if (mpPlayer2TakesStar()) {
+    if (mpPlayer2TakesStar() || mpState()->celebrating == mpState()->player2) {
         return nullptr;
     }
     if (GameSceneFunction::isExecStageClearDemo()) {
@@ -140,12 +147,68 @@ kmCall(0x800BA678, startDemoCasts);
 // movePlayer) until the stage ends with the star-get: the star plays it
 // around player 2 (binds.cpp), and nothing may hurt or move player 1 under
 // it (a miss would replace the star-get).
-static void startStarGet() {
+//
+// A Power Star's star-get, celebrated by both: the partner is taken out of
+// play as a cutscene takes player 1 (MarioAccess::readyRemoteDemo: no
+// controls, no hits, animations from outside) and starts the star-get
+// animation the star gives the player it holds; mpCelebrate keeps them
+// beside that player.
+#define CELEBRATE_SIDE 170.0f  // how far beside the player with the star
+
+static bool startCelebration(MarioActor* partner, s32 index) {
+    MpState* state = mpState();
+    MpPlayerScope saved;
+
+    if (partner == nullptr || state->respawnPending[index] || !partner->isEnableNerveChange() || partner->mHealth == 0 ||
+        (index == 1 ? state->player2Parked : state->player1Parked)) {
+        return false;
+    }
+    mpDropBind(partner);
+    // The partner as "the player" (leaving restores whoever was).
+    mpEnterPlayer2(&saved);
+    if (index == 0) {
+        MR::getMarioHolder()->mActor = partner;
+        state->p2Context = false;
+        gIsLuigi = state->player1Luigi;
+    }
+    state->p2NoCamera = true;
+    MarioAccess::readyRemoteDemo();
+    MR::startBckPlayer("PowerStarGet", static_cast< s32 >(0));
+    mpLeavePlayer2(&saved);
+    state->celebrating = partner;
+    OSReport("[mp] player %d celebrates the star too\n", index + 1);
+    return true;
+}
+
+// Before each player's update (player2.cpp): the celebrating partner
+// stands beside the player with the star, turned the same way (that
+// player's place and facing are the star's: the bind's base matrix).
+void mpCelebrate(MarioActor* actor) {
+    MpState* state = mpState();
+    const MarioActor* taker = actor == state->player2 ? state->player1 : state->player2;
+    f32 m[3][4];
+
+    if (state->celebrating != actor || taker == nullptr) {
+        return;
+    }
+    memcpy(m, taker->_EA5 ? taker->_EA8.mMtx : taker->getBaseMtx(), sizeof(m));
+    m[0][3] += m[0][0] * CELEBRATE_SIDE;
+    m[1][3] += m[1][0] * CELEBRATE_SIDE;
+    m[2][3] += m[2][0] * CELEBRATE_SIDE;
+    actor->forceSetBaseMtx(m);
+}
+
+static void startStarGet(bool grandStar) {
     MpState* state = mpState();
     MarioActor* player1 = state->player1;
 
     if (!mpPlayer2TakesStar()) {
-        mpSitOut("star get");
+        if (grandStar || !startCelebration(mpActivePlayer2(), 1)) {
+            mpSitOut("star get");
+        }
+        return;
+    }
+    if (!grandStar && startCelebration(player1, 0)) {
         return;
     }
     if (player1 != nullptr && !state->player1Parked) {
@@ -159,12 +222,12 @@ static void startStarGet() {
 }
 
 static void requestPowerStarGetDemo() {
-    startStarGet();
+    startStarGet(false);
     GameSceneFunction::requestPowerStarGetDemo();
 }
 
 static void requestGrandStarGetDemo() {
-    startStarGet();
+    startStarGet(true);
     GameSceneFunction::requestGrandStarGetDemo();
 }
 

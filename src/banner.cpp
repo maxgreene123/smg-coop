@@ -1,4 +1,5 @@
-/* The "Welcome to the Galaxy!" banner with split screen.
+/* Screen-centred layouts with split screen: the "Welcome to the Galaxy!"
+ * banner, the comets' timer, the purple coin counter, the bomb timer.
  *
  * Full-screen 2D layouts are drawn over the whole screen and clipped to the
  * half being drawn (split.cpp), so a banner centred on the screen comes out
@@ -6,7 +7,10 @@
  * 2's. The banner (ScenarioStarter's "Welcome" layout, shown as the fly-in
  * lands, when player 2 has just joined and the screen splits) is instead
  * drawn once in each half, at half size, centred in that half: each player
- * sees the whole banner in their own picture.
+ * sees the whole banner in their own picture. So are the timer of
+ * speed-run comets and timed missions (TimeLimitLayout: bottom centre,
+ * across the split line), the purple coin counter (PurpleCoinCounter: at
+ * the left, in player 1's half only) and the bomb timer (BombTimerLayout).
  *
  * The layout is drawn twice with its panes placed for each half: the
  * layout's view matrix (nw4r::lyt::DrawInfo, the parent of the root pane)
@@ -32,9 +36,11 @@
 // centred on the screen).
 #define HALF_CENTRE (LAYOUT_HALF_WIDTH * 0.5f)
 
-// The layout's view matrix: scaled around the screen centre, then moved
-// sideways.
-static void setLayoutView(nw4r::lyt::DrawInfo* info, f32 scale, f32 x) {
+// Half the layouts' height (they are 456 units high).
+#define LAYOUT_HALF_HEIGHT 228.0f
+
+// The layout's view matrix: scaled around the screen centre, then moved.
+static void setLayoutView(nw4r::lyt::DrawInfo* info, f32 scale, f32 x, f32 y) {
     f32(*m)[4] = info->mViewMtx.m;
 
     m[0][0] = scale;
@@ -44,26 +50,27 @@ static void setLayoutView(nw4r::lyt::DrawInfo* info, f32 scale, f32 x) {
     m[1][0] = 0.0f;
     m[1][1] = scale;
     m[1][2] = 0.0f;
-    m[1][3] = 0.0f;
+    m[1][3] = y;
     m[2][0] = 0.0f;
     m[2][1] = 0.0f;
     m[2][2] = 1.0f;
     m[2][3] = 0.0f;
 }
 
-// Draw a full-screen layout once per half, at half size.
-static void drawInEachHalf(const LayoutActor* layout) {
+// Draw a full-screen layout once per half, scaled, its centre moved up or
+// down by y.
+static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
     LayoutManager* manager = layout->mLayoutManager;
     nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
 
-    setLayoutView(info, 0.5f, -HALF_CENTRE);
+    setLayoutView(info, scale, -HALF_CENTRE, y);
     manager->mLayout->CalculateMtx(*info);
     layout->LayoutActor::draw();
-    setLayoutView(info, 0.5f, HALF_CENTRE);
+    setLayoutView(info, scale, HALF_CENTRE, y);
     manager->mLayout->CalculateMtx(*info);
     layout->LayoutActor::draw();
     // Back to the whole screen (calcAnim recalculates from here next frame).
-    setLayoutView(info, 1.0f, 0.0f);
+    setLayoutView(info, 1.0f, 0.0f, 0.0f);
     manager->mLayout->CalculateMtx(*info);
 }
 
@@ -71,10 +78,40 @@ static void drawInEachHalf(const LayoutActor* layout) {
 static void drawSimpleLayout(const LayoutActor* layout) {
     if (mpState()->split.active && layout->mName == reinterpret_cast< const char* >(WELCOME_LAYOUT_NAME) &&
         !MR::isDead(layout)) {
-        drawInEachHalf(layout);
+        drawInEachHalf(layout, 0.5f, 0.0f);
         return;
     }
     layout->LayoutActor::draw();
 }
 
 kmWritePointer(0x805C48C0, drawSimpleLayout);
+
+// TimeLimitLayout's vtable entry for draw (LayoutActor's). The timer is
+// narrow and sits at the bottom centre: it keeps most of its size, and the
+// bottom of the screen.
+#define TIMER_SCALE 0.75f
+
+static void drawTimer(const LayoutActor* layout) {
+    if (mpState()->split.active && !MR::isDead(layout)) {
+        drawInEachHalf(layout, TIMER_SCALE, -(1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
+        return;
+    }
+    layout->LayoutActor::draw();
+}
+
+kmWritePointer(0x805C5F28, drawTimer);
+
+// PurpleCoinCounter's and BombTimerLayout's vtable entries for draw
+// (LayoutActor's): the whole layout in each half, at half size (the purple
+// coin counter sits at the left of the screen: it was in player 1's half
+// only).
+static void drawCounter(const LayoutActor* layout) {
+    if (mpState()->split.active && !MR::isDead(layout)) {
+        drawInEachHalf(layout, 0.5f, 0.0f);
+        return;
+    }
+    layout->LayoutActor::draw();
+}
+
+kmWritePointer(0x805C4238, drawCounter);  // PurpleCoinCounter
+kmWritePointer(0x805BE3D4, drawCounter);  // BombTimerLayout

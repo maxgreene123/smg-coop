@@ -27,6 +27,7 @@
 #include "Game/Screen/WaterCameraFilter.hpp"
 #include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Util/CameraUtil.hpp"
+#include "Game/Util/DrawUtil.hpp"
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include <JSystem/JUtility/JUTTexture.hpp>
@@ -423,3 +424,86 @@ static void setUpEdge(const FallOutFieldDraw* draw) {
 }
 
 kmCall(0x801D9328, setUpEdge);
+
+/* --- the screen capture at the split line -------------------------------- */
+
+/* What refracts (water ripples, ice, crystals) samples the screen capture a
+ * little beside where it is drawn. Next to the split line that reaches the
+ * other half's part of the picture. In the 60 fps mode player 1's half is
+ * drawn and captured first, with player 2's half still holding the cleared
+ * screen: a jagged blue band showed along the split line in player 1's
+ * half. So before that capture, the last EDGE_STRIP columns of player 1's
+ * half are copied, mirrored, to the other side of the split line (a small
+ * copy from the picture into the start of the capture texture's own
+ * memory, drawn as a strip): ripples there sample more of the same
+ * picture. Player 2's half is drawn over the strip afterwards. (Player 2's
+ * half samples player 1's finished picture across the line; in the 30 fps
+ * mode the other half holds the other player's last picture. Neither can
+ * be drawn over.)
+ */
+#ifndef MP_DEBUG_BAND_OFF  // A/B tests: the band
+#define EDGE_STRIP 32
+
+// The game's GX state (GXSetViewport's first instruction loads the same).
+static asm GXData* gxData() {
+    nofralloc
+    lwz r3, 0x2500(r2)
+    blr
+}
+
+static void extendHalfEdge(JUTTexture* texture) {
+    const MpSplit* split = &mpState()->split;
+    u16 half = split->fbWidth / 2;
+    u16 height = texture->getHeight();
+    u32 cmode0 = gxData()->cmode0;  // dither, colour and alpha update: bits 2, 3, 4
+    f32 projection[7];
+    GXTexObj strip;
+    GXColor white = { 255, 255, 255, 255 };
+    f32 left = half;
+    f32 right = half + EDGE_STRIP;
+    f32 bottom = height;
+
+    GXGetProjectionv(projection);
+    GXSetTexCopySrc(half - EDGE_STRIP, 0, EDGE_STRIP, height);
+    GXSetTexCopyDst(EDGE_STRIP, height, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(texture->mImage, GX_FALSE);
+    GXPixModeSync();
+    GXInvalidateTexAll();
+    ImageEffectLocalUtil::setupDrawTexture();
+    GXInitTexObj(&strip, texture->mImage, EDGE_STRIP, height, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&strip, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&strip, GX_TEXMAP0);
+    GXSetChanMatColor(GX_COLOR0A0, white);
+    GXSetBlendMode(GX_BM_NONE, GX_BL_ZERO, GX_BL_ZERO, GX_LO_CLEAR);
+    mpSetScissorUnclipped(half, 0, EDGE_STRIP, height);
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 4);
+    GXPosition3f32(left, bottom, 0.0f);  // the split line: the strip's last column
+    GXTexCoord2f32(1.0f, 1.0f);
+    GXPosition3f32(left, 0.0f, 0.0f);
+    GXTexCoord2f32(1.0f, 0.0f);
+    GXPosition3f32(right, bottom, 0.0f);
+    GXTexCoord2f32(0.0f, 1.0f);
+    GXPosition3f32(right, 0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXEnd();
+    // Back to the 3D pass's state: what setupDrawTexture changed and the
+    // materials drawn next do not set themselves.
+    GXSetDither((cmode0 >> 2) & 1);
+    GXSetColorUpdate((cmode0 >> 3) & 1);
+    GXSetAlphaUpdate((cmode0 >> 4) & 1);
+    GXSetProjectionv(projection);
+    MR::setDefaultViewportAndScissor();
+}
+
+// Replaces CaptureScreenDirector::capture's call to JUTTexture::capture.
+static void captureScreen(JUTTexture* texture, int x, int y, GXTexFmt format, bool mipmap, u8 clear) {
+    const MpSplit* split = &mpState()->split;
+
+    if (split->everyFrame && split->drawHalf == 0 && split->fbWidth != 0) {
+        extendHalfEdge(texture);
+    }
+    texture->capture(x, y, format, mipmap, clear);
+}
+
+kmCall(0x8034D3DC, captureScreen);
+#endif

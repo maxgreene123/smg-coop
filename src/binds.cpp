@@ -58,12 +58,15 @@ bool mpPlayer2TakesStar() {
     return player2 != nullptr && player2->_934 && player2->_924 != nullptr && player2->_924->isType(ATYPE_POWER_STAR_BIND);
 }
 
-// For the logic of the object player 2 is bound to (LiveActor::movement's
-// nerve and control, aiming.cpp): player 2 is "the player".
+// For the logic of the object player 2 is bound to, or of a Bomb Boo
+// player 2 swings (LiveActor::movement's nerve and control, aiming.cpp):
+// player 2 is "the player".
 bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved) {
+    MpState* state = mpState();
     MarioActor* player2 = mpActivePlayer2();
 
-    if (player2 == nullptr || !mpIsBindHost(player2, actor)) {
+    if (player2 == nullptr ||
+        !mpIsBindHost(player2, actor) && !(state->player2BooCount != 0 && mpIsPlayer2Boo(actor))) {
         return false;
     }
     mpEnterPlayer2(saved);

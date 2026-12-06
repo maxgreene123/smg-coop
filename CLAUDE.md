@@ -2,7 +2,9 @@
 
 2-player co-op mod for Super Mario Galaxy (Wii, USA, RMGE01). Player 1: game's Mario. Player 2: second `MarioActor` (Luigi), added by the mod. C++ on CodeWarrior GC/3.0a3, Petari headers, linked into `main.dol` with Kamek. Must run on a real Wii.
 
-Read first: `PLAN.md` (status, checklist), `docs/WIP.md` (open work), `docs/architecture.md` (how it works), `docs/testing.md` (log format, pass rules), `docs/test-recipes.md` (commands that work).
+Read first: `PLAN.md` (where we are, next steps), `docs/WIP.md` (open work), `docs/architecture.md` (how it works), `docs/testing.md` (build options, log format, pass rules), `docs/test-recipes.md` (commands that work).
+
+Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md` (test checklist per game system), `docs/history.md` (findings, user reports, past agents). Index of all docs: `docs/README.md`.
 
 Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
@@ -10,7 +12,7 @@ Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
 1. **Never test while the user plays.** Before every `dolphin-test.sh run` or `sweep.sh`, list `Dolphin.exe` processes. Command line without `dolphin-user`: the user's. Wait. Builds and `--check` builds stay fine.
 2. **WBFS only when the user asks.** Never while Dolphin has it open.
-3. **Hands off:** `build/testplay-disc`, `build/dolphin-testplay`, `build/dolphin-play`, the user's saves.
+3. **Hands off `play/`:** the user's Dolphin profiles, saves and test disc (`play/dolphin-play`, `play/dolphin-testplay`, `play/testplay-disc`). Never change, build into, clean or delete anything there. `build/` holds nothing of the user's.
 4. **Launch Dolphin only through `scripts/dolphin-test.sh`.** Never move, click or focus windows. No computer use.
 5. **Remove a sandbox only with `sh scripts/sandbox.sh remove NAME`.** It holds junctions to shared folders. `rm -rf` deletes those.
 6. **Commit or push only when the user asks.**
@@ -26,6 +28,9 @@ Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 | `build/smg1/` | Extracted game | `wit extract` of the DATA partition |
 | `build/main.orig.dol` | Untouched `sys/main.dol` | Copy before first build |
 | `build/dolphin-user/` | Test Dolphin profile | `sh scripts/dolphin-test.sh setup` |
+| `out/wbfs/` | Wii image | `python scripts/build.py wbfs` (hard rule 2) |
+| `agents/NAME/` | Sandboxes | `sh scripts/sandbox.sh NAME` |
+| `work/` | Old drafts, all merged into `src/` | Nothing. Not needed |
 
 ## Commands
 
@@ -33,9 +38,9 @@ Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 python scripts/build.py                                   # release
 python scripts/build.py -D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_FEATURES
 python scripts/build.py --check DIR [--src draft.cpp]     # compile and link only, touches nothing else
-FRAMES=1 sh scripts/dolphin-test.sh run 110               # test run, log and frames
-python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 3300 4200
-sh scripts/sweep.sh 100 EggStarGalaxy HoneyBeeKingdomGalaxy
+FRAMES=1 sh scripts/dolphin-test.sh run 65                # test run, log and frames
+python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 1550 2450
+sh scripts/sweep.sh 60 EggStarGalaxy HoneyBeeKingdomGalaxy
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
 ```
 
@@ -43,7 +48,7 @@ Log: `build/dolphin-user/Logs/dolphin.log`, lines with `[mp]`. Errors: `grep -ci
 
 Judge a run by expected `[mp]` lines, in order. Never by error count alone: a run can fail with 0 errors.
 
-Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `run 110`. Six pass steps in `docs/testing.md`.
+Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `run 65`. Six pass steps in `docs/testing.md`.
 
 ## Code rules
 
@@ -51,7 +56,7 @@ Regression after any change to players, lives, respawn, input, frame loop: `-D M
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB. Build prints the size. Release is at 55 KB.
+- Code limit 64 KB for release. Build prints the size. Release is at 57.7 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
 - Player 1 for sure: `mpState()->player1`. `MarioHolder`'s actor is player 2 inside a scope.
@@ -74,4 +79,6 @@ sh scripts/agent-watch.sh 12 NAME   # prints a line when a sandbox goes quiet fo
 
 Agent report must give: changed files, each hook (address, what it replaces), new `MpState` fields, code size, exact build and run commands, expected and actual `[mp]` lines, error count, what stayed untested.
 
-Merge: review the diff, check hook clashes and code size, apply to main, build, run the regression plus the agent's own test, update `PLAN.md`, remove the sandbox.
+Merge: review the diff, check hook clashes and code size, apply to main, build, run the regression plus the agent's own test, update `PLAN.md` and the docs (`docs/README.md`, "Which file to update"), remove the sandbox.
+
+A sandbox has no `docs/`: an agent reads the docs in the main folder. Its `PLAN.main.md` is a copy of `PLAN.md` from when the sandbox was made.

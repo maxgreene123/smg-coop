@@ -1,5 +1,7 @@
 # Stars, cutscenes, NPCs and the hub (work/story)
 
+> **Status, 2026-12-06.** Research notes of the first session. The drafts were in `work/story/` and are merged: `cutscenes.cpp` into `src/cutscenes.cpp`, `banner.cpp` into `src/banner.cpp`, `story_debug.cpp` into `src/debug.cpp` (`MP_DEBUG_STORY`). `star_handoff.cpp` is superseded: either player takes a star (`src/binds.cpp`) and the other celebrates (`src/cutscenes.cpp`); `bringPlayer1ToStar` is gone. Changed since: either player talks to characters (`src/talk.cpp`). Kept as written on 2026-12-05; the rest of this file is not updated. "Fixed in draft" now means merged into `src/`. The `--check ... --src work/...` commands no longer apply (`work/` is not in git). Check an address against `src/` before relying on it. Current state: [features.md](../features.md), [checklist.md](../checklist.md).
+
 Drafts, compiled and linked with
 `python scripts/build.py --check build/check-story --src work/story/cutscenes.cpp --src work/story/banner.cpp --src work/story/star_handoff.cpp --src work/story/story_debug.cpp`
 (release, no warnings), and with `-D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_INPUT -D MP_DEBUG_STORY=1|2|3`. None of it has run in Dolphin yet.

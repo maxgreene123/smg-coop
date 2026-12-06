@@ -9,6 +9,8 @@
  *   - 30 fps (SPLIT_ALTERNATE): each frame draws one half, alternating; the
  *     half not drawn keeps its previous contents in the EFB, so each half
  *     updates at 30 fps, at the cost of one full-screen frame.
+ *   - Auto (SPLIT_AUTO): 60 fps while the console keeps up with the TV;
+ *     after a few frames that took too long, 30 fps for ten seconds.
  *
  * GameSystem::frameLoop runs draw, update (game logic, camera), calcAnim
  * (frame.cpp):
@@ -50,6 +52,7 @@
 #include "Game/LiveActor/MirrorCamera.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Player/Mario.hpp"
 #include "Game/Scene/GameScene.hpp"
 #include "Game/Scene/SceneFunction.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
@@ -74,6 +77,7 @@
 #include <revolution/gx/GXTransform.h>
 #include <revolution/mtx.h>
 #include <revolution/os.h>
+#include <revolution/vi.h>
 #include <cstring>
 
 extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f32* target);
@@ -98,6 +102,8 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_PULL_MIN 0.05f
 #define P2_TURN_COS 0.9990482f    // cos/sin of 2.5 degrees per frame
 #define P2_TURN_SIN 0.0436194f
+#define P2_PLANE_TURN 0.1f        // a 2D section: the camera turns head-on this fraction per frame
+#define P2_PLANE_BACK_MIN 1800.0f // ... and stays at least this far back
 
 static f32 dot(const f32* a, const f32* b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -293,8 +299,41 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     f32 d;
     u32 buttons = mpPadHold(1);
     bool cut = !split->p2CameraValid;
+    // A 2D section (PlaneModeCube: the player moves in a plane, the stick
+    // mapped from the camera's axes): the camera views the plane head-on,
+    // as the game's does there.
+    const Mario* mario = player2->getMario();
+    bool plane = mario->mMovementStates._37;
+    f32 normal[3] = { mario->_6A0.x, mario->_6A0.y, mario->_6A0.z };  // the plane's (either way round)
+    bool sameView = false;  // ... and player 1's camera views that plane head-on too
 
     gravityUp(up, split, player2);
+    if (plane) {
+        // From the side player 1's camera is on, with its "up", if that
+        // looks along the normal too (the game's 2D camera: the two
+        // pictures match); else from the side this camera is on already,
+        // and "up" does not turn over when gravity flips (walking on the
+        // ceiling: the game's camera does not turn with it either).
+        f32 p1Forward[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
+        f32 side = dot(p1Forward, normal);
+
+        if (side <= -0.5f || side >= 0.5f) {
+            sameView = true;
+            up[0] = context->mViewInv.mMtx[0][1];
+            up[1] = context->mViewInv.mMtx[1][1];
+            up[2] = context->mViewInv.mMtx[2][1];
+        } else {
+            side = dot(split->p2Forward, normal);
+            if (split->p2CameraValid && dot(up, split->p2Up) < -0.5f) {
+                copy(up, split->p2Up);
+            }
+        }
+        if (side < 0.0f) {
+            normal[0] = -normal[0];
+            normal[1] = -normal[1];
+            normal[2] = -normal[2];
+        }
+    }
     if (!cut) {
         delta[0] = position[0] - split->p2Target[0];
         delta[1] = position[1] - split->p2Target[1];
@@ -316,10 +355,14 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         }
     }
     copy(up, split->p2Up);
+    if (plane) {
+        ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal
+    }
+    split->p2Plane = plane;
     levelForward(split->p2Forward, up);
 
     // Wii Remote 2's D-pad left/right turns the camera around player 2.
-    if (buttons & (KPAD_LEFT | KPAD_RIGHT)) {
+    if (!plane && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {
         f32 side[3];
         f32 s = (buttons & KPAD_LEFT) ? P2_TURN_SIN : -P2_TURN_SIN;
         cross(side, up, split->p2Forward);
@@ -350,6 +393,12 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     {
         f32 back, height;
         player1CameraOffset(&back, &height, context);
+        if (plane) {
+            height = 0.0f;
+            if (back < P2_PLANE_BACK_MIN) {
+                back = P2_PLANE_BACK_MIN;
+            }
+        }
         if (cut) {
             split->p2Back = back;
             split->p2Height = height;
@@ -368,12 +417,37 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     } else {
         ease(split->p2Eye, goal, P2_EYE_FOLLOW);
     }
-    pullInFrontOfWalls(split, cut);
+    if (plane) {
+        split->p2Pull = 1.0f;  // (the invisible walls that keep players in the plane are no reason to come closer)
+    } else {
+        pullInFrontOfWalls(split, cut);
+    }
     split->p2CameraValid = true;
 
     eye[0] = split->p2Target[0] + (split->p2Eye[0] - split->p2Target[0]) * split->p2Pull;
     eye[1] = split->p2Target[1] + (split->p2Eye[1] - split->p2Target[1]) * split->p2Pull;
     eye[2] = split->p2Target[2] + (split->p2Eye[2] - split->p2Target[2]) * split->p2Pull;
+    if (sameView) {
+        // Both players in one 2D section: player 2's picture is player 1's
+        // (the game's 2D camera: its place, distance and framing), moved
+        // along the plane by where player 2 is from player 1. Side by side
+        // the two halves show the same; apart, each follows its player.
+        const MarioActor* player1 = mpState()->player1;
+        f32 d;
+
+        delta[0] = split->p2Target[0] - up[0] * P2_LOOK_HEIGHT - player1->mPosition.x;
+        delta[1] = split->p2Target[1] - up[1] * P2_LOOK_HEIGHT - player1->mPosition.y;
+        delta[2] = split->p2Target[2] - up[2] * P2_LOOK_HEIGHT - player1->mPosition.z;
+        d = dot(delta, normal);
+        memcpy(split->p2View, &context->mView, sizeof(split->p2View));
+        for (s32 i = 0; i < 3; i++) {
+            delta[i] -= d * normal[i];
+        }
+        for (s32 i = 0; i < 3; i++) {
+            split->p2View[i][3] -= dot(split->p2View[i], delta);  // view * (x - delta)
+        }
+        return;
+    }
     C_MTXLookAt(split->p2View, eye, up, split->p2Target);
 }
 
@@ -407,6 +481,46 @@ void mpSplitBeforeUpdate() {
     mpUsePlayer1View();
 }
 
+// SPLIT_AUTO: both halves every frame while the frames keep up with the TV.
+// A frame that took more than one TV frame (a missed retrace) counts 16, one
+// that did not takes 1 off: at 48 (three slow frames close together), one
+// half per frame for the next AUTO_FALLBACK_FRAMES.
+#define AUTO_SLOW_SCORE 16
+#define AUTO_SLOW_LIMIT 48
+#define AUTO_FALLBACK_FRAMES 600
+
+static bool autoEveryFrame(MpSplit* split) {
+    u32 retrace = VIGetRetraceCount();
+    bool slow = retrace - split->lastRetrace > 1;
+
+    split->lastRetrace = retrace;
+#ifdef MP_DEBUG_AUTO
+    // Debug builds: three frames count as slow, t=1300 to 1302.
+    {
+        u32 t = mpState()->debug.stageFrames;
+        slow = t >= 1300 && t <= 1302;
+    }
+#endif
+    if (split->fallbackFrames != 0) {
+        if (--split->fallbackFrames == 0) {
+            OSReport("[mp] split: back to 60 fps\n");
+        }
+        return false;
+    }
+    if (slow) {
+        split->slowScore += AUTO_SLOW_SCORE;
+    } else if (split->slowScore != 0) {
+        split->slowScore--;
+    }
+    if (split->slowScore >= AUTO_SLOW_LIMIT) {
+        split->slowScore = 0;
+        split->fallbackFrames = AUTO_FALLBACK_FRAMES;
+        OSReport("[mp] split: slow frames, 30 fps for a while\n");
+        return false;
+    }
+    return true;
+}
+
 // Decide whether the next frame is split, and which half it draws.
 void mpSplitBeforeCalcAnim() {
     MpState* state = mpState();
@@ -422,7 +536,8 @@ void mpSplitBeforeCalcAnim() {
     // for the star-get, whoever took the star.
     split->active = state->settings.splitScreen != SPLIT_OFF && player2 != nullptr && context != nullptr &&
                     (!MR::isDemoActive() || mpPlayer2Conversation()) && !GameSceneFunction::isExecStageClearDemo();
-    split->everyFrame = split->active && state->settings.splitScreen == SPLIT_EVERY_FRAME;
+    split->everyFrame = split->active && (state->settings.splitScreen == SPLIT_EVERY_FRAME ||
+                                          (state->settings.splitScreen == SPLIT_AUTO && autoEveryFrame(split)));
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
     }

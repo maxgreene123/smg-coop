@@ -1,5 +1,7 @@
 # Split screen leftovers: findings and drafts (work/split)
 
+> **Status, 2026-12-06.** Research notes of the first session. The drafts were in `work/split/` and are merged: `flare.cpp`, `marioscreen.cpp`, `waterfilter.cpp`, `falloutfield.cpp` and `talk.cpp` (the balloon's beak) into `src/splitfx.cpp`; `clipping.cpp` into `src/clipping.cpp`; the state of `splitfix.hpp` into `MpSplit` (`include/mp.hpp`). Today's `src/talk.cpp` is something else (player 2 talks to characters). "PLAN.md row 5" was a row of the remaining-work table of that day. Kept as written on 2026-12-05; the rest of this file is not updated. "Fixed in draft" now means merged into `src/`. The `--check ... --src work/...` commands no longer apply (`work/` is not in git). Check an address against `src/` before relying on it. Current state: [features.md](../features.md), [checklist.md](../checklist.md).
+
 Drafts for PLAN.md row 5 (lens flares, talk-balloon depth, Mario's see-through forms, cold-water wobble, underwater ripple) plus the coordinator's clipping request. Written against `src/` and `include/mp.hpp` as of 2026-12-05 10:15, including the in-progress 60 fps mode (`MpSplit::drawHalf`, `everyFrame`, `drawScene3D`). Nothing here has been run in Dolphin.
 
 Compile check (passes in release and with `-D MP_DEBUG`, no warnings from these files):

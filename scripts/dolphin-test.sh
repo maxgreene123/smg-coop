@@ -147,6 +147,9 @@ run)
 		-C Dolphin.Display.RenderWindowAutoSize=False \
 \
 		-C Dolphin.Display.RenderWindowWidth=832 -C Dolphin.Display.RenderWindowHeight=456
+	# As fast as the PC allows (SPEED=1 for the real speed), and no emulated
+	# disc drive delays: the game's frames come out the same, sooner.
+	set -- "$@" -C "Dolphin.Core.EmulationSpeed=${SPEED:-0}" -C Dolphin.Core.FastDiscSpeed=True
 	if [ "${FRAMES:-1}" != 0 ]; then
 		set -- "$@" -C Dolphin.Movie.DumpFrames=True -C Dolphin.Movie.DumpFramesSilent=True
 	fi

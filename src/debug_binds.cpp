@@ -12,6 +12,13 @@
  *                is held towards it (through that player's camera) and A
  *                is pressed every 45 frames, until bound (poles and vines
  *                only take a player in the air moving at them)
+ *                With MP_DEBUG_BINDS_BESIDE=d: held d units beside it,
+ *                t=1200-1299, and shaking as below (Bomb Boos: the spin
+ *                catches one that is near; bosses.cpp)
+ *                With MP_DEBUG_BINDS_POINT as well (and WHO=1): no shaking;
+ *                from t=1210 Wii Remote 1's pointer is on the target and
+ *                from t=1240 its A is held (pull stars: player 1 is
+ *                pulled, player 2 goes along parked; player2.cpp)
  *   t=1205-1700  that player's Wii Remote is shaken every 40 frames (launch
  *                and sling stars fire on a shake); not with WALK
  *   t=1500       ... and its A is pressed (poles, swings, vines: jump off)
@@ -43,6 +50,11 @@ void mpDebugBindsInput() {
 #include "Game/System/WPadStick.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#ifdef MP_DEBUG_BINDS_POINT
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
+#endif
 #include <revolution/os.h>
 
 #ifndef MP_DEBUG_BINDS_WHO
@@ -101,15 +113,23 @@ void mpDebugBindsFrame(MpState* state) {
     if (target == nullptr || state->player2Parked) {
         return;
     }
-#ifdef MP_DEBUG_BINDS_WALK
+#if defined(MP_DEBUG_BINDS_WALK) || defined(MP_DEBUG_BINDS_BESIDE)
+#ifdef MP_DEBUG_BINDS_BESIDE
+    if (t >= 1200 && t < 1300 && !who->_934) {
+#else
     if (t == 1200) {
+#endif
         TVec3f up(-target->mGravity.x, -target->mGravity.y, -target->mGravity.z);
         TVec3f side(up.y, -up.x, 0.0f);  // any direction across "up"
         TVec3f pos = target->mPosition;
         if (side.squared() < 0.01f) {
             side.set(0.0f, up.z, -up.y);
         }
+#ifdef MP_DEBUG_BINDS_WALK
         side.setLength(MP_DEBUG_BINDS_WALK);
+#else
+        side.setLength(MP_DEBUG_BINDS_BESIDE);
+#endif
         pos += side;
         pos += up * MP_DEBUG_BINDS_UP;
         mpWarpPlayer(who, pos);
@@ -124,10 +144,11 @@ void mpDebugBindsFrame(MpState* state) {
         }
     }
     if (t >= 1160 && t <= 2400 && t % 20 == 0) {
-        OSReport("[mp] bind t=%u p1 (%d %d %d) bound %d cam %d | p2 (%d %d %d) bound %d hidden %d parked %d | nrv %p, rush list %u %u, scopes %u\n", t,
+        OSReport("[mp] bind t=%u p1 (%d %d %d) bound %d cam %d | p2 (%d %d %d) bound %d hidden %d parked %d | nrv %p, rush list %u %u, scopes %u, target (%d %d %d)\n", t,
                  (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->_934, MR::isEventCameraActive(),
                  (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z, p2->_934, p2->_482,
-                 state->player2Parked, target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, p1->_930, p2->_930, debug->bindScopes);
+                 state->player2Parked, target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, p1->_930, p2->_930, debug->bindScopes,
+                 (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z);
         debug->bindScopes = 0;
     }
 }
@@ -163,6 +184,24 @@ void mpDebugBindsInput() {
                 if (t % 45 == 0) {
                     buttons[2] |= KPAD_A;
                 }
+            }
+        }
+    }
+#elif defined(MP_DEBUG_BINDS_POINT)
+    // Wii Remote 1's pointer on the target (through the game's camera)
+    // with A held: pull stars.
+    if (t >= 1210 && t < 1500) {
+        StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[0];
+        TVec2f screen;
+
+        MR::calcScreenPosition(&screen, state->debug.bindTarget->mPosition);
+        controller->mInfo.mPos.x = screen.x;
+        controller->mInfo.mPos.y = screen.y;
+        controller->mInfo.mInScreen = true;
+        if (t >= 1240) {
+            buttons[1] |= KPAD_A;
+            if (t == 1240) {
+                buttons[2] |= KPAD_A;
             }
         }
     }

@@ -1,5 +1,7 @@
 # Bosses with two players: findings and drafts
 
+> **Status, 2026-12-06.** Research notes of the first session. The drafts were in `work/bosses/` and are merged: `cutscenes.cpp` into `src/cutscenes.cpp`, `targeting_bosses.cpp` into `src/targeting.cpp`, `bosses.cpp` into `src/bosses.cpp`. Draft state is in `MpState` now. Changed since: player 2 catches and swings Bomb Boos (they no longer ignore player 2's spins). Which boss warp spots start a fight: [test-recipes.md](../test-recipes.md), notes. Kept as written on 2026-12-05; the rest of this file is not updated. "Fixed in draft" now means merged into `src/`. The `--check ... --src work/...` commands no longer apply (`work/` is not in git). Check an address against `src/` before relying on it. Current state: [features.md](../features.md), [checklist.md](../checklist.md).
+
 Drafts (compile and link with the current `src/`, release and `-D MP_DEBUG`):
 
 | File | What |

@@ -6,7 +6,7 @@
 The game has one "player": every enemy, object, camera and cutscene finds
 Mario through MR::getPlayer*, MarioAccess, MR::isPlayer*, ... and so only
 ever sees player 1. This counts those calls per game system and per file,
-so the multiplayer test plan (PLAN.md) can go through them by risk.
+so the multiplayer test checklist (docs/checklist.md) can go through them by risk.
 Calls the mod already redirects to the nearer player (src/targeting.cpp)
 are counted apart, as covered.
 """
