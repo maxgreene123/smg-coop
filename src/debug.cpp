@@ -73,7 +73,8 @@
  *       second-pass mirrors alone (the bug, to compare)
  *   MP_DEBUG_PIT
  *       t=1100: both players are put high in the air; player 1 is killed
- *       (as a pit would) at t=1105 and player 2 at t=1110: each should come
+ *       (as a pit would) at t=1105 and player 2 at t=1110 (with
+ *       MP_DEBUG_PIT_SAME: both at t=1105): each should come
  *       back above where the other last stood (near the ground, not high
  *       up), lives 3/3, and no further deaths
  *   MP_DEBUG_AREAS=1..7
@@ -844,7 +845,11 @@ static void debugPit(MpState* state) {
         p1->forceKill(0);
         OSReport("[mp] debug: player 1 killed\n");
     }
+#ifdef MP_DEBUG_PIT_SAME
+    if (t == 1105) {  // both in the same frame
+#else
     if (t == 1110) {
+#endif
         p2->forceKill(0);
         OSReport("[mp] debug: player 2 killed\n");
     }

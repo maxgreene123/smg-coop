@@ -38,17 +38,20 @@ Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 python scripts/build.py                                   # release
 python scripts/build.py -D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_FEATURES
 python scripts/build.py --check DIR [--src draft.cpp]     # compile and link only, touches nothing else
-FRAMES=1 sh scripts/dolphin-test.sh run 65                # test run, log and frames
-python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 1550 2450
-sh scripts/sweep.sh 60 EggStarGalaxy HoneyBeeKingdomGalaxy
+UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100   # test run: stops at the test's end, 100 s at most
+FRAMES=1 ...                                              # the same with frame dumps: about 3x slower, only when frames are judged
+python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 1325 2225
+sh scripts/sweep.sh EggStarGalaxy HoneyBeeKingdomGalaxy   # each galaxy to t=2400 (END=N), 150 s at most
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
 ```
+
+Every scripted test logs `[mp] test done: <name>` at its end. `-D MP_DEBUG_END=N` logs `[mp] test done: t=N` (a run with no script, or a longer look at one). The run's last output line says why it stopped: `stopped: time limit` means the test did not finish. `t=0` is about dumped frame 175. Commands per test: `docs/test-recipes.md`.
 
 Log: `build/dolphin-user/Logs/dolphin.log`, lines with `[mp]`. Errors: `grep -ciE "invalid (read|write)|exception|panic"` must give 0.
 
 Judge a run by expected `[mp]` lines, in order. Never by error count alone: a run can fail with 0 errors.
 
-Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `run 65`. Six pass steps in `docs/testing.md`.
+Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (about 22 s). Six pass steps in `docs/testing.md`.
 
 ## Code rules
 
@@ -56,7 +59,7 @@ Regression after any change to players, lives, respawn, input, frame loop: `-D M
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB for release. Build prints the size. Release is at 57.7 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- Code limit 64 KB for release. Build prints the size. Release is at 42.6 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
 - Player 1 for sure: `mpState()->player1`. `MarioHolder`'s actor is player 2 inside a scope.

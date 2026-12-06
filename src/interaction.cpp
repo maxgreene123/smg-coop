@@ -24,6 +24,12 @@
 #include "Game/Util/ActorSensorUtil.hpp"
 #include <revolution/os.h>
 
+MarioActor* mpActivePlayer2() {
+    MpState* state = mpState();
+
+    return state->player2Parked ? nullptr : state->player2;
+}
+
 // While player 2 is "the player"; nests (saves what it replaces).
 void mpEnterPlayer2(MpPlayerScope* saved) {
     MpState* state = mpState();
@@ -66,11 +72,11 @@ static bool isPlayer1OnlyCatch(const LiveActor* actor) {
 }
 
 // A player asks to bind to an object (binds.cpp).
-static bool isBindRequest(u32 msg) {
+static inline bool isBindRequest(u32 msg) {
     return msg == ACTMES_RUSH_BEGIN || msg == ACTMES_AUTORUSH_BEGIN || msg == ACTMES_IS_RUSH_TAKEOVER;
 }
 
-// Replaces HitSensor::receiveMessage (receiver's host handles the message).
+// A message that may be player 2's business (receiver's host handles it).
 static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
     MpState* state = mpState();
     MarioActor* player2 = mpActivePlayer2();
@@ -104,12 +110,28 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
     return result;
 }
 
+// Replaces HitSensor::receiveMessage: every message between actors, so the
+// common case is kept as short as the game's own function (no stack frame,
+// both ends are jumps). Passed straight on, as receiveMessage above would:
+// no player 2 in play, or neither end is player 2 while player 2 is bound
+// to nothing (then neither end is the object they are bound to either).
+static bool receiveMessageQuick(HitSensor* receiver, u32 msg, HitSensor* sender) {
+    const MpState* state = mpState();
+    const MarioActor* player2 = state->player2;
+    LiveActor* host = receiver->mHost;
+
+    if (player2 != nullptr && !state->player2Parked && (sender->mHost == player2 || host == player2 || player2->_934)) {
+        return receiveMessage(receiver, msg, sender);
+    }
+    return host->receiveMessage(msg, sender, receiver);
+}
+
 #ifdef MP_DEBUG_BINDS
 // debug_binds.cpp: the first bind requests to the object under test and
 // their answers.
 static bool receiveMessageLogged(HitSensor* receiver, u32 msg, HitSensor* sender) {
     MpDebug* debug = &mpState()->debug;
-    bool result = receiveMessage(receiver, msg, sender);
+    bool result = receiveMessageQuick(receiver, msg, sender);
 
     if (isBindRequest(msg) && receiver->mHost == debug->bindTarget && debug->bindLogs < 40) {
         debug->bindLogs++;
@@ -121,11 +143,10 @@ static bool receiveMessageLogged(HitSensor* receiver, u32 msg, HitSensor* sender
 
 kmBranch(0x80163760, receiveMessageLogged);
 #else
-kmBranch(0x80163760, receiveMessage);
+kmBranch(0x80163760, receiveMessageQuick);
 #endif
 
-// Replaces HitSensorInfo::doObjCol's (virtual) call of attackSensor: an
-// object colliding with player 2 handles it with player 2 as the player,
+// An object colliding with player 2 handles it with player 2 as the player,
 // and so does the object player 2 is bound to (a ride hitting things).
 static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
     MarioActor* player2 = mpActivePlayer2();
@@ -144,4 +165,18 @@ static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
     mpLeavePlayer2(&saved);
 }
 
-kmCall(0x80163CDC, attackSensor);
+// Replaces HitSensorInfo::doObjCol's (virtual) call of attackSensor: every
+// collision. Passed straight on (as attackSensor above would) unless it
+// touches player 2 or player 2 is bound to something.
+static void attackSensorQuick(LiveActor* host, HitSensor* own, HitSensor* other) {
+    const MpState* state = mpState();
+    const MarioActor* player2 = state->player2;
+
+    if (player2 != nullptr && !state->player2Parked && host != player2 && (other->mHost == player2 || player2->_934)) {
+        attackSensor(host, own, other);
+        return;
+    }
+    host->attackSensor(own, other);
+}
+
+kmCall(0x80163CDC, attackSensorQuick);

@@ -5,7 +5,9 @@
  * into a pit together do not respawn above each other in mid-air and fall
  * again), while the other player is alive. With no
  * lives left, player 1 gets the game's own miss and player 2 sits out the
- * stage. Otherwise (partner down too) the game's own miss happens.
+ * stage. Both going down within a frame of each other respawn too, each
+ * above where the other last stood. Only a partner who is already in the
+ * game's own miss (or not free to act) means the game's miss for both.
  *
  * Death starts either at MarioActor::forceKill (falling out of the stage
  * and other instant kills) or by switching to one of MarioActor's game-over
@@ -63,8 +65,12 @@ static bool catchDeath(const LiveActor* actor) {
         return false;
     }
     partner = index == 0 ? state->player2 : MR::getMarioHolder()->getMarioActor();
-    if (state->respawnPending[index ^ 1] || !partner->isEnableNerveChange()) {
-        return false;  // the partner is down too: the game's miss
+    // The partner is in the game's own miss already (or otherwise not
+    // free): the game's miss for both. A partner who is only waiting for
+    // their own respawn (both went down within a frame of each other) is no
+    // reason: each then comes back above where the other last stood.
+    if (!partner->isEnableNerveChange()) {
+        return false;
     }
     if (!state->respawnPending[index]) {
         // A respawn costs the player a life (lives.cpp).
@@ -81,15 +87,34 @@ static bool catchDeath(const LiveActor* actor) {
     return true;
 }
 
-// Replaces LiveActor::setNerve (two instructions: mSpine->setNerve).
+// MarioActor's seven game-over nerve objects lie in a row in the game's
+// data, one word each (US: MarioActorNrvGameOver at 0x8069F03C to
+// ...GameOverSink at 0x8069F054, in isGameOverNerve's order).
+#define GAME_OVER_NERVES_SIZE (7 * 4)
+
+// Replaces LiveActor::setNerve (two instructions: mSpine->setNerve): every
+// nerve change of every actor, so any nerve outside that row goes straight
+// on, as in the game (no stack frame: both ends are jumps; setNerve is
+// defined after it so that it is called, not inlined).
+static void setNerve(LiveActor* actor, const Nerve* nerve);
+
+static void setNerveQuick(LiveActor* actor, const Nerve* nerve) {
+    if (reinterpret_cast< u32 >(nerve) - reinterpret_cast< u32 >(&NrvMarioActor::MarioActorNrvGameOver::sInstance) <
+        GAME_OVER_NERVES_SIZE) {
+        setNerve(actor, nerve);
+        return;
+    }
+    actor->mSpine->setNerve(nerve);
+}
+
+kmBranch(0x80165824, setNerveQuick);
+
 static void setNerve(LiveActor* actor, const Nerve* nerve) {
     if (isGameOverNerve(nerve) && catchDeath(actor)) {
         return;
     }
     actor->mSpine->setNerve(nerve);
 }
-
-kmBranch(0x80165824, setNerve);
 
 // MarioActor::forceKill's first instruction (overwritten below), then the
 // rest of it.

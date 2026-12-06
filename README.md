@@ -19,7 +19,9 @@ No game files here. Bring your own disc image.
 - **Pointer in both halves.** Wii Remote 1's pointer aims through the camera of the half it is in.
 - **2D sections.** Luigi's camera views them head-on, like Mario's.
 - **Timers and counters in both halves.** Comet timer, purple coin counter.
-- **Pull stars and cannons.** Mario aims; Luigi goes along and reappears beside Mario.
+- **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once.
+- **Cannons.** Mario aims; Luigi goes along and reappears beside Mario.
+- **Bosses with two.** Boss fights run in both halves; the boss goes for either player. Luigi can catch Bouldergeist's Bomb Boos, and his ground pound counts against Major Burrows.
 - **Settings page.** In pause menu.
 
 ## Controls
@@ -29,6 +31,7 @@ No game files here. Bring your own disc image.
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi |
 | D-pad left/right, Wii Remote 2 | Turn Luigi's camera |
+| Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |
 | + then button 2, Wii Remote 1 | Multiplayer settings |
 
 Settings (D-pad up/down picks, left/right changes):
@@ -72,15 +75,15 @@ Game ID is RMGEMP. Save is separate from the original game's.
 
 ## Known limits
 
-- Cannons and pull stars are Mario's (aimed with Wii Remote 1's pointer). Luigi goes along: hidden while Mario travels, back beside Mario when Mario stands.
+- Cannons are Mario's (aimed with Wii Remote 1's pointer). Luigi goes along: hidden while Mario travels, back beside Mario when Mario stands.
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks.
 - Two players at two different characters: only one gets the "A" prompt at a time.
-- Pull stars and bubbles follow Wii Remote 1's pointer through Mario's camera only.
+- Bubbles follow Wii Remote 1's pointer through Mario's camera only. Pull stars: Wii Remote 2's pointer is not hidden by things in front in Luigi's half (a pull star behind a planet can be grabbed), its cursor never turns into the hand, and Wii Remote 1's pointer over Luigi's bubble still spins it. Capsule planets and the 30 fps mode are untested with Luigi's pointer.
 - Untested for Luigi: sling stars, vines, Star Ball, manta ray, bubbles, sling pods.
 - Lens flares off while split. Bloom off while split: water has its blue tint by depth, not its glow.
 - Rippling water or ice at the split line: a few pixels of the other half's picture can show in Luigi's half, and in both halves at 30 fps.
-- Luigi can catch Bomb Boos (written, untested). The bomb timer per half is untested.
-- Bosses tested: Bowser 1, Dino Piranha, Fiery Dino Piranha, Kingfin, Topmaniac; intros of Major Burrows and Bowser 3. The others are untested. So are Bullet Bill homing on Luigi and the Bee flight meter running down.
+- Luigi catching a Bomb Boo is tested in Bouldergeist's fight; throwing it at Bouldergeist is not. The bomb timer per half is untested.
+- Bosses tested (the fight starts and runs with both players): Bowser 1, 2 and 3, Bowser Jr.'s airship, Dino Piranha, Fiery Dino Piranha, King Kaliente, Bugaboom, Kamella, Kingfin, Topmaniac, Bouldergeist, Tarantox, Major Burrows, Baron Brrr. No boss has been beaten in a test. Open: Luigi's camera sits close on his head in Baron Brrr's fight; both players going down at the same moment restarts the stage. Also untested: Bullet Bill homing on Luigi and the Bee flight meter running down.
 
 Status and next steps: [PLAN.md](PLAN.md). What works and how far it is tested: [docs/features.md](docs/features.md). Open work: [docs/WIP.md](docs/WIP.md).
 

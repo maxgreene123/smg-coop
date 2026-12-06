@@ -116,7 +116,7 @@ static MarioActor* otherPlayer2() {
 }
 
 // "The player" stands on the collision of this sensor (MR::isOnPlayer's body).
-static bool isGroundedOn(const HitSensor* sensor) {
+static inline bool isGroundedOn(const HitSensor* sensor) {
     Triangle* polygon = MarioAccess::getGroundingPolygon(0);
     return polygon != nullptr && polygon->mSensor == sensor;
 }
@@ -141,7 +141,7 @@ static bool isOnPlayer(const HitSensor* sensor) {
 kmBranch(0x803F2424, isOnPlayer);
 
 // Player 2 stands on the actor (MarioAccess::isOnActor as player 2).
-static bool isPlayer2OnActor(const LiveActor* actor) {
+static inline bool isPlayer2OnActor(const LiveActor* actor) {
     MpPlayerScope saved;
     bool on;
 

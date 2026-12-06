@@ -36,7 +36,7 @@
 #define TALK_NRV_WAIT reinterpret_cast< const Nerve* >(0x806A1880)  // NrvTalkDirector::TalkDirectorNrvWait::sInstance
 #define TALK_NRV_PREP reinterpret_cast< const Nerve* >(0x806A1884)  // ... TalkDirectorNrvPrep (a candidate, A not pressed yet)
 
-static bool isIdle(const TalkDirector* director) {
+static inline bool isIdle(const TalkDirector* director) {
     return director->isNerve(TALK_NRV_WAIT) || director->isNerve(TALK_NRV_PREP);
 }
 
@@ -63,7 +63,7 @@ static bool isPlayer2Talk(const TalkMessageCtrl* ctrl) {
 // Player 2 is "the player" for a part of their talk. The talk's cameras are
 // not started (binds.cpp): the screen stays split through player 2's
 // conversations, each half on its own camera.
-static void enterTalk(MpPlayerScope* saved) {
+static inline void enterTalk(MpPlayerScope* saved) {
     mpEnterPlayer2(saved);
     mpState()->p2NoCamera = true;
 }

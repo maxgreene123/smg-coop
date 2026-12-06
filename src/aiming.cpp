@@ -110,6 +110,87 @@ static MarioActor* aimFor(const LiveActor* actor) {
 
 /* --- the actor's own logic --------------------------------------------- */
 
+/* The three hooks in LiveActor::movement run for every moving actor, every
+ * frame, and for nearly all of them the functions below (updateSpine,
+ * controlActor, updateSensors) change nothing. The hooks see that first and
+ * then go straight on to the game's function (no stack frame: both ends are
+ * jumps). Nothing to do means:
+ *   - no aim to put back afterwards (not inside an aimed actor's logic), and
+ *   - player 2 is not in play (no bind, no aim), or
+ *   - player 2 is bound to nothing and swings no Bomb Boo, and the actor
+ *     is not player 2's pull star beam (mpEnterBind enters nothing: the
+ *     beam runs as player 2 also before it holds them), and the class's
+ *     init function lies in none of the
+ *     64 KB pages that hold aimFor's ranges (so aimFor gives null). The
+ *     pages hold a little more than the ranges: those actors take the full
+ *     functions, which decide as before.
+ * (always_inline: built for size, CodeWarrior would call isNothingToAim.
+ * The full functions are defined after the hooks so that they are called,
+ * not inlined into them.)
+ */
+static void updateSpine(Spine* spine, LiveActor* actor);
+static void controlActor(LiveActor* actor);
+static void updateSensors(LiveActor* actor);
+
+#define AIM_PAGE(address) ((address) >> 16)
+
+#pragma push
+#pragma always_inline on
+inline bool isNothingToAim(const LiveActor* actor) {
+    const MpState* state = mpState();
+    const MarioActor* player2 = state->player2;
+    u32 page;
+
+    if (state->aimPlayer != nullptr) {
+        return false;
+    }
+    if (player2 == nullptr || state->player2Parked) {
+        return true;
+    }
+    if (player2->_934 || state->player2BooCount != 0 || actor == state->pullBeam2) {
+        return false;
+    }
+    page = AIM_PAGE((*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT]);
+    return !(page >= AIM_PAGE(BOSS_TEXT_START) && page <= AIM_PAGE(ENEMY_TEXT_END)) &&
+           !(page >= AIM_PAGE(RIDE_TEXT_START) && page <= AIM_PAGE(RIDE_TEXT_END));
+}
+
+static void updateSpineQuick(Spine* spine, LiveActor* actor) {
+    if (isNothingToAim(actor)) {
+        spine->update();
+        return;
+    }
+    updateSpine(spine, actor);
+}
+
+// Replaces LiveActor::movement's call of Spine::update (the actor's nerve);
+// movement keeps the actor in r31.
+static asm void updateSpineInMovement(register Spine* spine) {
+    nofralloc
+    mr r4, r31
+    b updateSpineQuick
+}
+
+// Replaces LiveActor::movement's (virtual) call of control.
+static void controlActorQuick(LiveActor* actor) {
+    if (isNothingToAim(actor)) {
+        actor->control();
+        return;
+    }
+    controlActor(actor);
+}
+
+// Replaces LiveActor::movement's call of MR::tryUpdateHitSensorsAll (the
+// actor places its hit sensors: LiveActor::updateHitSensor).
+static void updateSensorsQuick(LiveActor* actor) {
+    if (isNothingToAim(actor)) {
+        MR::tryUpdateHitSensorsAll(actor);
+        return;
+    }
+    updateSensors(actor);
+}
+#pragma pop
+
 static void updateSpine(Spine* spine, LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;  // an actor running another's logic
@@ -124,15 +205,6 @@ static void updateSpine(Spine* spine, LiveActor* actor) {
     }
 }
 
-// Replaces LiveActor::movement's call of Spine::update (the actor's nerve);
-// movement keeps the actor in r31.
-static asm void updateSpineInMovement(register Spine* spine) {
-    nofralloc
-    mr r4, r31
-    b updateSpine
-}
-
-// Replaces LiveActor::movement's (virtual) call of control.
 static void controlActor(LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;
@@ -147,8 +219,6 @@ static void controlActor(LiveActor* actor) {
     }
 }
 
-// Replaces LiveActor::movement's call of MR::tryUpdateHitSensorsAll (the
-// actor places its hit sensors: LiveActor::updateHitSensor).
 static void updateSensors(LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;
@@ -160,8 +230,8 @@ static void updateSensors(LiveActor* actor) {
 
 #ifndef MP_DEBUG_AIMING_OFF  // A/B tests: the game's own aiming
 kmCall(0x801654FC, updateSpineInMovement);
-kmCall(0x8016551C, controlActor);
-kmCall(0x8016556C, updateSensors);
+kmCall(0x8016551C, controlActorQuick);
+kmCall(0x8016556C, updateSensorsQuick);
 #endif
 
 /* --- the player the game's player reads answer with --------------------- */
@@ -176,7 +246,7 @@ static MarioActor* aimedPlayerActor() {
 #endif
         return aim;
     }
-    return MR::getMarioHolder()->getMarioActor();
+    return MarioAccess::getPlayerActor();  // (the replaced call itself: a jump, no stack frame)
 }
 
 // Replaces MarioHolder::getMarioActor calls in MarioAccess player reads.

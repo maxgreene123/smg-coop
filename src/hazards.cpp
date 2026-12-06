@@ -56,27 +56,44 @@ bool mpHazardFollowsPlayer2(const LiveActor* host, f32 radius, f32 distance1, f3
  */
 #define VTABLE_UPDATE_HIT_SENSOR 20  // LiveActor's vtable entry (offset 0x50)
 
-// A hazard whose updateHitSensor follows player 1 (US addresses).
-static bool isPlayerTrackingHazard(const LiveActor* host) {
-    u32 update = (*reinterpret_cast< u32* const* >(host))[VTABLE_UPDATE_HIT_SENSOR];
-    return update == 0x80063DEC ||  // KoopaShockWave
-           update == 0x8007F468 ||  // TombSpider (Tarantox: every sensor at the player's depth)
-           update == 0x8011E0C0 ||  // MechanicKoopaMini (fire)
-           update == 0x8013C818 ||  // SearchBeamer
-           update == 0x801B23AC ||  // BeamGoRoundBeam
-           update == 0x801CC384 ||  // CrystalCageMoving
-           update == 0x801D9D18 ||  // FireBar
-           update == 0x801DB4BC ||  // FirePressureRadiate
-           update == 0x801DC0C4 ||  // FlameGun
-           update == 0x801DE9F4 ||  // FountainBig
-           update == 0x801F0E3C ||  // LavaGeyser
-           update == 0x801F3878 ||  // LavaProminenceTriple
-           update == 0x80219AFC ||  // RainCloud
-           update == 0x80220050;    // Sandstorm
-}
+static void updateHitSensor(LiveActor* host, HitSensor* sensor);
 
 // Replaces HitSensorInfo::update's (virtual) call of the host's
-// updateHitSensor, for sensors placed by their host.
+// updateHitSensor, for sensors placed by their host: every such sensor,
+// every frame. All but the hazards whose updateHitSensor follows player 1
+// (US addresses), while player 2 plays, go straight on to the game's
+// function (no stack frame; updateHitSensor is defined after this so that
+// it is called, not inlined).
+static void updateHitSensorQuick(LiveActor* host, HitSensor* sensor) {
+    const MpState* state = mpState();
+
+    if (state->player2 != nullptr && !state->player2Parked) {
+        switch ((*reinterpret_cast< u32* const* >(host))[VTABLE_UPDATE_HIT_SENSOR]) {
+        case 0x80063DEC:  // KoopaShockWave
+        case 0x8007F468:  // TombSpider (Tarantox: every sensor at the player's depth)
+        case 0x8011E0C0:  // MechanicKoopaMini (fire)
+        case 0x8013C818:  // SearchBeamer
+        case 0x801B23AC:  // BeamGoRoundBeam
+        case 0x801CC384:  // CrystalCageMoving
+        case 0x801D9D18:  // FireBar
+        case 0x801DB4BC:  // FirePressureRadiate
+        case 0x801DC0C4:  // FlameGun
+        case 0x801DE9F4:  // FountainBig
+        case 0x801F0E3C:  // LavaGeyser
+        case 0x801F3878:  // LavaProminenceTriple
+        case 0x80219AFC:  // RainCloud
+        case 0x80220050:  // Sandstorm
+            updateHitSensor(host, sensor);
+            return;
+        }
+    }
+    host->updateHitSensor(sensor);
+}
+
+kmCall(0x80163A5C, updateHitSensorQuick);
+
+// Such a hazard's sensor, while player 2 plays: where the game puts it for
+// player 1, then for player 2.
 static void updateHitSensor(LiveActor* host, HitSensor* sensor) {
     MpPlayerScope saved;
     TVec3f position1;
@@ -85,9 +102,6 @@ static void updateHitSensor(LiveActor* host, HitSensor* sensor) {
     f32 distance2;
 
     host->updateHitSensor(sensor);
-    if (mpActivePlayer2() == nullptr || !isPlayerTrackingHazard(host)) {
-        return;
-    }
     position1 = sensor->mPosition;
     radius1 = sensor->mRadius;
     distance1 = position1.squared(*MR::getPlayerCenterPos());
@@ -102,8 +116,6 @@ static void updateHitSensor(LiveActor* host, HitSensor* sensor) {
         sensor->mRadius = radius1;
     }
 }
-
-kmCall(0x80163A5C, updateHitSensor);
 
 /* --- electric rails ------------------------------------------------------- */
 

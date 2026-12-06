@@ -70,7 +70,7 @@ static const Destination sDestinations[] = {
 #define ROW_COUNT SETTING_COUNT
 #endif
 
-static u8* settingValue(u32 index) {
+static inline u8* settingValue(u32 index) {
     return reinterpret_cast< u8* >(reinterpret_cast< char* >(&mpState()->settings) + sSettings[index].offset);
 }
 
@@ -83,7 +83,7 @@ static wchar_t* append(wchar_t* dst, const wchar_t* src) {
 }
 
 // The scenario title is hidden in the prologue and the Comet Observatory.
-static bool isScenarioTitleHidden() {
+static inline bool isScenarioTitleHidden() {
     return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
 }
 

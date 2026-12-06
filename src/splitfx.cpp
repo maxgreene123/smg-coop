@@ -87,7 +87,7 @@ kmCall(0x8029D750, beakScreenWidth);
  */
 
 // The half that shows this player's camera.
-static s32 playerHalf(const MarioActor* actor) {
+static inline s32 playerHalf(const MarioActor* actor) {
     return actor == mpState()->player2 ? 1 : 0;
 }
 

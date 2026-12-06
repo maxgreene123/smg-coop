@@ -19,18 +19,25 @@ static WPad* getWPadForPlayer(WPadHolder* holder, s32 channel) {
 kmCall(0x803AB584, getWPadForPlayer);
 
 // WPadButton's (private) words: +0x04 held, +0x08 just pressed.
-u32* mpPadButtons(s32 channel) {
+static inline u32* padButtons(s32 channel) {
     WPad* pad = MR::getWPad(channel);
     return pad != nullptr ? reinterpret_cast< u32* >(pad->mButton) : nullptr;
 }
 
+#ifdef MP_DEBUG
+// (Only the scripted tests write the words; release builds leave it out.)
+u32* mpPadButtons(s32 channel) {
+    return padButtons(channel);
+}
+#endif
+
 u32 mpPadHold(s32 channel) {
-    u32* buttons = mpPadButtons(channel);
+    u32* buttons = padButtons(channel);
     return buttons != nullptr ? buttons[1] : 0;
 }
 
 u32 mpPadTrigger(s32 channel) {
-    u32* buttons = mpPadButtons(channel);
+    u32* buttons = padButtons(channel);
     return buttons != nullptr ? buttons[2] : 0;
 }
 

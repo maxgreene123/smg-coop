@@ -10,7 +10,7 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | 2 | [features.md](features.md) | Every feature that is done, its module, what was tested. | To know whether something exists and how far it was tested. |
 | 3 | [WIP.md](WIP.md) | Open work, most important first: broken or half done, written but untested, real Wii checks, limits. | To pick a task. |
 | 4 | [testing.md](testing.md) | Build and run commands, the test Dolphin, every build option, the log lines, the regression test and its pass steps, sandboxes. | Before the first test run. |
-| 5 | [test-recipes.md](test-recipes.md) | Test commands known to work, grouped by area, with seconds and pass lines. | To run or copy a test. |
+| 5 | [test-recipes.md](test-recipes.md) | Test commands known to work, grouped by area (bosses included), with the end marker to wait for, frames or not, the time limit, and pass lines. | To run or copy a test. |
 | 6 | [checklist.md](checklist.md) | One row per game system with a status mark; the galaxy sweep results; how to test a row. | To find what is untested in a system. |
 | 7 | [history.md](history.md) | Findings per session, the user's bug reports and their causes, past agents, old notes. | To learn why something is the way it is. |
 
@@ -37,7 +37,7 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 
 - Short plain sentences. No emoji.
 - File names of the mod without a path mean `src/` (`split.cpp` is `src/split.cpp`).
-- `t=` is always `MpState::debug.stageFrames`: frames since player 2 exists in the stage.
+- `t=` is always `MpState::debug.stageFrames`: frames since player 2 exists in the stage. Dumped frame numbers: frame ≈ t + 175 since 2026-12-06 (≈ t + 400 before; frame numbers written before then are about 225 too high for new runs).
 - Galaxy names in commands are the game's stage names (`EggStarGalaxy` is Good Egg). `research/bosses.md` has a list for the boss stages.
 - Status marks: ☐ untested, ✔ works, ✘ broken, ◐ partly.
 - Nothing is deleted from these docs. Text that is out of date moves to "Old notes" in `history.md`.

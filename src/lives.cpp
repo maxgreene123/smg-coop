@@ -90,7 +90,7 @@ bool mpSpendLife(s32 index) {
 // Coins and air bubbles (MR::incPlayerLife / MR::incPlayerOxygen, one
 // instruction each: MarioAccess's) refill both players. MarioAccess acts on
 // MarioHolder's player, so player 2 gets the same code by being it briefly.
-static void forPlayer2(void (*refill)(u32), u32 amount) {
+static inline void forPlayer2(void (*refill)(u32), u32 amount) {
     if (mpActivePlayer2() != nullptr) {
         mpActAsPlayer2(reinterpret_cast< void (*)(s32) >(refill), amount);
     }

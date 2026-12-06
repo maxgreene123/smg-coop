@@ -101,6 +101,9 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_WALL_GAP 40.0f         // the camera stops this far in front of a wall
 #define P2_WALL_RETURN 0.08f      // pulled in by a wall: back out this fraction per frame
 #define P2_PULL_MIN 0.05f
+#define P2_BLOCKED_DISTANCE 250.0f // walls hold the camera nearer than this (a close-up of player 2's head)...
+#define P2_BLOCKED_FRAMES 30       // ... for this long: it turns to where player 1's camera looks from
+#define P2_BLOCKED_TURN 0.04f      // ... this fraction of the way per frame
 #define P2_TURN_COS 0.9990482f    // cos/sin of 2.5 degrees per frame
 #define P2_TURN_SIN 0.0436194f
 #define P2_PLANE_TURN 0.1f        // a 2D section: the camera turns head-on this fraction per frame
@@ -163,7 +166,7 @@ static CameraContext* cameraContext() {
     return MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
 }
 
-static void setView(CameraContext* context, f32 m[3][4]) {
+static inline void setView(CameraContext* context, f32 m[3][4]) {
     TVec3f zero(0.0f, 0.0f, 0.0f);
     context->setViewMtx(*reinterpret_cast< TPos3f* >(m), false, false, zero);
 }
@@ -257,6 +260,15 @@ static void pullInFrontOfWalls(MpSplit* split, bool cut) {
     if (clear < P2_PULL_MIN) {
         clear = P2_PULL_MIN;
     }
+    // Held close by a wall behind player 2 (Baron Brrr's arena: the whole
+    // fight was a close-up of player 2's head): count the frames.
+    if (clear * len < P2_BLOCKED_DISTANCE && len > P2_BLOCKED_DISTANCE) {
+        if (split->p2Blocked < 255) {
+            split->p2Blocked++;
+        }
+    } else {
+        split->p2Blocked = 0;
+    }
     if (cut || clear < split->p2Pull) {
         split->p2Pull = clear;
     } else {
@@ -264,7 +276,7 @@ static void pullInFrontOfWalls(MpSplit* split, bool cut) {
     }
 }
 
-static f32 clamp(f32 x, f32 lo, f32 hi) {
+static inline f32 clamp(f32 x, f32 lo, f32 hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
@@ -358,6 +370,12 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     copy(up, split->p2Up);
     if (plane) {
         ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal
+    } else if (split->p2Blocked >= P2_BLOCKED_FRAMES) {
+        // Held close by a wall for a while: turn towards the way player
+        // 1's camera looks (the game's camera has a clear view from its
+        // side), until the wall lets go.
+        f32 p1Forward[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
+        ease(split->p2Forward, p1Forward, P2_BLOCKED_TURN);
     }
     split->p2Plane = plane;
     levelForward(split->p2Forward, up);
@@ -579,7 +597,7 @@ void mpSplitBeforeCalcAnim() {
 #endif
 }
 
-static bool isDrawingBothHalves(const MpSplit* split) {
+static inline bool isDrawingBothHalves(const MpSplit* split) {
     return split->everyFrame && split->p2CameraValid;
 }
 
@@ -1024,15 +1042,27 @@ static void reloadBakedTexMtx(J3DShapePacket* packet, const MpSplit* split) {
 // draw buffers) and J3DModelX::shapePacketDrawFast's (the players' models)
 // call to J3DShapePacket::prepareDraw. Only packets whose display list
 // holds texture matrices (diff flag 0xF00: their number) are looked at.
+// Every shape drawn, twice a frame at 60 fps: the others go straight on to
+// prepareDraw (which changes none of what is tested here) with no stack
+// frame (prepareAndReload is defined after it so that it is called, not
+// inlined).
+static void prepareAndReload(J3DShapePacket* packet);
+
 static void prepareShapeDraw(J3DShapePacket* packet) {
+#ifndef MP_DEBUG_WATER_OFF
     const MpSplit* split = &mpState()->split;
 
-    packet->prepareDraw();
-#ifndef MP_DEBUG_WATER_OFF
     if (split->active && split->drawHalf >= 0 && (packet->mDiffFlag & 0xF00) != 0) {
-        reloadBakedTexMtx(packet, split);
+        prepareAndReload(packet);
+        return;
     }
 #endif
+    packet->prepareDraw();
+}
+
+static void prepareAndReload(J3DShapePacket* packet) {
+    packet->prepareDraw();
+    reloadBakedTexMtx(packet, &mpState()->split);
 }
 
 kmCall(0x804234BC, prepareShapeDraw);  // J3DShapePacket::drawFast

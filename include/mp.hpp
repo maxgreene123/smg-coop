@@ -112,6 +112,7 @@ struct MpSplit {
     u8 slowScore;        // up for a frame that took more than one TV frame, slowly down for one that did not
     u16 fallbackFrames;  // frames left at 30 fps
     bool p2Plane;        // player 2 is in a 2D section: their camera views its plane head-on
+    u8 p2Blocked;        // frames in a row that walls have held player 2's camera close to them
 };
 
 // Per-player HUD (hud.cpp).
@@ -260,14 +261,10 @@ inline MpState* mpState() {
     return reinterpret_cast< MpState* >(MP_STATE_ADDR);
 }
 
-// Player 2 while in play (created and not parked), else null.
-inline MarioActor* mpActivePlayer2() {
-    MarioActor* player2 = mpState()->player2;
-    if (mpState()->player2Parked) {
-        player2 = nullptr;
-    }
-    return player2;
-}
+// Player 2 while in play (created and not parked), else null. (Not inline:
+// built for size, CodeWarrior calls a copy of it in every object anyway.
+// Hooks that run per actor or per message read the two fields themselves.)
+MarioActor* mpActivePlayer2();  // interaction.cpp
 
 void mpWarpPlayer(MarioActor* actor, const TVec3f& pos);  // player2.cpp
 void mpWarpBeside(MarioActor* actor, MarioActor* partner);  // player2.cpp: just beside the partner
@@ -319,7 +316,7 @@ bool mpHazardFollowsPlayer2(const LiveActor* host, f32 radius, f32 distance1, f3
 u32 mpPadHold(s32 channel);       // held
 u32 mpPadTrigger(s32 channel);    // just pressed
 bool mpPadConnected(s32 channel);
-u32* mpPadButtons(s32 channel);   // [1] held, [2] just pressed
+u32* mpPadButtons(s32 channel);   // [1] held, [2] just pressed (debug builds only)
 void mpSplitBeforeUpdate();    // split.cpp, frame.cpp calls these
 void mpSplitBeforeCalcAnim();
 void mpSetScissorUnclipped(u32 left, u32 top, u32 width, u32 height);  // split.cpp: GXSetScissor, not kept in the half

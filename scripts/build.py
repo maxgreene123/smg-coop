@@ -65,7 +65,7 @@ WIT = next((ROOT / "tools" / "wit").glob("*/bin/wit.exe"), None)
 CFLAGS = [
     "-nodefaults", "-proc", "gekko", "-align", "powerpc", "-enum", "int",
     "-fp", "hardware", "-Cpp_exceptions", "off", "-RTTI", "off",
-    "-O4,s", "-inline", "auto", "-pragma", "cats off",
+    "-O4,s", "-inline", "auto", "-use_lmw_stmw", "on", "-pragma", "cats off",
     "-pragma", "warn_notinlined off", "-nosyspath", "-str", "reuse",
     "-rostr", "-enc", "SJIS", "-sdata", "0", "-sdata2", "0",
     "-d", "VERSION=1", "-d", "RMGJ01=0", "-d", "RMGE01=1", "-d", "RMGP01=2",
