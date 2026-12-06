@@ -38,6 +38,7 @@
 #define KPAD_2 0x0100
 #define KPAD_1 0x0200
 #define KPAD_A 0x0800
+#define KPAD_C 0x4000  // Nunchuk
 
 #define LAYOUT_HALF_WIDTH 304.0f  // HUD layouts are 608 units wide
 

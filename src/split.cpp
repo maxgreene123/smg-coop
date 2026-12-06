@@ -390,6 +390,14 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         split->p2Forward[2] = split->p2Forward[2] * P2_TURN_COS + side[2] * s;
         normalize(split->p2Forward);
     }
+    // Nunchuk 2's C puts the camera behind player 2, as C does for the
+    // game's camera (which only reads Wii Remote 1).
+    if (!plane && (mpPadTrigger(1) & KPAD_C)) {
+        split->p2Forward[0] = mario->mFrontVec.x;
+        split->p2Forward[1] = mario->mFrontVec.y;
+        split->p2Forward[2] = mario->mFrontVec.z;
+        levelForward(split->p2Forward, up);
+    }
 
     // The look-at point, above player 2's feet, follows quickly sideways
     // and slowly up and down.

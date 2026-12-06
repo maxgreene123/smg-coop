@@ -210,7 +210,7 @@
 #define TEST_END 1320  // three rounds of lines with both players in play (t=1060, 1180, 1300)
 #define TEST_NAME "screen"
 #elif defined(MP_DEBUG_TURN)
-#define TEST_END 1260  // turned by t=1172, then a second and a half of that view
+#define TEST_END 1330  // turned by t=1172, a second of that view, C at t=1240, then that view
 #define TEST_NAME "turn"
 #endif
 // Another test's end counts, not the boss spots' (MP_DEBUG_HAZARD_SHOCK
@@ -1119,6 +1119,13 @@ static void debugInput() {
 #ifdef MP_DEBUG_TURN
     if (mpState()->debug.stageFrames >= 1100 && mpState()->debug.stageFrames < 1172) {
         pressPad(1, KPAD_LEFT, false);
+    }
+    // Then Nunchuk 2's C: the camera goes back behind player 2.
+    if (mpState()->debug.stageFrames == 1240 && mpState()->player2 != nullptr) {
+        const TVec3f& front = mpState()->player2->getMario()->mFrontVec;
+        pressPad(1, KPAD_C, true);
+        OSReport("[mp] turn t=1240: C pressed, player 2 faces (%d %d %d)/100\n", (int)(front.x * 100.0f),
+                 (int)(front.y * 100.0f), (int)(front.z * 100.0f));
     }
 #endif
 #ifdef MP_DEBUG_COLLIDE
