@@ -36,6 +36,12 @@
  *       both players' mode and life). Vtables: Boo 0x805999AC, Fire
  *       0x80599B20, Ice 0x80599B9C, Spring 0x80599C18, Red Star 0x80599AA4,
  *       Rainbow star 0x8057B614, Life Mushroom 0x8057B740
+ *   [MP_DEBUG_POWERUP_FIRST] (with MP_DEBUG_POWERUP)
+ *       player 2's first Bee (the save's flag left off): the first-time
+ *       camera and explanation window run; logs "first bee" every 10
+ *       frames t=1800-1970 (split kept, cutscene starter, player 1 with Wii
+ *       Remote 1's stick held t=1810-1950); Wii Remote 2's A at t=1930
+ *       closes the window
  *   MP_DEBUG_TRAVEL
  *       player 1 is put on a launch star and shakes Wii Remote 1: player 2
  *       should vanish, travel along and reappear beside player 1
@@ -127,6 +133,13 @@
  *       Wii Remote 1's HOME at t=1200 and t=1500: the HOME menu opens over
  *       the split screen and closes (frames: with MP_DEBUG_SPLIT=1, both
  *       halves must show the whole menu and come back clean)
+ *   MP_DEBUG_HUD
+ *       Wii Remote 1's stick held t=1300-1340: the counters (coins, star
+ *       bits, stars: shown while player 1 stands) hide and show again
+ *       (frames: each half has its own, clear of the meters and lives)
+ *   MP_DEBUG_LUIGI_SAVE
+ *       the save is Luigi's (MR::isPlayerLuigi answers yes): player 1 plays
+ *       Luigi, player 2 Mario
  *   MP_DEBUG_END=N
  *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
  *       where a run with no script (a look at a stage) can stop
@@ -280,6 +293,16 @@ static void skipStrapScreen(LogoScene* scene) {
 }
 
 kmBranch(0x803405CC, skipStrapScreen);
+
+#ifdef MP_DEBUG_LUIGI_SAVE
+// Replaces MR::isPlayerLuigi (the save's character): a Luigi save, so
+// player 1 plays Luigi and player 2 Mario.
+static bool isPlayerLuigiSave() {
+    return true;
+}
+
+kmBranch(0x803CC588, isPlayerLuigiSave);
+#endif
 #ifdef MP_DEBUG_POWERUP
 #include "Game/MapObj/MorphItemObjNeo.hpp"
 #include "Game/Player/MarioAccess.hpp"
@@ -353,12 +376,31 @@ static void debugPowerUp(MpState* state) {
         OSReport("[mp] debug: player 2 put 600 up, holds A\n");
     }
     if (t == 1800 && p2->mPlayerMode == 0) {
+#ifdef MP_DEBUG_POWERUP_FIRST
+        // The first Bee: its camera turns the player to face the item that
+        // touched them (MarioActor::_4A4, set by the item's touch).
+        if (state->debug.star != nullptr) {
+            p2->_4A4 = state->debug.star->getSensor("body");
+        }
+#else
         // (Not the "first Bee Mushroom" explanation: it turns the player to
         // face the item that touched them, and there is none here.)
         MR::onGameEventFlagBeeMarioAtFirst();
+#endif
         mpActAsPlayer2(MarioAccess::changeItemStatus, 2);  // 2: Bee
         OSReport("[mp] debug: player 2 gets a Bee Mushroom\n");
     }
+#ifdef MP_DEBUG_POWERUP_FIRST
+    // The transformation and its explanation: split kept, who starts the
+    // cutscene, where player 1 is (Wii Remote 1's stick held t=1810-1950).
+    if (t >= 1800 && t < 1980 && t % 10 == 0) {
+        DemoDirector* director = MR::getSceneObj< DemoDirector >(SceneObj_DemoDirector);
+        OSReport("[mp] t=%u first bee: demo %d starter %p (p2 %p observer %p) split %d | p1 (%d %d %d) | p2 (%d %d %d) mode %u parked %d\n",
+                 t, director->mIsActive, director->_2C, p2, state->explainPlayer2, state->split.active, (int)p1->mPosition.x,
+                 (int)p1->mPosition.y, (int)p1->mPosition.z, (int)p2->mPosition.x, (int)p2->mPosition.y,
+                 (int)p2->mPosition.z, p2->mPlayerMode, state->player2Parked);
+    }
+#endif
     // t=2000-2150: Wii Remote 2's A is held (debugInput): a Bee player 2
     // flies; player 2's Bee meter should show (sub meter 2) and its flight
     // time (fly) run down, then refill on the ground.
@@ -1030,6 +1072,14 @@ void mpDebugFrame() {
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
+#if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 3
+        // The dome after the star-get has no player 2 (player2.cpp): its
+        // result screen for 2 seconds ends the test.
+        if (state->debug.storyStarGet && MR::isEqualStageName("AstroDome") && ++state->debug.storyDomeFrames == 120) {
+            state->debug.storyStarGet = false;
+            mpDebugTestDone("story 3");
+        }
+#endif
         return;
     }
     state->debug.stageFrames++;
@@ -1185,9 +1235,28 @@ static void debugInput() {
     // the jump falls; Mario::beeMarioOnAir).
     if (mpState()->player2 != nullptr) {
         u32 pt = mpState()->debug.stageFrames;
+#ifdef MP_DEBUG_POWERUP_FIRST
+        // Wii Remote 1's stick held through player 2's transformation; Wii
+        // Remote 2's A closes the explanation window.
+        if (pt >= 1810 && pt < 1950) {
+            MR::getWPad(0)->mStick->mStick.y = 1.0f;
+            MR::getWPad(0)->mStick->mSpeed = 1.0f;
+        }
+        if (pt >= 1930 && pt < 1934) {
+            pressPad(1, KPAD_A, pt == 1930);
+        }
+#endif
         if (pt >= 2000 && pt < 2150) {
             pressPad(1, KPAD_A, pt == 2000);
         }
+    }
+#endif
+#ifdef MP_DEBUG_HUD
+    // Wii Remote 1's stick t=1300-1340: player 1 walks, the counters
+    // (shown while both stand) hide, then show again.
+    if (mpState()->player2 != nullptr && mpState()->debug.stageFrames >= 1300 && mpState()->debug.stageFrames < 1340) {
+        MR::getWPad(0)->mStick->mStick.y = 1.0f;
+        MR::getWPad(0)->mStick->mSpeed = 1.0f;
     }
 #endif
 #ifdef MP_DEBUG_FEATURES

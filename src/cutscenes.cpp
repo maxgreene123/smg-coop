@@ -77,21 +77,54 @@ static bool isPlayer1Miss(const MarioActor* player1) {
            player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverSink::sInstance);
 }
 
-// A running cutscene player 2 sits out: not a conversation, not started by
-// a player (DemoDirector::_2C is the cutscene's starter).
-static bool isSitOutCutscene() {
+// The running cutscene's starter (DemoDirector::_2C), or null when none
+// runs.
+static const NameObj* cutsceneStarter() {
     DemoDirector* director;
-    const NameObj* starter;
 
     if (!MR::isExistSceneObj(SceneObj_DemoDirector)) {
-        return false;
+        return nullptr;
     }
     director = MR::getSceneObj< DemoDirector >(SceneObj_DemoDirector);
-    starter = director->_2C;
-    if (!director->mIsActive || starter == mpState()->player2 || starter == MR::getMarioHolder()->getMarioActor()) {
+    return director->mIsActive ? director->_2C : nullptr;
+}
+
+// A cutscene player 2's own update started: their transformation (Bee,
+// Boo, Fire, ... and the Life Mushroom: started by the MarioActor) or the
+// explanation window of their first one (started by the InformationObserver
+// from player 2's update).
+static bool isPlayer2Cutscene(const NameObj* starter) {
+    MpState* state = mpState();
+
+    return starter != nullptr && (starter == state->player2 || starter == state->explainPlayer2);
+}
+
+// A running cutscene player 2 sits out: not a conversation, not started by
+// a player.
+static bool isSitOutCutscene() {
+    const NameObj* starter = cutsceneStarter();
+
+    if (starter == nullptr || isPlayer2Cutscene(starter) || starter == MR::getMarioHolder()->getMarioActor()) {
         return false;
     }
     return !MR::isDemoActive(TALK_DEMO_NAME);
+}
+
+// Replaces InformationObserver::entry's MR::requestStartDemoWithoutCinemaFrame
+// (the first-time explanation of a form, the Life Mushroom, a 1-up...):
+// remember whether player 2's update asked for it.
+static bool requestExplanation(LiveActor* observer, const char* name, const Nerve* start, const Nerve* end) {
+    mpState()->explainPlayer2 = mpState()->p2Context ? observer : nullptr;
+    return MR::requestStartDemoWithoutCinemaFrame(observer, name, start, end);
+}
+
+kmCall(0x80365B88, requestExplanation);
+
+// split.cpp: the screen stays split through player 2's conversations and
+// the cutscenes player 2 started (their transformation: they watch it in
+// their half; the world is held as the game holds it for the player).
+bool mpSplitInCutscene() {
+    return mpPlayer2Conversation() || isPlayer2Cutscene(cutsceneStarter());
 }
 
 const char* mpPlayer2Cutscene(const MarioActor* player1) {

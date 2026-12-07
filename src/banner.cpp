@@ -1,5 +1,6 @@
 /* Screen-centred layouts with split screen: the "Welcome to the Galaxy!"
- * banner, the comets' timer, the purple coin counter, the bomb timer.
+ * banner, the comets' timer, the purple coin counter, the bomb timer; and
+ * the shared counters (coins, star bits, Power Stars), in each half.
  *
  * Full-screen 2D layouts are drawn over the whole screen and clipped to the
  * half being drawn (split.cpp), so a banner centred on the screen comes out
@@ -58,21 +59,26 @@ static void setLayoutView(nw4r::lyt::DrawInfo* info, f32 scale, f32 x, f32 y) {
     m[2][3] = 0.0f;
 }
 
-// Draw a full-screen layout once per half, scaled, its centre moved up or
-// down by y.
-static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
+// Draw a full-screen layout twice, scaled, moved right by x1 and by x2 and
+// up by y.
+static void drawTwice(const LayoutActor* layout, f32 scale, f32 x1, f32 x2, f32 y) {
     LayoutManager* manager = layout->mLayoutManager;
     nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
 
-    setLayoutView(info, scale, -HALF_CENTRE, y);
+    setLayoutView(info, scale, x1, y);
     manager->mLayout->CalculateMtx(*info);
     layout->LayoutActor::draw();
-    setLayoutView(info, scale, HALF_CENTRE, y);
+    setLayoutView(info, scale, x2, y);
     manager->mLayout->CalculateMtx(*info);
     layout->LayoutActor::draw();
     // Back to the whole screen (calcAnim recalculates from here next frame).
     setLayoutView(info, 1.0f, 0.0f, 0.0f);
     manager->mLayout->CalculateMtx(*info);
+}
+
+// ... once per half, centred in it.
+static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
+    drawTwice(layout, scale, -HALF_CENTRE, HALF_CENTRE, y);
 }
 
 // SimpleLayout's vtable entry for draw (every frame, shown or not).
@@ -88,9 +94,12 @@ static void drawSimpleLayout(const LayoutActor* layout) {
 kmWritePointer(0x805C48C0, drawSimpleLayout);
 
 // TimeLimitLayout's vtable entry for draw (LayoutActor's). The timer is
-// narrow and sits at the bottom centre: it keeps most of its size, and the
-// bottom of the screen.
+// narrow and sits at the bottom centre: it keeps most of its size, and is
+// raised above the coin and star bit counters at each half's bottom right
+// (the half is too narrow for the lives counter, the timer and those in
+// one row).
 #define TIMER_SCALE 0.75f
+#define TIMER_RAISE 85.0f
 
 static void drawTimer(const LayoutActor* layout) {
 #ifdef MP_DEBUG_GAPS
@@ -99,7 +108,7 @@ static void drawTimer(const LayoutActor* layout) {
     }
 #endif
     if (mpState()->split.active && !MR::isDead(layout)) {
-        drawInEachHalf(layout, TIMER_SCALE, -(1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
+        drawInEachHalf(layout, TIMER_SCALE, TIMER_RAISE - (1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
         return;
     }
     layout->LayoutActor::draw();
@@ -119,28 +128,51 @@ static void drawCounter(const LayoutActor* layout) {
     layout->LayoutActor::draw();
 }
 
-// StarPieceCounter's vtable entry for draw (LayoutActor's). In the Comet
-// Observatory the star bit counter sits at the bottom centre, across the
-// split line and over player 2's lives counter: moved left, into player
-// 1's half. (In galaxies it is at the bottom right, in player 2's half.)
-#define ASTRO_PIECES_LEFT 48.0f
-
-static void drawStarPieceCounter(const LayoutActor* layout) {
-    LayoutManager* manager = layout->mLayoutManager;
-    nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
-
-    if (!mpState()->split.active || !MR::isStageAstroLocation() || MR::isDead(layout)) {
-        layout->LayoutActor::draw();
+/* The shared counters: coins and star bits (bottom right of the screen:
+ * player 2's half) and the Power Star count (top left: player 1's half).
+ * With split screen each is drawn twice at full size, once in each half at
+ * the same place in it as in the whole screen: coins and star bits at each
+ * half's bottom right, the stars at each half's top left (clear of the life
+ * meters at each half's top right and the lives counters at its bottom
+ * left). In the Comet Observatory the star bit counter sits at the bottom
+ * centre, across the split line: it goes to each half's bottom, a little
+ * right of the half's centre.
+ * Their own show and hide animations move panes inside the layout and run
+ * untouched.
+ */
+static void drawCounterTwice(const LayoutActor* layout, f32 x1, f32 x2) {
+    if (mpState()->split.active && !MR::isDead(layout)) {
+        drawTwice(layout, 1.0f, x1, x2, 0.0f);
         return;
     }
-    setLayoutView(info, 1.0f, -ASTRO_PIECES_LEFT, 0.0f);
-    manager->mLayout->CalculateMtx(*info);
     layout->LayoutActor::draw();
-    setLayoutView(info, 1.0f, 0.0f, 0.0f);
-    manager->mLayout->CalculateMtx(*info);
 }
 
-kmWritePointer(0x805C51AC, drawStarPieceCounter);
+// CoinCounter's vtable entry for draw (LayoutActor's).
+static void drawBottomRightCounter(const LayoutActor* layout) {
+    drawCounterTwice(layout, -LAYOUT_HALF_WIDTH, 0.0f);
+}
+
+// StarPieceCounter's. In the Comet Observatory: a little right of each
+// half's centre, clear of the lives counter at its left.
+#define ASTRO_PIECES_RIGHT 40.0f
+
+static void drawStarPieceCounter(const LayoutActor* layout) {
+    if (MR::isStageAstroLocation()) {
+        drawCounterTwice(layout, ASTRO_PIECES_RIGHT - HALF_CENTRE, ASTRO_PIECES_RIGHT + HALF_CENTRE);
+        return;
+    }
+    drawBottomRightCounter(layout);
+}
+
+// StarCounter's (LayoutActor's).
+static void drawTopLeftCounter(const LayoutActor* layout) {
+    drawCounterTwice(layout, 0.0f, LAYOUT_HALF_WIDTH);
+}
+
+kmWritePointer(0x805C51AC, drawStarPieceCounter);    // StarPieceCounter
+kmWritePointer(0x805BE94C, drawBottomRightCounter);  // CoinCounter
+kmWritePointer(0x805C5058, drawTopLeftCounter);      // StarCounter
 
 kmWritePointer(0x805C4238, drawCounter);  // PurpleCoinCounter
 kmWritePointer(0x805BE3D4, drawCounter);  // BombTimerLayout

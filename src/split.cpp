@@ -562,7 +562,7 @@ void mpSplitBeforeCalcAnim() {
     // Full screen in cutscenes (not player 2's conversations: talk.cpp) and
     // for the star-get, whoever took the star.
     split->active = state->settings.splitScreen != SPLIT_OFF && player2 != nullptr && context != nullptr &&
-                    (!MR::isDemoActive() || mpPlayer2Conversation()) && !GameSceneFunction::isExecStageClearDemo();
+                    (!MR::isDemoActive() || mpSplitInCutscene()) && !GameSceneFunction::isExecStageClearDemo();
     if (!wasActive) {
         // SPLIT_AUTO: count from now, not from before the cutscene or load
         // (that gap is not a slow frame).

@@ -228,6 +228,7 @@ struct MpDebug {
     f32 starbitsAim1[2];               // ... Wii Remote 1's pointer at the same time (phase A)...
     bool starbitsAim1Set;              // ... when set
     const void* aimLastNerve;          // MP_DEBUG_AIMING_FRONT: the shot's nerve last frame (debug_aiming.cpp)
+    u32 storyDomeFrames;               // MP_DEBUG_STORY=3: frames in the dome after the star-get
 };
 #endif
 
@@ -294,6 +295,7 @@ struct MpState {
     f32 pointerAway[5];         // a DpdInfo off screen: a pointer left out of a half's read
     f32 pointerProj[2][7];      // per half: the projection and viewport it was drawn with (GXGetProjectionv, GXGetViewportv)
     f32 pointerViewport[2][6];
+    LiveActor* explainPlayer2;       // cutscenes.cpp: the InformationObserver, when its last explanation was asked for by player 2's update
 };
 
 inline MpState* mpState() {
@@ -316,6 +318,7 @@ void mpSitOut(const char* what);
 void mpFollowConversation(MarioActor* player2, MarioActor* player1);
 void mpPlayer1Listens(MarioActor* player1, MarioActor* player2);  // ... and player 1 to player 2's (talk.cpp)
 bool mpPlayer2Conversation();  // cutscenes.cpp: the conversation cutscene that runs is player 2's
+bool mpSplitInCutscene();      // cutscenes.cpp: the running cutscene keeps the split (player 2's talk, transformation)
 void mpGuardLanding(MarioActor* player2, MarioActor* player1);  // flyin.cpp: before player 2's update, just after the fly-in
 void mpCelebrate(MarioActor* actor);  // cutscenes.cpp: before a player's update: beside the partner in their star-get
 // interaction.cpp: player 2 is "the player" (MarioHolder, input, Luigi flag)

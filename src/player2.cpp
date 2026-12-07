@@ -303,7 +303,7 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     }
 #endif
     // Not on the file select screen (a game stage with its own Mario).
-    if (state->creatingPlayer2 || !MR::isEqualSceneName("Game") || MR::isStageFileSelect()) {
+    if (state->creatingPlayer2 || !MR::isEqualSceneName("Game") || MR::isStageDisablePauseMenu() || MR::isEqualStageName("AstroDome") || MR::isEqualStageName("LibraryRoom")) {  // file select, ending, galaxy select, storybook
         return;
     }
 #ifdef MP_DEBUG_NO_PLAYER2

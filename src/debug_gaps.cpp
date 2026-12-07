@@ -2,8 +2,9 @@
  * Run in a speed-run comet (EggStarGalaxy, MP_DEBUG_SCENARIO=4):
  *   t=5      who may spin (story-locked before the save's spin event) and
  *            which voice bank the sound system has (Mario's or Luigi's)
- *   t=1100   Wii Remote 2's + held 20 frames: does the pause menu open?
- *   t=1160   Wii Remote 1's + held 16 frames (control), + again at t=1240
+ *   t=1100   Wii Remote 2's + held 20 frames: the pause menu opens;
+ *            t=1160 Wii Remote 2's + closes it
+ *   t=1200   Wii Remote 1's + held 20 frames (control), + again at t=1250
  *   t=1300   30 star bits; t=1320-1400 Wii Remote 2's pointer at the
  *            centre of player 2's half, B held: does Wii Remote 2 shoot?
  *   t=1450   the comet timer is set to 2 seconds left: what a time-up does
@@ -29,6 +30,7 @@ void mpDebugGapsInput() {
 #include "Game/System/GameDataFunction.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/EventUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
@@ -60,6 +62,10 @@ void mpDebugGapsFrame(MpState* state) {
     if (t == 5) {
         OSReport("[mp] gaps t=5: may spin p1 %d p2 %d | voice bank luigi %d | p1 luigi %d\n", p1->_EEB, p2->_EEB,
                  AudWrap::getSceneMgr()->isPlayerModeLuigi(), state->player1Luigi);
+        MR::setPlayerSwingPermission(false);  // as a scene before the save's spin event starts
+    }
+    if (t == 6 || t == 11) {
+        OSReport("[mp] gaps t=%u: may spin p1 %d p2 %d\n", t, p1->_EEB, p2->_EEB);  // t=10: debug.cpp grants the spin
     }
     if (t == 1095 || t == 1130 || t == 1180 || t == 1250) {
         OSReport("[mp] gaps t=%u: p2 parked %d, p1 (%d %d %d)\n", t, state->player2Parked, (int)p1->mPosition.x,
@@ -78,6 +84,26 @@ void mpDebugGapsFrame(MpState* state) {
                  MR::isStarPointerInScreen(t < 1440 ? 0 : 1), MR::isStarPointerValid(t < 1440 ? 0 : 1), (int)MR::getCamPos().x,
                  (int)MR::getCamPos().y, (int)MR::getCamPos().z, (int)p1->mPosition.x, (int)p1->mPosition.y,
                  (int)p1->mPosition.z, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+    }
+    // Power-up music: both players Fire, player 1's ends (the music should
+    // be kept), then player 2's (it stops).
+    if (t == 1290) {
+        MpPlayerScope saved;
+        MR::onGameEventFlagFireMarioAtFirst();  // (the first time's camera turns to the item: there is none)
+        p1->setPlayerMode(2, false);
+        mpEnterPlayer2(&saved);
+        p2->setPlayerMode(2, false);
+        mpLeavePlayer2(&saved);
+        OSReport("[mp] gaps t=1290: both Fire: p1 mode %u p2 mode %u\n", p1->mPlayerMode, p2->mPlayerMode);
+    }
+    if (t == 1295) {
+        p1->setPlayerMode(0, false);
+    }
+    if (t == 1298) {
+        MpPlayerScope saved;
+        mpEnterPlayer2(&saved);
+        p2->setPlayerMode(0, false);
+        mpLeavePlayer2(&saved);
     }
     if (t == 1580 && debug->gapsTimer != nullptr) {
         char* timer = reinterpret_cast< char* >(debug->gapsTimer);
@@ -112,13 +138,18 @@ void mpDebugGapsInput() {
     if (state->player2 == nullptr) {
         return;
     }
+    // Pause: Wii Remote 2 opens (held) and closes (pressed) the pause
+    // menu, then Wii Remote 1 the same (control).
     if (t >= 1100 && t < 1120) {
         press(1, KPAD_PLUS, t == 1100);
     }
-    if (t >= 1160 && t < 1176) {
-        press(0, KPAD_PLUS, t == 1160);
+    if (t == 1160) {
+        press(1, KPAD_PLUS, true);
     }
-    if (t == 1240) {
+    if (t >= 1200 && t < 1220) {
+        press(0, KPAD_PLUS, t == 1200);
+    }
+    if (t == 1250) {
         press(0, KPAD_PLUS, true);
     }
     // Star bits: Wii Remote 1 in player 1's half, Wii Remote 1 in player

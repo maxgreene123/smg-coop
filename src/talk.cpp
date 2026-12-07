@@ -53,6 +53,7 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/IconAButton.hpp"
 #include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/EventUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
 #ifdef MP_DEBUG
@@ -383,3 +384,26 @@ kmBranch(0x8029E920, request);
 kmBranch(0x8029EB6C, test);
 kmBranch(0x8029EC64, start);
 kmBranch(0x8029E8EC, movement);
+
+/* Who the characters talk to: the talk's branches (TalkMessageCtrl's "is
+ * the player Luigi") and the message tags for the player's name and icon
+ * (ReplaceTagProcessor) ask MR::isPlayerLuigi, the save's character. While
+ * player 2's talk runs (its requests and updates run as player 2) the
+ * answer is player 2's character. The save file and the file select still
+ * see the save's.
+ */
+static bool isTalkPlayerLuigi() {
+    MpState* state = mpState();
+
+    if (state->p2Context || (state->talkBusy && state->talkPlayer2)) {
+#ifdef MP_DEBUG_TALK
+        OSReport("[mp] talk: the player is %s (player 2's talk)\n", state->player1Luigi ? "Mario" : "Luigi");
+#endif
+        return !state->player1Luigi;
+    }
+    return MR::isPlayerLuigi();
+}
+
+kmCall(0x802A04DC, isTalkPlayerLuigi);  // TalkMessageCtrl::rootNodePre: the "player is Luigi" branch
+kmCall(0x8037C084, isTalkPlayerLuigi);  // ReplaceTagProcessor::exePictureGroup: the player's icon
+kmCall(0x8037C384, isTalkPlayerLuigi);  // ReplaceTagProcessor::exeLocalizeGroupPlayerName: the player's name

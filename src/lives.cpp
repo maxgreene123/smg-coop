@@ -9,8 +9,8 @@
  * out the rest of the stage and comes back with PLAYER2_LIVES_BACK.
  *
  * The HUD gets a second PlayerLeft counter (the "Mario x 4" counter, with
- * the game's Luigi icon), created with the game's. It runs the game's own
- * counter logic, reading player 2's count instead: MR::getPlayerLeft
+ * the icon of the character player 2 plays), created with the game's. It
+ * runs the game's own counter logic, reading player 2's count instead: MR::getPlayerLeft
  * answers player 2's lives while that counter updates. It shows and hides
  * with player 1's, in player 2's half with split screen, above player 1's
  * without.
@@ -189,11 +189,8 @@ static void createPlayerLefts(PlayerLeft* counter1) {
 #endif
     counter2 = new PlayerLeft("MultiplayerPlayer2Left");
     state->livesOverride = true;  // its count starts at player 2's
-    counter2->initWithoutIter();
+    counter2->initWithoutIter();  // (its icon: playerLeftIsLuigi below)
     state->livesOverride = false;
-    if (!MR::isPlayerLuigi()) {
-        MR::startAnim(counter2, "Luigi", 2);  // the counter's own Luigi icon
-    }
     counter2->kill();
 #ifdef MP_DEBUG_MEMORY
     mpDebugMemoryCost("player 2's lives counter", mark);
@@ -203,6 +200,15 @@ static void createPlayerLefts(PlayerLeft* counter1) {
 }
 
 kmCall(0x8034F530, createPlayerLefts);
+
+// Replaces PlayerLeft::init's MR::isPlayerLuigi (the counter's icon: the
+// game's Luigi animation in a Luigi save): player 2's counter (created while
+// livesOverride is set) shows the other character.
+static bool playerLeftIsLuigi() {
+    return MR::isPlayerLuigi() != mpState()->livesOverride;
+}
+
+kmCall(0x80378770, playerLeftIsLuigi);
 
 // PlayerLeft's vtable entry for movement: player 2's counter counts player
 // 2's lives.

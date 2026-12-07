@@ -1,4 +1,5 @@
-/* Power-up models for both characters.
+/* Power-up models for both characters; the spin, fireball rumble and
+ * power-up music per player (below).
  *
  * A MarioActor makes its Bee, Boo, Spring, Ice and Rainbow models only if
  * that character's archive is loaded (MarioActor::initBeeMario & co check
@@ -18,6 +19,12 @@
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/NameObj/NameObjArchiveListCollector.hpp"
+#include "Game/Player/MarioAccess.hpp"
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Util/ObjUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
+#include "Game/Util/SoundUtil.hpp"
+#include <revolution/os.h>
 
 #define NAME_MAX 32
 
@@ -84,3 +91,91 @@ kmCall(0x80200A84, addBothCharacters);  // IceLuigi
 kmCall(0x80200A94, addBothCharacters);  // IceMario
 kmCall(0x80200AD8, addBothCharacters);  // InvincibleLuigi
 kmCall(0x80200AE8, addBothCharacters);  // InvincibleMario
+
+/* The spin is story-locked: MR::setPlayerSwingPermission (the scene's
+ * start: off before the save's spin event; that event: on) sets
+ * MarioActor::_EEB on MarioHolder's actor only, and a MarioActor is made
+ * with it on: player 2 could spin in the prologue. Player 2's follows.
+ */
+static void setPlayerSwingPermission(bool permission) {
+    MpState* state = mpState();
+
+    MarioAccess::getPlayerActor()->_EEB = permission;
+    if (state->player1 != nullptr) {
+        state->player1->_EEB = permission;
+    }
+    if (state->player2 != nullptr) {
+        state->player2->_EEB = permission;
+    }
+}
+
+kmBranch(0x803F223C, setPlayerSwingPermission);
+
+/* Player 2's fireballs: a fireball's hit rumbles Wii Remote 1
+ * (FireMarioBall::attackFire: MR::tryRumblePadMiddle(this, 0), from the
+ * collision, outside player 2's scope; the throw itself runs in player 2's
+ * update and already rumbles Wii Remote 2). Each MarioActor has its own
+ * three (MarioActor::_B54).
+ */
+static bool rumbleFireBallHit(const void* ball, s32) {
+    MpState* state = mpState();
+    const MarioActor* player2 = state->player2;
+    bool player2Ball = player2 != nullptr &&
+                       (ball == (const void*)player2->_B54[0] || ball == (const void*)player2->_B54[1] ||
+                        ball == (const void*)player2->_B54[2]);
+
+    // (MR::getWPad swaps the remotes inside player 2's scope.)
+    return MR::tryRumblePadMiddle(ball, player2Ball != state->p2Context);
+}
+
+kmCall(0x802A3B08, rumbleFireBallHit);
+
+/* Power-up music is one track for both players: the Rainbow, Fire and Ice
+ * forms play theirs as the sub BGM, the Red Star's flight as the stage BGM,
+ * and MarioActor::setPlayerMode stops it (MR::stopSubBGM, or
+ * MR::startCurrentStageBGM for the flight) when a player leaves the form.
+ * It keeps playing while the other player is still in such a form. (When
+ * these are called, the player leaving the form still has it: two players
+ * in such forms means the other one keeps it.)
+ */
+#define MODE_INVINCIBLE 1
+#define MODE_FIRE 2
+#define MODE_ICE 3
+#define MODE_FLYING 7
+
+static bool hasSubMusic(const MarioActor* player) {
+    return player != nullptr && (player->mPlayerMode == MODE_INVINCIBLE || player->mPlayerMode == MODE_FIRE ||
+                                 player->mPlayerMode == MODE_ICE);
+}
+
+static bool hasFlightMusic(const MarioActor* player) {
+    return player != nullptr && player->mPlayerMode == MODE_FLYING;
+}
+
+static void stopPowerUpMusic(u32 frames) {
+    MpState* state = mpState();
+
+    bool stop = !hasSubMusic(state->player1) || !hasSubMusic(mpActivePlayer2());
+
+#ifdef MP_DEBUG
+    OSReport("[mp] power-up music: %s (p1 mode %d, p2 mode %d)\n", stop ? "stops" : "kept",
+             state->player1 != nullptr ? state->player1->mPlayerMode : -1,
+             state->player2 != nullptr ? state->player2->mPlayerMode : -1);
+#endif
+    if (stop) {
+        MR::stopSubBGM(frames);
+    }
+}
+
+static void endFlightMusic() {
+    MpState* state = mpState();
+
+    if (!hasFlightMusic(state->player1) || !hasFlightMusic(mpActivePlayer2())) {
+        MR::startCurrentStageBGM();
+    }
+}
+
+kmCall(0x802C44A4, stopPowerUpMusic);  // setPlayerMode: leaving Fire
+kmCall(0x802C4534, stopPowerUpMusic);  // ... Ice
+kmCall(0x802C4550, stopPowerUpMusic);  // ... Rainbow
+kmCall(0x802C4560, endFlightMusic);    // ... the Red Star's flight

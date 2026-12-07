@@ -200,3 +200,45 @@ static void appearPauseMenu(PauseMenu* menu) {
 }
 
 kmWritePointer(0x805C333C, appearPauseMenu);
+
+/* Pausing from either Wii Remote. The game opens the pause menu once + or -
+ * has been held for 12 frames on Wii Remote 1 (PauseButtonCheckerInGame),
+ * and closes it on a press of + or - on Wii Remote 1 (PauseMenu's
+ * Selecting step): Wii Remote 2 counts too, while player 2 plays (opening)
+ * or is in the stage (closing). The menu itself stays Wii Remote 1's (its
+ * buttons are pointed at with Wii Remote 1's pointer).
+ */
+#define KPAD_MINUS 0x1000
+
+// Replaces PauseButtonCheckerInGame::update (its two words: frames + and -
+// have been held).
+static void updatePauseChecker(s32* heldFrames) {
+    u32 held = mpPadHold(0);
+
+    if (mpActivePlayer2() != nullptr) {
+        held |= mpPadHold(1);
+    }
+    heldFrames[0] = (held & KPAD_PLUS) ? heldFrames[0] + 1 : 0;
+    heldFrames[1] = (held & KPAD_MINUS) ? heldFrames[1] + 1 : 0;
+}
+
+kmBranch(0x803A5AEC, updatePauseChecker);
+
+// Replaces PauseMenu::exeSelecting's MR::testCorePadTriggerPlus(0) (+ or -
+// closes the menu; its own test of - on Wii Remote 1 follows).
+static bool pauseMenuClosePressed(s32) {
+    u32 pressed = mpPadTrigger(0);
+
+    if (mpState()->player2 != nullptr) {
+        pressed |= mpPadTrigger(1);
+    }
+#ifdef MP_DEBUG_GAPS
+    if (pressed & (KPAD_PLUS | KPAD_MINUS)) {
+        OSReport("[mp] gaps t=%u: pause menu closes (Wii Remote 1 %d, 2 %d)\n", mpState()->debug.stageFrames,
+                 (mpPadTrigger(0) & (KPAD_PLUS | KPAD_MINUS)) != 0, (mpPadTrigger(1) & (KPAD_PLUS | KPAD_MINUS)) != 0);
+    }
+#endif
+    return (pressed & (KPAD_PLUS | KPAD_MINUS)) != 0;
+}
+
+kmCall(0x80374C0C, pauseMenuClosePressed);
