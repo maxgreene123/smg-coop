@@ -1,0 +1,97 @@
+/* Sling pods (SpaceCocoon) for player 2: aimed with Wii Remote 2.
+ *
+ * A sling pod holds the player who jumps into it; the pointer on the pod
+ * and A grabs it, the pointer drags it back, and letting go of A shoots the
+ * player off. The pod held by player 2 runs with player 2 as "the player"
+ * (binds.cpp), so the buttons are Wii Remote 2's (MR::getWPad swaps), but
+ * the pod names Wii Remote 1's pointer in its star pointer calls, which
+ * nothing swaps: player 2 pressed A while player 1 had to aim, through
+ * player 1's camera. Here the pod of player 2 asks Wii Remote 2's pointer,
+ * through the camera of the half that pointer is in. (As bubbles.cpp does
+ * for bubbles.) Player 1's pods: as the game does.
+ */
+#include "kamek.h"
+#include "mp.hpp"
+#include "Game/LiveActor/LiveActor.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
+
+// The pod running now is player 2's (its logic runs as player 2).
+static inline bool isPlayer2Pod() {
+    return mpState()->p2Context;
+}
+
+// Replaces SpaceCocoon's calls of MR::isStarPointerInScreen.
+static bool pointerInScreen(s32 channel) {
+    return MR::isStarPointerInScreen(isPlayer2Pod() ? 1 : channel);
+}
+
+// Replaces SpaceCocoon's calls of MR::calcStarPointerPosOnPlane (where the
+// pointer drags the pod to): Wii Remote 2's pointer in player 2's half
+// converts through player 2's view.
+static bool pointerOnPlane(TVec3f* pos, const TVec3f& base, const TVec3f& normal, s32 channel, bool clampEdge) {
+    MpState* state = mpState();
+    bool view, hit;
+
+    if (!isPlayer2Pod()) {
+        return MR::calcStarPointerPosOnPlane(pos, base, normal, channel, clampEdge);
+    }
+    view = mpPointerHalf(1) == 1 && !state->split.p2ViewSet;
+    if (view) {
+        mpUsePlayer2View();
+    }
+    hit = MR::calcStarPointerPosOnPlane(pos, base, normal, 1, clampEdge);
+    if (view) {
+        mpUsePlayer1View();
+    }
+    return hit;
+}
+
+// Replaces SpaceCocoon::updateBindWait's calls of MR::isStarPointerPointing.
+static bool pointerOnPod(const LiveActor* pod, s32 channel, bool touch, const char* strength) {
+    if (!isPlayer2Pod()) {
+        return MR::isStarPointerPointing(pod, channel, touch, strength);
+    }
+    return mpPlayer2Pointing(pod, strength, touch) != 0;
+}
+
+// Replaces SpaceCocoon::updateBindWait's call of
+// MR::requestStarPointerModeBlueStarReady (Wii Remote 1's cursor becomes
+// the hand): not for player 2's pod.
+static void podCursor(void* pod) {
+    if (!isPlayer2Pod()) {
+        MR::requestStarPointerModeBlueStarReady(pod);
+    }
+}
+
+// Replaces SpaceCocoon::updateBindWait's call of
+// MR::tryStartStarPointerCommandStream (the line from the pointer to the
+// pod while it is dragged).
+static bool startDrag(const LiveActor* pod, const TVec3f* pos, s32 channel, bool b) {
+    return MR::tryStartStarPointerCommandStream(pod, pos, isPlayer2Pod() ? 1 : channel, b);
+}
+
+// Replace SpaceCocoon::endCommandStream's calls of
+// MR::isStarPointerCommandStream and MR::tryEndStarPointerCommandStream:
+// the pod's line ends whichever pointer drew it (the pod may end it outside
+// player 2's turn).
+static bool isDragged(const LiveActor* pod, s32 channel) {
+    return MR::isStarPointerCommandStream(pod, channel) || MR::isStarPointerCommandStream(pod, 1);
+}
+
+static bool endDrag(const LiveActor* pod, s32 channel) {
+    bool ended = MR::tryEndStarPointerCommandStream(pod, channel);
+
+    return MR::tryEndStarPointerCommandStream(pod, 1) || ended;
+}
+
+kmCall(0x8032E658, pointerInScreen);  // SpaceCocoon::receiveOtherMsg
+kmCall(0x8032E678, pointerOnPlane);   // SpaceCocoon::receiveOtherMsg
+kmCall(0x8032E794, pointerOnPod);     // SpaceCocoon::updateBindWait
+kmCall(0x8032E7A4, podCursor);        // SpaceCocoon::updateBindWait
+kmCall(0x8032E7B8, pointerOnPod);     // SpaceCocoon::updateBindWait
+kmCall(0x8032E7E4, startDrag);        // SpaceCocoon::updateBindWait
+kmCall(0x8032E9E4, pointerInScreen);  // SpaceCocoon::updateHang
+kmCall(0x8032EA50, pointerInScreen);  // SpaceCocoon::updateHang
+kmCall(0x8032EA70, pointerOnPlane);   // SpaceCocoon::updateHang
+kmCall(0x8032F644, isDragged);        // SpaceCocoon::endCommandStream
+kmCall(0x8032F658, endDrag);          // SpaceCocoon::endCommandStream

@@ -101,6 +101,8 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_WALL_GAP 40.0f         // the camera stops this far in front of a wall
 #define P2_WALL_RETURN 0.08f      // pulled in by a wall: back out this fraction per frame
 #define P2_PULL_MIN 0.05f
+#define P2_NEAR 100.0f           // the game's near plane distance (CameraContext)
+#define P2_NEAR_CLEAR 75.0f      // nothing nearer than this beside, above or below the near plane's centre
 #define P2_BLOCKED_DISTANCE 250.0f // walls hold the camera nearer than this (a close-up of player 2's head)...
 #define P2_BLOCKED_FRAMES 30       // ... for this long: it turns to where player 1's camera looks from
 #define P2_BLOCKED_TURN 0.04f      // ... this fraction of the way per frame
@@ -276,6 +278,51 @@ static void pullInFrontOfWalls(MpSplit* split, bool cut) {
         split->p2Pull += (clear - split->p2Pull) * P2_WALL_RETURN;
     }
 }
+
+// Walls, floors and ceilings beside the camera. The line above keeps the
+// camera's point out of them, but the picture starts at the near plane
+// (P2_NEAR in front, about P2_NEAR_CLEAR to each side and up and down): a
+// camera sliding along a wall, or low over a floor, had the plane's edge
+// inside it, and the picture showed through the wall. From the near
+// plane's centre a short line to each side, up and down: the camera moves
+// away from what it finds, by how far that is inside the clearance. (The
+// game's own camera has places and paths set by hand per stage for this.)
+static void keepNearPlaneClear(f32* eye, const f32* target, const f32* up) {
+    f32 forward[3] = { target[0] - eye[0], target[1] - eye[1], target[2] - eye[2] };
+    f32 right[3];
+    f32 above[3];
+    s32 i;
+
+    if (!normalize(forward)) {
+        return;
+    }
+    cross(right, up, forward);
+    if (!normalize(right)) {
+        return;
+    }
+    cross(above, forward, right);
+    for (i = 0; i < 4; i++) {
+        const f32* axis = i < 2 ? right : above;
+        f32 sign = (i & 1) ? -1.0f : 1.0f;
+        TVec3f from(eye[0] + forward[0] * P2_NEAR, eye[1] + forward[1] * P2_NEAR, eye[2] + forward[2] * P2_NEAR);
+        TVec3f line(axis[0] * sign * P2_NEAR_CLEAR, axis[1] * sign * P2_NEAR_CLEAR, axis[2] * sign * P2_NEAR_CLEAR);
+        TVec3f hit;
+
+        if (MR::getFirstPolyOnLineToMap(&hit, nullptr, from, line)) {
+            f32 inside = (P2_NEAR_CLEAR - length(from.squared(hit))) * sign;
+            eye[0] -= axis[0] * inside;
+            eye[1] -= axis[1] * inside;
+            eye[2] -= axis[2] * inside;
+        }
+    }
+}
+
+#ifdef MP_DEBUG_CAMERA_WALL
+// debug_camera.cpp: the same for a camera the test makes up.
+void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up) {
+    keepNearPlaneClear(eye, target, up);
+}
+#endif
 
 static inline f32 clamp(f32 x, f32 lo, f32 hi) {
     return x < lo ? lo : (x > hi ? hi : x);
@@ -485,6 +532,11 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         }
         return;
     }
+#ifndef MP_DEBUG_CAMERA_WALL_OFF  // A/B tests: the camera's line only
+    if (!plane) {  // (a 2D section's invisible walls are no reason to move)
+        keepNearPlaneClear(eye, split->p2Target, up);
+    }
+#endif
     C_MTXLookAt(split->p2View, eye, up, split->p2Target);
 }
 

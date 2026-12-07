@@ -25,6 +25,11 @@
  *                lines: the pointer, the depth under it (what lies behind
  *                the pull star), where the target shows and how deep it is
  *                from that camera.
+ *                With MP_DEBUG_BINDS_ENDMSG=msg and
+ *                MP_DEBUG_BINDS_ENDMSG_T=t (and WHO=1): at t the target
+ *                gets that message, as from its goal (Star Ball: 0xB3,
+ *                manta ray: 0xEF): player 1 gets off the ride and player
+ *                2, who rode along parked, joins beside player 1.
  *                Before, t=1160-1199, the depth check: Wii Remote 1's
  *                pointer is on player 1 in player 1's half and (player 2's
  *                test) Wii Remote 2's on player 1 as player 2's half shows
@@ -279,6 +284,17 @@ void mpDebugBindsFrame(MpState* state) {
         return;
     }
     t -= debug->bindFrame - 1150;  // the times below: as for a target chosen at t=1150
+#ifdef MP_DEBUG_BINDS_ENDMSG
+    // The end of a whole-stage ride without playing its course: at test
+    // time MP_DEBUG_BINDS_ENDMSG_T the ride gets the message its goal sends
+    // (Star Ball: ACTMES_END_BALL_BIND, 0xB3; manta ray: ACTMES_RACE_RESET,
+    // 0xEF). The rider gets off; player 2, riding along parked, joins.
+    if (t == MP_DEBUG_BINDS_ENDMSG_T) {
+        HitSensor* sender = p1->getSensor("body");
+        bool taken = target->receiveMessage(MP_DEBUG_BINDS_ENDMSG, sender, sender);
+        OSReport("[mp] bind t=%u: ride end message %x sent: %d\n", debug->stageFrames, MP_DEBUG_BINDS_ENDMSG, taken);
+    }
+#endif
 #ifdef MP_DEBUG_BINDS_NERVE
     if (!debug->bindCaught && target->mSpine != nullptr &&
         target->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(MP_DEBUG_BINDS_NERVE)) {

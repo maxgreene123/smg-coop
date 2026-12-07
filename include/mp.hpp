@@ -397,6 +397,10 @@ void mpDebugGapsFrame(MpState* state);  // debug_gaps.cpp (MP_DEBUG_GAPS), likew
 void mpDebugGapsInput();
 void mpDebugStarbitsFrame(MpState* state);  // debug_starbits.cpp (MP_DEBUG_STARBITS), likewise
 void mpDebugStarbitsInput();
+void mpDebugPodsFrame(MpState* state);  // debug_pods.cpp (MP_DEBUG_PODS), likewise
+void mpDebugPodsInput();
+void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL), likewise
+void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
 void mpDebugMemoryNow();  // debug_memory.cpp (MP_DEBUG_MEMORY): log the scene heaps now
 void mpDebugMemoryMark(u32* mark);  // ... the scene heaps' free sizes (2 words)...
 void mpDebugMemoryCost(const char* what, const u32* mark);  // ... and log what was taken since

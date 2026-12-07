@@ -1138,6 +1138,8 @@ void mpDebugFrame() {
     mpDebugTalkFrame(state);  // debug_talk.cpp (MP_DEBUG_TALK)
     mpDebugGapsFrame(state);  // debug_gaps.cpp (MP_DEBUG_GAPS)
     mpDebugStarbitsFrame(state);  // debug_starbits.cpp (MP_DEBUG_STARBITS)
+    mpDebugPodsFrame(state);  // debug_pods.cpp (MP_DEBUG_PODS)
+    mpDebugCameraFrame(state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL)
 #ifdef MP_DEBUG_SCREEN
     debugScreen(state);
 #endif
@@ -1211,6 +1213,7 @@ static void debugInput() {
     mpDebugTalkInput();  // debug_talk.cpp (MP_DEBUG_TALK)
     mpDebugGapsInput();  // debug_gaps.cpp (MP_DEBUG_GAPS)
     mpDebugStarbitsInput();  // debug_starbits.cpp (MP_DEBUG_STARBITS)
+    mpDebugPodsInput();  // debug_pods.cpp (MP_DEBUG_PODS)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state
