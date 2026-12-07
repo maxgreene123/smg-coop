@@ -221,6 +221,13 @@ struct MpDebug {
     u32 talkPhaseFrame;                // ... when the phase began
     void* gapsTimer;                   // MP_DEBUG_GAPS: the comet's TimeLimitLayout (banner.cpp)
     u32 gapsLastLives;                 // MP_DEBUG_GAPS: lives and pending flags last logged
+    LiveActor* starbitsShot;           // MP_DEBUG_STARBITS: the bit the last scripted B press threw (debug_starbits.cpp)...
+    u32 starbitsShotFrame;             // ... and when
+    LiveActor* starbitsBit;            // ... the bit dropped for a pointer to collect
+    s32 starbitsChannel;               // ... the Wii Remote whose pointer is put on the aim
+    f32 starbitsAim1[2];               // ... Wii Remote 1's pointer at the same time (phase A)...
+    bool starbitsAim1Set;              // ... when set
+    const void* aimLastNerve;          // MP_DEBUG_AIMING_FRONT: the shot's nerve last frame (debug_aiming.cpp)
 };
 #endif
 
@@ -281,6 +288,12 @@ struct MpState {
     bool cannonAiming;      // cannon.cpp: player 2 aims a cannon (its aim view replaces their chase camera)...
     f32 cannonPoint[2];     // ... Wii Remote 2's pointer in player 2's half (-1..1), smoothed as the cannon's camera does
     f32 cannonBlend[2];     // ... and blended: what turns the aim view
+    // screenpos.cpp: the depth under each pointer is read after the half it
+    // is in is drawn.
+    s8 pointerReadHalf[2];      // per Wii Remote: the half whose draw-sync token last read its depth (-1: the whole picture)
+    f32 pointerAway[5];         // a DpdInfo off screen: a pointer left out of a half's read
+    f32 pointerProj[2][7];      // per half: the projection and viewport it was drawn with (GXGetProjectionv, GXGetViewportv)
+    f32 pointerViewport[2][6];
 };
 
 inline MpState* mpState() {
@@ -328,9 +341,11 @@ void mpPullStarLetGo();     // binds.cpp: player 2's beam drops its pull star (p
 // Remote's pointer is in (0: Wii Remote 1's, the rule; 1: Wii Remote 2's,
 // for one test); true if that is player 2's half.
 bool mpPointerCamera(s32 channel);
+s32 mpPointerHalf(s32 channel);  // screenpos.cpp: the half a Wii Remote's pointer is in (1: player 2's)
 // costar.cpp: Wii Remote 2's pointer is on the actor, seen through the half
-// it is in: 0 no, 1 in player 1's half, 2 in player 2's.
-s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength);
+// it is in: 0 no, 1 in player 1's half, 2 in player 2's. (touch: the
+// pointer's touch reaction, as the game's pointing checks pass it.)
+s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength, bool touch = true);
 bool mpIsPlayer2Boo(const LiveActor* actor);  // bosses.cpp: a Bomb Boo on player 2's tongue catch (swung by player 2)
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
 void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
@@ -376,6 +391,8 @@ void mpDebugTalkFrame(MpState* state);  // debug_talk.cpp (MP_DEBUG_TALK), likew
 void mpDebugTalkInput();
 void mpDebugGapsFrame(MpState* state);  // debug_gaps.cpp (MP_DEBUG_GAPS), likewise
 void mpDebugGapsInput();
+void mpDebugStarbitsFrame(MpState* state);  // debug_starbits.cpp (MP_DEBUG_STARBITS), likewise
+void mpDebugStarbitsInput();
 #else
 inline void mpDebugFrame() {
 }

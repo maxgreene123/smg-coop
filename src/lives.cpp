@@ -132,6 +132,33 @@ static void changePlayerItemStatus(s32 status) {
 
 kmBranch(0x803F2868, changePlayerItemStatus);
 
+// The Rainbow Star and the Life Mushroom (BenefitItemObj) are caught on
+// touch (they remember the catcher) but give their power-up a frame later,
+// from their own logic, where no player touches anything: it went to
+// player 1. Here it goes to the player who caught the item.
+#define BENEFIT_ITEM_CATCHER 0x134  // BenefitItemObj::mHitSensorActor
+
+static void benefitItemStatus(s32 status, const LiveActor* item) {
+    MarioActor* player2 = mpActivePlayer2();
+
+    if (player2 != nullptr &&
+        *reinterpret_cast< LiveActor* const* >(reinterpret_cast< const u8* >(item) + BENEFIT_ITEM_CATCHER) == player2) {
+        mpActAsPlayer2(MarioAccess::changeItemStatus, status);
+    } else {
+        MarioAccess::changeItemStatus(status);
+    }
+}
+
+// The item is in r31 in both callers.
+static asm void benefitItemStatusFromCatch(register s32) {
+    nofralloc
+    mr r4, r31
+    b benefitItemStatus
+}
+
+kmCall(0x801B3204, benefitItemStatusFromCatch);  // BenefitItemInvincible::exeCatch's MR::changePlayerItemStatus(7)
+kmCall(0x801B38CC, benefitItemStatusFromCatch);  // BenefitItemLifeUp::exeCatch's MR::changePlayerItemStatus(10)
+
 /* --- the HUD counter ----------------------------------------------------- */
 
 static void movePlayerLeft(PlayerLeft* counter, f32 x, f32 y) {

@@ -26,6 +26,16 @@
  *       player 1) should change form, not parked by its own cutscene;
  *       t=2000-2150 Wii Remote 2's A is held: a Bee player 2 flies and
  *       player 2's Bee meter shows ("sub meter 2") and runs down ("fly")
+ *   MP_DEBUG_POWERUP_ITEM=VTABLE [MP_DEBUG_POWERUP_X/Y/Z]
+ *       player 2 is held MP_DEBUG_POWERUP_BESIDE (70) units beside the live
+ *       item with that vtable nearest the spot (default: player 1) and
+ *       spins (t=1200-1299: crystal cages break), then put on it every 10
+ *       frames t=1300-1599 until it is gone (MP_DEBUG_POWERUP_WHO=1: player
+ *       1 does it; MP_DEBUG_POWERUP_P1_NEAR=d: player 1 waits d above it):
+ *       player 2 (not player 1) should change form ("item t=..." lines:
+ *       both players' mode and life). Vtables: Boo 0x805999AC, Fire
+ *       0x80599B20, Ice 0x80599B9C, Spring 0x80599C18, Red Star 0x80599AA4,
+ *       Rainbow star 0x8057B614, Life Mushroom 0x8057B740
  *   MP_DEBUG_TRAVEL
  *       player 1 is put on a launch star and shakes Wii Remote 1: player 2
  *       should vanish, travel along and reappear beside player 1
@@ -110,6 +120,9 @@
  *       Wii Remote 1's A is pressed through cutscenes (boss talk)
  *   [MP_DEBUG_BOSS_P2_X/Y/Z]
  *       then player 2 at that spot, apart from player 1, every 10 seconds
+ *   MP_DEBUG_NO_TUTORIAL
+ *       the Star Ball and manta ray tutorials count as seen (debug runs have
+ *       no save): the ball waits to be ridden, the ray starts at once
  *   MP_DEBUG_END=N
  *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
  *       where a run with no script (a look at a stage) can stop
@@ -323,6 +336,15 @@ static void debugPowerUp(MpState* state) {
     // The item still caged (no spin got through): give player 2 the Bee
     // Mushroom as touching it would (lives.cpp: the item's status change
     // as player 2), so player 2's own transformation cutscene runs.
+    // A ground jump is too short for the Bee's flight (it starts 30 frames
+    // into the air, once falling): player 2 starts it 600 up, A held from
+    // there (debugInput).
+    if (t == 2000) {
+        TVec3f up = -p2->getAirGravityVec();
+        mpWarpPlayer(p2, p2->mPosition + up * 600.0f);
+        p2->getMario()->invalidateRelativePosition();
+        OSReport("[mp] debug: player 2 put 600 up, holds A\n");
+    }
     if (t == 1800 && p2->mPlayerMode == 0) {
         // (Not the "first Bee Mushroom" explanation: it turns the player to
         // face the item that touched them, and there is none here.)
@@ -337,6 +359,90 @@ static void debugPowerUp(MpState* state) {
         OSReport("[mp] t=%u p1 mode %u | p2 mode %u parked %d (%d %d %d) ground %d | sub meter %u fly %d\n", t,
                  p1->mPlayerMode, p2->mPlayerMode, state->player2Parked, (int)p2->mPosition.x, (int)p2->mPosition.y,
                  (int)p2->mPosition.z, p2->getMovementStates()._1, state->hud.subMode2, (int)p2->getMario()->_402);
+    }
+}
+#endif
+#ifdef MP_DEBUG_POWERUP_ITEM
+#ifndef MP_DEBUG_POWERUP_BESIDE
+#define MP_DEBUG_POWERUP_BESIDE 70.0f
+#endif
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/System/WPadHVSwing.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+
+// MP_DEBUG_POWERUP_ITEM=VTABLE: player 2 takes the stage's item with that
+// vtable (nearest MP_DEBUG_POWERUP_X/Y/Z, else player 1).
+static void debugPowerUpItem(MpState* state) {
+    u32 t = state->debug.stageFrames;
+    MarioActor* p1 = state->player1;
+    MarioActor* p2 = state->player2;
+    LiveActor* item = state->debug.star;
+
+    if (t == 1150) {
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+#ifdef MP_DEBUG_POWERUP_X
+        TVec3f spot(MP_DEBUG_POWERUP_X, MP_DEBUG_POWERUP_Y, MP_DEBUG_POWERUP_Z);
+#else
+        TVec3f spot = p1->mPosition;
+#endif
+        f32 best = 0.0f;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            f32 distance = actor->mPosition.squared(spot);
+            if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_POWERUP_ITEM && !MR::isDead(actor) &&
+                (item == nullptr || distance < best)) {
+                item = actor;
+                best = distance;
+            }
+        }
+        state->debug.star = item;
+        OSReport("[mp] item: %p (vtable %08x)", item, MP_DEBUG_POWERUP_ITEM);
+        if (item != nullptr) {
+            OSReport(" at (%d %d %d), %d from player 1", (int)item->mPosition.x, (int)item->mPosition.y,
+                     (int)item->mPosition.z, (int)item->mPosition.distance(p1->mPosition));
+        }
+        OSReport("\n");
+    }
+#ifdef MP_DEBUG_POWERUP_P1_NEAR
+    // Player 1 near the item too (MP_DEBUG_POWERUP_P1_NEAR units above it).
+    if (item != nullptr && t == 1190) {
+        mpWarpPlayer(p1, item->mPosition - p1->getAirGravityVec() * MP_DEBUG_POWERUP_P1_NEAR);
+        p1->getMario()->invalidateRelativePosition();
+    }
+#endif
+    // Player 2 beside the item t=1200-1299, spinning (debugInput: breaks
+    // a crystal cage), then onto it every 10 frames t=1300-1599 (it may
+    // float or bob) until it is gone.
+    if (item != nullptr && !MR::isDead(item) && !state->player2Parked &&
+        (t >= 1200 && t < 1600 && t % 10 == 0)) {
+#if defined(MP_DEBUG_POWERUP_WHO) && MP_DEBUG_POWERUP_WHO == 1
+        MarioActor* taker = p1;  // player 1, for comparison
+#else
+        MarioActor* taker = p2;
+#endif
+        TVec3f pos = item->mPosition;
+        if (t < 1300) {
+            // Beside it (crystal cages break on a spin): across the item's
+            // gravity.
+            TVec3f side(-item->mGravity.y, item->mGravity.x, 0.0f);
+            if (side.squared() < 0.01f) {
+                side.set(0.0f, -item->mGravity.z, item->mGravity.y);
+            }
+            side.setLength(MP_DEBUG_POWERUP_BESIDE);
+            pos += side;
+        }
+        mpWarpPlayer(taker, pos);
+        taker->getMario()->invalidateRelativePosition();
+    }
+    if (t >= 1160 && t <= 1800 && t % 20 == 0) {
+        OSReport("[mp] item t=%u: p1 mode %u life %u | p2 mode %u life %u parked %d (%d %d %d) | item dead %d hidden %d nrv %p\n", t,
+                 p1->mPlayerMode, p1->mHealth, p2->mPlayerMode, p2->mHealth, state->player2Parked, (int)p2->mPosition.x,
+                 (int)p2->mPosition.y, (int)p2->mPosition.z, item != nullptr ? MR::isDead(item) : -1,
+                 item != nullptr ? MR::isHiddenModel(item) : -1,
+                 item != nullptr && item->mSpine != nullptr ? item->mSpine->mCurrNerve : nullptr);
+    }
+    if (t == (item != nullptr ? 1801 : 1151)) {
+        mpDebugTestDone("powerup item");
     }
 }
 #endif
@@ -905,6 +1011,12 @@ void mpDebugFrame() {
         OSReport("[mp] debug: loading %s scenario %d (%u frames after the title screen's set-up)\n", TO_STRING(MP_DEBUG_STAGE),
                  MP_DEBUG_SCENARIO, state->debug.frame - state->debug.titleFrame);
         state->debug.titleFrame = STAGE_ASKED;
+#ifdef MP_DEBUG_NO_TUTORIAL
+        // As on a save that has seen them: no Star Ball or manta ray
+        // tutorial (the ball waits to be ridden, the ray straight away).
+        MR::onGameEventFlagTamakoroTutorialAtFirst();
+        MR::onGameEventFlagSurfingTutorialAtFirst();
+#endif
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
     }
 #endif
@@ -925,6 +1037,9 @@ void mpDebugFrame() {
 #ifdef MP_DEBUG_POWERUP
     debugPowerUp(state);
 #endif
+#ifdef MP_DEBUG_POWERUP_ITEM
+    debugPowerUpItem(state);
+#endif
 #ifdef MP_DEBUG_APART
     debugApart(state);
 #endif
@@ -943,6 +1058,7 @@ void mpDebugFrame() {
     mpDebugPointerFrame(state);  // debug_pointer.cpp (MP_DEBUG_POINTER)
     mpDebugTalkFrame(state);  // debug_talk.cpp (MP_DEBUG_TALK)
     mpDebugGapsFrame(state);  // debug_gaps.cpp (MP_DEBUG_GAPS)
+    mpDebugStarbitsFrame(state);  // debug_starbits.cpp (MP_DEBUG_STARBITS)
 #ifdef MP_DEBUG_SCREEN
     debugScreen(state);
 #endif
@@ -1012,6 +1128,7 @@ static void debugInput() {
     mpDebugPointerInput();  // debug_pointer.cpp (MP_DEBUG_POINTER)
     mpDebugTalkInput();  // debug_talk.cpp (MP_DEBUG_TALK)
     mpDebugGapsInput();  // debug_gaps.cpp (MP_DEBUG_GAPS)
+    mpDebugStarbitsInput();  // debug_starbits.cpp (MP_DEBUG_STARBITS)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state
@@ -1029,16 +1146,37 @@ static void debugInput() {
     }
 #endif
 #endif
+#ifdef MP_DEBUG_POWERUP_ITEM
+#ifdef MP_DEBUG_POWERUP_CLOSE
+    // From t=1500, Wii Remote 1's A through cutscenes (the first-time
+    // explanation window of a power-up: who closes it, where player 2 is
+    // after it).
+    if (mpState()->player2 != nullptr && MR::isDemoActive() && mpState()->debug.stageFrames >= 1500 &&
+        mpState()->debug.stageFrames % 20 < 4) {
+        pressPad(MP_DEBUG_POWERUP_CLOSE, KPAD_A, mpState()->debug.stageFrames % 20 == 0);
+    }
+#endif
+    // The spin beside the item (debugPowerUpItem holds the player there
+    // t=1200-1299): a crystal cage breaks.
+    if (mpState()->player2 != nullptr && mpState()->debug.stageFrames >= 1210 && mpState()->debug.stageFrames < 1300 &&
+        mpState()->debug.stageFrames % 20 < 3) {
+#if defined(MP_DEBUG_POWERUP_WHO) && MP_DEBUG_POWERUP_WHO == 1
+        WPad* spinPad = MR::getWPad(0);
+#else
+        WPad* spinPad = MR::getWPad(1);
+#endif
+        spinPad->mCorePadSwing->mIsSwing = true;
+        spinPad->mCorePadSwing->mIsTriggerSwing = mpState()->debug.stageFrames % 20 == 0;
+    }
+#endif
 #ifdef MP_DEBUG_POWERUP
-    // A Bee player 2 flies: A on Wii Remote 2 to jump, then A again in the
-    // air, held.
+    // A Bee player 2 flies: A on Wii Remote 2 to jump, kept held (Bee
+    // flight: A held in the air, 30 frames after leaving the ground, once
+    // the jump falls; Mario::beeMarioOnAir).
     if (mpState()->player2 != nullptr) {
         u32 pt = mpState()->debug.stageFrames;
-        if (pt >= 2000 && pt < 2008) {
+        if (pt >= 2000 && pt < 2150) {
             pressPad(1, KPAD_A, pt == 2000);
-        }
-        if (pt >= 2014 && pt < 2150) {
-            pressPad(1, KPAD_A, pt == 2014);
         }
     }
 #endif

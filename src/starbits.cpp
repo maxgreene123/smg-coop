@@ -1,0 +1,197 @@
+/* Star bits for player 2: Wii Remote 2 shoots and collects them for
+ * player 2, from player 2's half.
+ *
+ * The game has two star bit shooters, one per Wii Remote (the second for
+ * the co-star). Each frame a shooter aims at the world point under its
+ * pointer (the depth read back from the picture: screenpos.cpp reads it
+ * per half), clamped around "the player", and B throws a bit from the
+ * camera's position. Loose bits ask whether either pointer is on them
+ * (within reach of "the player") and fly to "the player". So Wii Remote 2
+ * shot and collected through player 1's camera, for Mario. Here:
+ *   - Wii Remote 2's shooter, while its pointer is in player 2's half, runs
+ *     with player 2's view in the CameraContext (the camera's position and
+ *     directions, the half for screen positions) and player 2 as "the
+ *     player" (Wii Remotes not swapped: the shooter reads Wii Remote 2
+ *     itself). The bit it throws is marked as player 2's, and its flight
+ *     (the Throw nerve) runs the same way: player 2's gravity, its hits
+ *     turned on once past player 2. Wii Remote 2's pointer in player 1's
+ *     half: as before (the co-star's shot through player 1's camera);
+ *   - a loose bit within reach of player 1 under Wii Remote 1's pointer
+ *     goes to player 1; one within reach of player 2 under Wii Remote 2's
+ *     pointer (seen through the camera of the half that pointer is in,
+ *     costar.cpp) goes to player 2: marked by its target sensor (player 2's
+ *     body; a spin by player 2 sets it to player 2's sensor too), its
+ *     flight and the end of it (ToTarget, ToPlayerEnd) run with player 2 as
+ *     "the player". A bit player 2 touches is marked as well. The count is
+ *     shared (the game's).
+ * Without player 2 in play, all as the game does.
+ */
+#include "kamek.h"
+#include "mp.hpp"
+#include "Game/LiveActor/HitSensor.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/MapObj/StarPiece.hpp"
+#include "Game/MapObj/StarPieceDirector.hpp"
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Util/EventUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
+#include <revolution/os.h>
+
+#define PLAYER2_SHOT 0x7FC0B1D2  // StarPiece::_A4 (written by a throw, never read): thrown by player 2
+#define REACH 225000000.0f       // StarPiece::tryGotJudge: 15000 units, squared
+#define WEAK "\x8E\xE3"          // the rumble "weak" (Shift-JIS, as the game's own strings)
+
+static inline bool isPlayer2Shot(const StarPiece* piece) {
+    return *reinterpret_cast< const u32* >(&piece->_A4) == PLAYER2_SHOT;
+}
+
+// Going to player 2 (flying there, or shrinking into them).
+static inline bool isForPlayer2(const StarPiece* piece) {
+    const HitSensor* sensor = piece->mTargetSensor;
+    return sensor != nullptr && sensor->mHost == mpState()->player2;
+}
+
+static bool isNear(const TVec3f& center, const StarPiece* piece) {
+    f32 x = center.x - piece->mPosition.x;
+    f32 y = center.y - piece->mPosition.y;
+    f32 z = center.z - piece->mPosition.z;
+    return x * x + y * y + z * z <= REACH;
+}
+
+// Replaces StarPiece::tryGotJudge (a loose bit under a pointer flies to
+// "the player"): each Wii Remote's pointer for its own player.
+static void tryGotJudge(StarPiece* piece) {
+    MarioActor* player2 = mpActivePlayer2();
+    bool near1 = isNear(*MR::getPlayerCenterPos(), piece);
+    bool near2 = player2 != nullptr && isNear(player2->_2A0, piece);
+    bool pointed;
+
+    if (!near1 && !near2 || !piece->mFlags._1) {
+        piece->_C8 = -1;
+        return;
+    }
+    piece->_C8 = (piece->_C8 + 91) % 90;
+    if (piece->_C8 == 20) {
+        piece->emitGettableEffect(4.0f);
+    }
+    if (piece->mGettableDelayCounter >= 0) {
+        return;
+    }
+    if (player2 == nullptr) {
+        pointed = MR::isStarPointerPointing1Por2P(piece, WEAK, false, false);
+    } else {
+        pointed = near1 && MR::isStarPointerPointing1P(piece, WEAK, false, false);
+    }
+    if (pointed) {
+        piece->mTargetSensor = nullptr;
+        piece->goToPlayer(TVec3f(piece->_8C));
+        return;
+    }
+    if (near2 && MR::isStarPointerInScreen(1) && mpPlayer2Pointing(piece, WEAK, false)) {
+        piece->goToPlayer(TVec3f(piece->_8C));
+        piece->mTargetSensor = player2->getSensor("body");
+#ifdef MP_DEBUG
+        OSReport("[mp] star bit at (%d %d %d) goes to player 2, %d from player 2\n", (int)piece->mPosition.x,
+                 (int)piece->mPosition.y, (int)piece->mPosition.z, (int)player2->_2A0.distance(piece->mPosition));
+#endif
+    }
+}
+
+kmBranch(0x8023F854, tryGotJudge);
+
+// Replaces StarPiece::receiveOtherMsg's call of touchPlayer (a player
+// touched a loose bit): in player 2's message scope, the bit is player
+// 2's (it shrinks into them).
+static void touchedBy(StarPiece* piece) {
+    MarioActor* player2 = mpState()->player2;
+
+    piece->mTargetSensor = mpState()->p2Context ? player2->getSensor("body") : nullptr;
+    piece->touchPlayer();
+}
+
+kmCall(0x8023FE48, touchedBy);
+
+// The three nerve execute functions below are two instructions each:
+// "lwz r3, 0(r4)" (the spine's actor), "b StarPiece::exeX". The hooks
+// replace the first; the second, at execute + 4, is exeX on the bit.
+typedef void (*PieceExe)(StarPiece*);
+#define EXE_TO_TARGET 0x802405B8      // -> StarPiece::exeToTarget
+#define EXE_TO_PLAYER_END 0x802405A8  // -> StarPiece::exeToPlayerEnd
+#define EXE_THROW 0x802405A0          // -> StarPiece::exeThrow
+
+// A bit's nerve, with player 2 as "the player" (and, for player 2's shots,
+// player 2's view) if it is player 2's.
+static void runPiece(Spine* spine, u32 exe, bool player2, bool view) {
+    MpState* state = mpState();
+    StarPiece* piece = static_cast< StarPiece* >(spine->mExecutor);
+    MpPlayerScope saved;
+    bool setView;
+
+    if (!player2 || mpActivePlayer2() == nullptr) {
+        reinterpret_cast< PieceExe >(exe)(piece);
+        return;
+    }
+    setView = view && !state->split.p2ViewSet;
+    if (setView) {
+        mpUsePlayer2View();
+    }
+    mpEnterPlayer2(&saved);
+    reinterpret_cast< PieceExe >(exe)(piece);
+    mpLeavePlayer2(&saved);
+    if (setView) {
+        mpUsePlayer1View();
+    }
+}
+
+// Replace the execute functions of StarPiece's nerves ToTarget (flies to
+// "the player" or a gift's receiver: a receiver is never player 2),
+// ToPlayerEnd (shrinks into "the player") and Throw (a shot).
+static void executeToTarget(const void*, Spine* spine) {
+    runPiece(spine, EXE_TO_TARGET, isForPlayer2(static_cast< StarPiece* >(spine->mExecutor)), false);
+}
+
+static void executeToPlayerEnd(const void*, Spine* spine) {
+    runPiece(spine, EXE_TO_PLAYER_END, isForPlayer2(static_cast< StarPiece* >(spine->mExecutor)), false);
+}
+
+static void executeThrow(const void*, Spine* spine) {
+    runPiece(spine, EXE_THROW, isPlayer2Shot(static_cast< StarPiece* >(spine->mExecutor)), true);
+}
+
+kmBranch(0x802405B4, executeToTarget);     // NrvStarPiece::HostTypeNrvToTarget::execute
+kmBranch(0x802405A4, executeToPlayerEnd);  // NrvStarPiece::HostTypeNrvToPlayerEnd::execute
+kmBranch(0x8024059C, executeThrow);        // NrvStarPiece::HostTypeNrvThrow::execute
+
+// Replaces StarPieceShooter::control (vtable): Wii Remote 2's shooter, with
+// its pointer in player 2's half, aims and throws through player 2's view
+// for player 2.
+static void shooterControl(StarPieceShooter* shooter) {
+    MpState* state = mpState();
+    MpPlayerScope saved;
+    StarPiece* next;
+    s32 count;
+
+    if (shooter->_A0 != 1 || mpActivePlayer2() == nullptr || mpPointerHalf(1) != 1 || state->split.p2ViewSet) {
+        shooter->StarPieceShooter::control();
+        return;
+    }
+    // The bit a shot takes (StarPieceDirector::getDeadStarPiece's).
+    next = static_cast< StarPiece* >(MR::getStarPieceDirector()->getDeadActor());
+    count = MR::getStarPieceNum();
+    mpUsePlayer2View();
+    mpEnterPlayer2(&saved);
+    state->p2Context = false;  // the shooter reads Wii Remote 2 by its channel
+    shooter->StarPieceShooter::control();
+    mpLeavePlayer2(&saved);
+    mpUsePlayer1View();
+    if (next != nullptr && MR::getStarPieceNum() < count) {
+        *reinterpret_cast< u32* >(&next->_A4) = PLAYER2_SHOT;
+#ifdef MP_DEBUG
+        OSReport("[mp] player 2 shoots a star bit from (%d %d %d) at (%d %d %d)\n", (int)next->_A8.x, (int)next->_A8.y,
+                 (int)next->_A8.z, (int)next->_B4.x, (int)next->_B4.y, (int)next->_B4.z);
+#endif
+    }
+}
+
+kmWritePointer(0x8058F518, shooterControl);

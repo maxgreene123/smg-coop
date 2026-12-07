@@ -49,12 +49,26 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon: player 2 goes along, parked until player 1
-// stands again (the pair arrives together; player 2 uses a cannon alone
-// otherwise: cannon.cpp). (Not on a pull star: player 2 has their own beam,
-// binds.cpp, and follows or stays as they like.)
+// Player 1 is in a cannon, or on a ride a whole stage is built around and
+// has only one of (the Star Ball, the manta ray): player 2 goes along,
+// parked until player 1 stands again. In a cannon the pair arrives together
+// (player 2 uses a cannon alone otherwise: cannon.cpp). The stage rides are
+// told by the class of the object player 1 is bound to (US vtables): their
+// bind sensors share a type with vines and ropes. (Not on a pull star:
+// player 2 has their own beam, binds.cpp. Not in a bubble: every player
+// gets their own from the bubble maker.)
 static bool isTravelling(const MarioActor* player) {
-    return player->_934 && player->_924 != nullptr && player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND);
+    u32 vtable;
+
+    if (!player->_934 || player->_924 == nullptr) {
+        return false;
+    }
+    if (player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND)) {
+        return true;
+    }
+    vtable = *reinterpret_cast< const u32* >(player->_924->mHost);
+    return vtable == 0x805BC798 ||  // Tamakoro (Star Ball)
+           vtable == 0x805BBFEC;    // SurfRay (manta ray)
 }
 
 // Move a player, like MarioAccess::setTrans does for player 1.

@@ -86,7 +86,7 @@ void mpDebugBindsInput() {
 #include "Game/System/WPadStick.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
-#if defined(MP_DEBUG_BINDS_POINT) || defined(MP_DEBUG_BINDS_CANNON)
+#if defined(MP_DEBUG_BINDS_POINT) || defined(MP_DEBUG_BINDS_CANNON) || defined(MP_DEBUG_BINDS_BLOW)
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -139,6 +139,92 @@ void mpDebugBindsFrame(MpState* state) {
     MarioActor* who = MP_DEBUG_BINDS_WHO == 1 ? p1 : p2;
     LiveActor* target;
 
+#ifdef MP_DEBUG_BINDS_SEED
+    // A vine (Plant) is a seed until a spin hits it: t=1060-1099 the player
+    // is held beside the target's seed (its rail start) and spins
+    // (mpDebugBindsInput); then it grows (use MP_DEBUG_BINDS_FRAME to give
+    // it time before the walk).
+    if (t >= 1060 && t < 1100 && !state->player2Parked) {
+#ifdef MP_DEBUG_BINDS_X
+        TVec3f seedSpot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
+#else
+        TVec3f seedSpot = p1->mPosition;
+#endif
+        LiveActor* seed = findTarget(seedSpot);
+        if (seed != nullptr) {
+            TVec3f up(-seed->mGravity.x, -seed->mGravity.y, -seed->mGravity.z);
+            TVec3f side(up.y, -up.x, 0.0f);
+            TVec3f pos = seed->mPosition;
+            if (side.squared() < 0.01f) {
+                side.set(0.0f, up.z, -up.y);
+            }
+            side.setLength(120.0f);
+            pos += side;
+            pos += up * 30.0f;
+            mpWarpPlayer(who, pos);
+            who->getMario()->invalidateRelativePosition();
+            if (t == 1060) {
+                OSReport("[mp] bind t=%u: player %d put beside the seed at (%d %d %d), spins\n", t, MP_DEBUG_BINDS_WHO,
+                         (int)seed->mPosition.x, (int)seed->mPosition.y, (int)seed->mPosition.z);
+            }
+        }
+    }
+    if (t >= 1040 && t < MP_DEBUG_BINDS_FRAME && t % 20 == 0) {
+#ifdef MP_DEBUG_BINDS_X
+        TVec3f seedSpot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
+#else
+        TVec3f seedSpot = p1->mPosition;
+#endif
+        LiveActor* seed = findTarget(seedSpot);
+        OSReport("[mp] bind t=%u seed: p%d (%d %d %d) ground %d | seed nrv %p\n", t, MP_DEBUG_BINDS_WHO,
+                 (int)who->mPosition.x, (int)who->mPosition.y, (int)who->mPosition.z, who->getMovementStates()._1,
+                 seed != nullptr && seed->mSpine != nullptr ? seed->mSpine->mCurrNerve : nullptr);
+    }
+#endif
+#ifdef MP_DEBUG_BINDS_GO
+    // The player goes to the spot first (t=1100 until the target is
+    // looked for), alone: what comes out only for a player nearby (a
+    // bubble maker's bubbles) comes out for them; the target is then the
+    // live one nearest the spot.
+    if (t >= 1100 && t % 20 == 0) {
+        // How many live targets are within 2000 of the spot.
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        TVec3f goSpot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
+        s32 live = 0;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_BINDS && !MR::isDead(actor) &&
+                actor->mPosition.squared(goSpot) < 2000.0f * 2000.0f) {
+                live++;
+            }
+        }
+        OSReport("[mp] bind t=%u: %ld live near the spot, p%d %d from it\n", t, live, MP_DEBUG_BINDS_WHO,
+                 (int)who->mPosition.distance(goSpot));
+    }
+#ifdef MP_DEBUG_BINDS_ESCAPE
+    // Out of the bubble (Nunchuk Z) at t=MP_DEBUG_BINDS_ESCAPE, then away
+    // from the spot (put at the other player): does a new bubble come for
+    // a player who comes back (t=ESCAPE+300)?
+    if (t == MP_DEBUG_BINDS_ESCAPE + 120) {
+        mpWarpBeside(who, who == p1 ? p2 : p1);
+        OSReport("[mp] bind t=%u: player %d put beside the other\n", t, MP_DEBUG_BINDS_WHO);
+    }
+    if (t >= MP_DEBUG_BINDS_ESCAPE + 300 && t < MP_DEBUG_BINDS_ESCAPE + 320) {
+        TVec3f backSpot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
+        mpWarpPlayer(who, backSpot);
+        who->getMario()->invalidateRelativePosition();
+    }
+#endif
+    if (t >= 1100 && t < MP_DEBUG_BINDS_FRAME && !state->player2Parked) {
+        TVec3f goSpot(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z);
+        mpWarpPlayer(who, goSpot);
+        who->getMario()->invalidateRelativePosition();
+        if (t == 1100) {
+            OSReport("[mp] bind t=%u: player %d put at the spot, %d from the other\n", t, MP_DEBUG_BINDS_WHO,
+                     (int)goSpot.distance((who == p1 ? p2 : p1)->mPosition));
+        }
+    }
+#endif
     if (t < MP_DEBUG_BINDS_FRAME) {
         debug->bindTarget = nullptr;  // a new stage: the last one's target is gone
         debug->bindLogs = 0;
@@ -150,7 +236,11 @@ void mpDebugBindsFrame(MpState* state) {
     // Until one is caught: a live target, looked for again when there is
     // none (yet) or the last one is gone.
     if (!debug->bindCaught && !state->player2Parked && (debug->bindTarget == nullptr || MR::isDead(debug->bindTarget)) &&
+#ifdef MP_DEBUG_BINDS_GO
+        (debug->bindTarget = findTarget(TVec3f(MP_DEBUG_BINDS_X, MP_DEBUG_BINDS_Y, MP_DEBUG_BINDS_Z))) != nullptr) {
+#else
         (debug->bindTarget = findTarget(p1->mPosition)) != nullptr) {
+#endif
         debug->bindFrame = t;
 #else
     if (t == MP_DEBUG_BINDS_FRAME) {
@@ -184,7 +274,8 @@ void mpDebugBindsFrame(MpState* state) {
     }
 #endif
     target = debug->bindTarget;
-    if (target == nullptr || state->player2Parked) {
+    // (Player 1's test goes on while player 2 rides along, parked.)
+    if (target == nullptr || state->player2Parked && MP_DEBUG_BINDS_WHO != 1) {
         return;
     }
     t -= debug->bindFrame - 1150;  // the times below: as for a target chosen at t=1150
@@ -276,6 +367,58 @@ void mpDebugBindsInput() {
     WPad* pad = MR::getWPad(channel);
     u32* buttons = mpPadButtons(channel);  // [1] held, [2] just pressed
 
+#ifdef MP_DEBUG_BINDS_BLOW
+    // A bubble the player is in (caught: MP_DEBUG_BINDS_NERVE) is blown
+    // along: t=1300-1499 that player's A is held and their pointer is 400
+    // units to the right of the bubble, as their half shows it (through
+    // their camera). The bubble should drift left in that view.
+    if (state->debug.bindCaught && state->debug.bindTarget != nullptr && buttons != nullptr && t >= 1300 && t < 1500) {
+        StarPointerController* blower = &StarPointerFunction::getStarPointerDirector()->mControllers[channel];
+        const f32(*eye)[4] = channel == 0 ? MR::getCameraViewMtx().mMtx : state->split.p2View;
+        const TVec3f& bubble = state->debug.bindTarget->mPosition;
+        TVec3f aim(eye[0][0], eye[0][1], eye[0][2]);  // the camera's right
+        TVec2f screen;
+        bool visible;
+
+        aim.setLength(400.0f);
+        aim += bubble;
+        if (channel == 1) {
+            mpUsePlayer2View();
+        }
+        visible = MR::calcScreenPosition(&screen, aim);
+        if (channel == 1) {
+            mpUsePlayer1View();
+        }
+        blower->mInfo.mPos.x = screen.x;
+        blower->mInfo.mPos.y = screen.y;
+        blower->mInfo.mInScreen = true;
+        buttons[1] |= KPAD_A;
+        if (t == 1300) {
+            buttons[2] |= KPAD_A;
+        }
+        if (t % 20 == 0) {
+            OSReport("[mp] blow t=%u: pointer %d at (%d %d) visible %d, bubble (%d %d %d), %d right of the camera\n", t,
+                     channel + 1, (int)screen.x, (int)screen.y, visible, (int)bubble.x, (int)bubble.y, (int)bubble.z,
+                     (int)(bubble.x * eye[0][0] + bubble.y * eye[0][1] + bubble.z * eye[0][2] + eye[0][3]));
+        }
+    }
+#endif
+#ifdef MP_DEBUG_BINDS_ESCAPE
+    // Nunchuk Z: out of a bubble.
+    if (state->player2 != nullptr && buttons != nullptr && t >= MP_DEBUG_BINDS_ESCAPE && t < MP_DEBUG_BINDS_ESCAPE + 6) {
+        buttons[1] |= 0x2000;  // Nunchuk Z
+        if (t == MP_DEBUG_BINDS_ESCAPE) {
+            buttons[2] |= 0x2000;
+        }
+    }
+#endif
+#ifdef MP_DEBUG_BINDS_SEED
+    // Spin at the vine's seed (mpDebugBindsFrame holds the player beside it).
+    if (state->player2 != nullptr && pad != nullptr && t >= 1065 && t < 1100 && t % 15 < 3) {
+        pad->mCorePadSwing->mIsSwing = true;
+        pad->mCorePadSwing->mIsTriggerSwing = t % 15 == 0;
+    }
+#endif
     if (state->player2 == nullptr || state->debug.bindTarget == nullptr || pad == nullptr || buttons == nullptr ||
         state->debug.bindCaught) {
         return;
@@ -303,6 +446,13 @@ void mpDebugBindsInput() {
                 }
             }
         }
+#ifdef MP_DEBUG_BINDS_CLIMB
+        // Vines and Creepers: shaking while bound climbs.
+        if (t >= 1215 && t < 1700 && who->_934 && t % 20 < 3) {
+            pad->mCorePadSwing->mIsSwing = true;
+            pad->mCorePadSwing->mIsTriggerSwing = t % 20 == 0;
+        }
+#endif
     }
 #elif defined(MP_DEBUG_BINDS_POINT)
     {
@@ -398,6 +548,13 @@ void mpDebugBindsInput() {
         controller->mInfo.mPos.x = x + MP_DEBUG_BINDS_CANNON_X;
         controller->mInfo.mPos.y = MR::getScreenHeight() * 0.5f + MP_DEBUG_BINDS_CANNON_Y;
         controller->mInfo.mInScreen = true;
+    }
+#elif defined(MP_DEBUG_BINDS_HOLD)
+    // Held things (shells): picked up by the touch at t=1200, carried, then
+    // thrown with one shake at t=1400.
+    if (t >= 1400 && t < 1403) {
+        pad->mCorePadSwing->mIsSwing = true;
+        pad->mCorePadSwing->mIsTriggerSwing = t == 1400;
     }
 #else
     if (t >= 1205 && t < 1700 && t % 40 < 3) {

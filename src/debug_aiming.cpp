@@ -16,6 +16,15 @@
  * aimed at player 1 / player 2 since the last line, player reads answered
  * with player 2 (all actors), both players' life.
  * MP_DEBUG_AIMING_OFF leaves aiming.cpp's choke point out (A/B tests).
+ * MP_DEBUG_AIMING_FRONT=d (Bullet Bills, Torpedo Teds: HomingKiller): no
+ * phases at fixed times; the target is looked for until t=2399 (a shot is
+ * dead between shots), and each time a shot comes out of its launcher
+ * (nerve Appear) the near player is put NEAR units in front of it (player 2
+ * before t=MP_DEBUG_AIMING_SWAP, default 1800, player 1 after; launchers
+ * are turned on at t=1140, as their switch would) and the other d units
+ * behind it: it should
+ * chase (ChaseStart 0x8069f5ec, Chase 0x8069f5f0) and close in on the near
+ * one. Logs every 10 frames while a shot is out.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -38,6 +47,11 @@ void mpDebugAiming(MpState* state) {
 
 #ifndef MP_DEBUG_AIMING_NEAR
 #define MP_DEBUG_AIMING_NEAR 450.0f
+#endif
+#define KILLER_NRV_APPEAR reinterpret_cast< const void* >(0x8069F5E0)  // NrvHomingKiller::HomingKillerNrvAppear::sInstance
+#define KILLER_LAUNCHER_VTABLE 0x80568AE8                               // __vt__20HomingKillerLauncher
+#ifndef MP_DEBUG_AIMING_SWAP
+#define MP_DEBUG_AIMING_SWAP 1800  // MP_DEBUG_AIMING_FRONT: player 2 is the near one before this t, player 1 after
 #endif
 
 // The live actor with the test's vtable nearest player 1.
@@ -99,15 +113,39 @@ void mpDebugAiming(MpState* state) {
     MarioActor* p2 = state->player2;
     LiveActor* target;
 
+#ifdef MP_DEBUG_AIMING_FRONT
+    if (t == 1140) {
+        // Launchers wait for their switch (or never fire in a debug run):
+        // turned on, as their switch would.
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        s32 started = 0;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            if (*reinterpret_cast< u32* >(actor) == KILLER_LAUNCHER_VTABLE && MR::isDead(actor)) {
+                actor->appear();
+                started++;
+            }
+        }
+        OSReport("[mp] aim t=%u: %ld launchers started\n", t, started);
+    }
+#endif
     if (t < 1150) {
         debug->aimTarget = nullptr;  // a new stage: the last one's target is gone
         return;
     }
+#ifdef MP_DEBUG_AIMING_FRONT
+    if (t >= 1150 && t < 2400 && debug->aimTarget == nullptr) {  // shots come and go: until one is out
+        debug->aimTarget = findTarget(p1);
+        if (debug->aimTarget == nullptr && t != 1150) {
+            return;
+        }
+#else
     if (t >= 1150 && t < 1200 && debug->aimTarget == nullptr) {
         debug->aimTarget = findTarget(p1);
         if (debug->aimTarget == nullptr && t != 1150 && t != 1199) {
             return;
         }
+#endif
         {
             AllLiveActorGroup* group = MR::getAllLiveActorGroup();
             s32 all = 0;
@@ -121,13 +159,44 @@ void mpDebugAiming(MpState* state) {
         }
     }
     // Over after the last log line (t=2400); at once with no enemy to test.
+#ifdef MP_DEBUG_AIMING_FRONT
+    if (t == 2401) {
+#else
     if (t == (debug->aimTarget != nullptr ? 2401 : 1200)) {
+#endif
         mpDebugTestDone("aiming");
     }
     target = debug->aimTarget;
     if (target == nullptr || state->player2Parked) {
         return;
     }
+#ifdef MP_DEBUG_AIMING_FRONT
+    {
+        // Each shot, as it comes out of its launcher (nerve Appear): the
+        // near player in front of it (player 2 before t=SWAP, then player
+        // 1), the other far behind it.
+        const void* nerve = target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr;
+        if (!MR::isDead(target) && nerve == KILLER_NRV_APPEAR && debug->aimLastNerve != KILLER_NRV_APPEAR) {
+            MarioActor* nearPlayer = t < MP_DEBUG_AIMING_SWAP ? p2 : p1;
+            MarioActor* farPlayer = t < MP_DEBUG_AIMING_SWAP ? p1 : p2;
+            TVec3f front;
+            TVec3f pos;
+
+            MR::calcFrontVec(&front, target);
+            pos = target->mPosition + front * MP_DEBUG_AIMING_NEAR;
+            mpWarpPlayer(nearPlayer, pos);
+            nearPlayer->getMario()->invalidateRelativePosition();
+            pos = target->mPosition - front * MP_DEBUG_AIMING_FRONT;
+            mpWarpPlayer(farPlayer, pos);
+            farPlayer->getMario()->invalidateRelativePosition();
+            OSReport("[mp] aim t=%u: a shot comes out at (%d %d %d): player %d %d in front, player %d %d behind\n", t,
+                     (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z, t < MP_DEBUG_AIMING_SWAP ? 2 : 1,
+                     (int)MP_DEBUG_AIMING_NEAR, t < MP_DEBUG_AIMING_SWAP ? 1 : 2, (int)MP_DEBUG_AIMING_FRONT);
+        }
+        debug->aimLastNerve = MR::isDead(target) ? nullptr : nerve;
+    }
+    if (t >= 1160 && t <= 2400 && t % 10 == 0 && !MR::isDead(target)) {
+#else
     if (t == 1200 || t == 1500) {
 #ifdef MP_DEBUG_AIMING_FAR
         putBeside(p1, target, p2, -MP_DEBUG_AIMING_FAR);
@@ -147,6 +216,7 @@ void mpDebugAiming(MpState* state) {
         OSReport("[mp] aim t=%u: phase 2, player 1 near, player 2 far\n", t);
     }
     if (t >= 1160 && t <= 2400 && t % 20 == 0) {
+#endif
         OSReport("[mp] aim t=%u nrv %p dead %d (%d %d %d) d1 %d d2 %d face1 %d face2 %d aimed p1 %u p2 %u reads %u | "
                  "life p1 %u p2 %u\n",
                  t, target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, MR::isDead(target),

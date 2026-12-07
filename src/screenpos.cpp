@@ -35,6 +35,7 @@
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
+#include <mem.h>
 
 // The horizontal span of a camera's picture on screen (screen units): the
 // whole screen, or its half with split screen.
@@ -95,6 +96,15 @@ static bool calcWorldPositionFromScreen(TVec3f* worldPos, const TVec2f& screenPo
 
 kmBranch(0x803C708C, calcWorldPositionFromScreen);
 
+// The half a pointer at screen x is in: 1 player 2's (right), else 0.
+static inline s32 halfAt(const MpSplit* split, f32 x) {
+    return split->active && split->p2CameraValid && x >= MR::getScreenWidth() * 0.5f;
+}
+
+s32 mpPointerHalf(s32 channel) {
+    return halfAt(&mpState()->split, StarPointerFunction::getStarPointerDirector()->mControllers[channel].mInfo.mPos.x);
+}
+
 // The pointer's copy of the camera (with the CameraContext holding player
 // 1's view): the camera of the half that Wii Remote's pointer is in. Wii
 // Remote 1's is the rule; Wii Remote 2's is set for one test at a time
@@ -108,10 +118,7 @@ bool mpPointerCamera(s32 channel) {
     if (!director->mIsUpdateTransHolder) {
         return false;
     }
-    if (split->active && split->p2CameraValid &&
-        director->mControllers[channel].mInfo.mPos.x >= MR::getScreenWidth() * 0.5f) {
-        split->pointerHalf = 1;
-    }
+    split->pointerHalf = mpPointerHalf(channel);
     if (split->pointerHalf == 1) {
         holder->mViewMtx.setInline(split->p2View);
     } else {
@@ -159,16 +166,103 @@ static asm void setStarPointerDrawSyncTokenOriginal() {
     bctr
 }
 
-// Replaces MR::setStarPointerDrawSyncToken (the depth under the pointers is
-// read back once the picture is drawn): only when the half the pointer is
-// in has been drawn (the other half's depth is not seen by its camera).
-static void setStarPointerDrawSyncToken() {
-    const MpSplit* split = &mpState()->split;
+// The star pointer's draw-sync tokens (DrawSyncManager's range 2, its
+// only low range: one token, widened here to three): the first after the
+// whole picture (both pointers' depths), the next two after half 0 and
+// after half 1 (the depth under the pointers in that half only).
+#define PEEK_RANGE 2
 
-    if (split->active && split->drawHalf >= 0 && split->drawHalf != split->pointerHalf) {
+static DrawSyncManager::TDrawSyncTokenRange* peekTokens() {
+    return &DrawSyncManager::sInstance->mTokenRanges[PEEK_RANGE];
+}
+
+// Replaces MR::setStarPointerDrawSyncToken (the depth under the pointers is
+// read back once the picture is drawn: the GPU raises an interrupt at the
+// token, StarPointerPeekZ::drawSyncCallback reads the depth there). Split:
+// after each half that holds a pointer (in the screen), with that half's
+// token; the projection and viewport the half was drawn with are kept for
+// turning its pointers' depth into world positions.
+static void setStarPointerDrawSyncToken() {
+    MpState* state = mpState();
+    const MpSplit* split = &state->split;
+    StarPointerDirector* director;
+    StarPointerPeekZ* peek;
+    s32 half = split->drawHalf;
+    u16 token;
+
+    if (!split->active || half < 0) {
+        setStarPointerDrawSyncTokenOriginal();
         return;
     }
+    director = StarPointerFunction::getStarPointerDirector();
+    for (s32 channel = 0;; channel++) {
+        if (channel == 2) {
+            return;  // no pointer in this half
+        }
+        const DpdInfo* info = &director->mControllers[channel].mInfo;
+        if (info->mInScreen && halfAt(split, info->mPos.x) == half) {
+            break;
+        }
+    }
+    peek = director->mPeekZ;
+    peekTokens()->mEnd = peekTokens()->mStart + 2;
+    token = peek->mToken;
+    peek->mToken = token + 1 + half;
     setStarPointerDrawSyncTokenOriginal();
+    peek->mToken = token;
+    memcpy(state->pointerProj[half], peek->mProjectionParameters, sizeof(state->pointerProj[half]));
+    memcpy(state->pointerViewport[half], peek->mViewportParameters, sizeof(state->pointerViewport[half]));
 }
 
 kmBranch(0x803FCC94, setStarPointerDrawSyncToken);
+
+// Replaces StarPointerPeekZ::drawSyncCallback (vtable; called from the
+// GPU's draw-sync interrupt): after a half's token, only the pointers in
+// that half are read (the other's info is swapped for one off screen for
+// the call). The half comes from the token: by the time the GPU gets
+// there, the CPU may be drawing the next half.
+static void peekPointerDepth(StarPointerPeekZ* peek, u16 token) {
+    MpState* state = mpState();
+    s32 half = token - peekTokens()->mStart - 1;  // -1: the whole picture
+    DpdInfo* infos[2];
+    DpdInfo* away = reinterpret_cast< DpdInfo* >(state->pointerAway);
+
+    away->mPos.x = -1.0f;
+    for (s32 channel = 0; channel < 2; channel++) {
+        infos[channel] = peek->mInfos[channel];
+        if (half >= 0 && halfAt(&state->split, infos[channel]->mPos.x) != half) {
+            peek->mInfos[channel] = away;
+        } else {
+            state->pointerReadHalf[channel] = half;
+        }
+    }
+    peek->StarPointerPeekZ::drawSyncCallback(token);
+    peek->mInfos[0] = infos[0];
+    peek->mInfos[1] = infos[1];
+}
+
+kmWritePointer(0x805C5364, peekPointerDepth);
+
+// Replaces StarPointerDirector::update's call of StarPointerController::
+// movement (the depth read last frame becomes the pointer's world position
+// and view distance): a pointer read after a half is worked out with that
+// half's view, projection and viewport.
+static void movePointer(StarPointerController* controller, const f32* projection, const f32* viewport) {
+    MpState* state = mpState();
+    const MpSplit* split = &state->split;
+    s32 half = state->pointerReadHalf[controller->mPadChannel];
+    StarPointerTransformHolder* holder = StarPointerFunction::getStarPointerDirector()->mTransHolder;
+    f32 saved[3][4];
+
+    if (half < 0 || !controller->mInfo.mDrawReady) {
+        controller->movement(projection, viewport);
+        return;
+    }
+    memcpy(saved, holder->mViewMtx.mMtx, sizeof(saved));
+    memcpy(holder->mViewMtx.mMtx,
+           half == 1 ? split->p2View : (split->p2ViewSet ? split->p1View : MR::getCameraViewMtx().mMtx), sizeof(saved));
+    controller->movement(state->pointerProj[half], state->pointerViewport[half]);
+    memcpy(holder->mViewMtx.mMtx, saved, sizeof(saved));
+}
+
+kmCall(0x803856C0, movePointer);
