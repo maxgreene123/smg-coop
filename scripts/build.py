@@ -21,6 +21,7 @@ ninja) in Petari/, the game's DATA partition extracted to build/smg1 and an
 untouched copy of its sys/main.dol at build/main.orig.dol.
 """
 import argparse
+import hashlib
 import re
 import shutil
 import struct
@@ -192,6 +193,20 @@ def check_size(dol):
     print(f"mod code: {CODE_ADDR:#x}-{end:#x} ({end - CODE_ADDR:#x} of {STATE_ADDR - CODE_ADDR:#x} bytes)")
 
 
+# SHA-1 of the USA disc's sys/main.dol, revision 0 (Petari's
+# config/RMGE01/config.yml): every hook address and Petari's symbol map are
+# for this file. Another DOL (another revision or region, or a DOL already
+# patched) would link without complaint and crash on the Wii.
+ORIG_DOL_SHA1 = "9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd"
+
+
+def check_orig_dol():
+    dol = BUILD / "main.orig.dol"
+    digest = hashlib.sha1(dol.read_bytes()).hexdigest()
+    if digest != ORIG_DOL_SHA1:
+        sys.exit(f"{dol} is not the USA revision 0 main.dol the mod is made for (SHA-1 {digest})")
+
+
 def wbfs():
     WBFS.parent.mkdir(parents=True, exist_ok=True)
     run([WIT, "copy", BUILD / "smg1", WBFS, "--wbfs", f"--id={GAME_ID}", f"--name={GAME_NAME}", "--overwrite", "-q"])
@@ -218,6 +233,7 @@ def main():
         global STATE_ADDR
         STATE_ADDR = layout("MP_DEBUG_STATE_ADDR")
 
+    check_orig_dol()
     ext = externals()
     out = Path(args.check).resolve() if args.check else BUILD
     objects = compile_all(args.defines, out / "obj" if args.check else OBJ, args.src)

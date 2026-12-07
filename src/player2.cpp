@@ -41,6 +41,10 @@
 #include "Game/Util/SceneUtil.hpp"
 #include <revolution/os.h>
 #include <mem.h>
+#ifdef MP_DEBUG_MEMORY
+#include "Game/Util/MemoryUtil.hpp"
+#include <JSystem/JKernel/JKRSolidHeap.hpp>
+#endif
 
 #define INIT_ANIMATION_NORMAL 1  // MarioActor::init2: standing, no stage-in animation
 #define LANDED_FRAMES 30          // player 1 on the ground this long: intro over
@@ -302,6 +306,9 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     if (state->creatingPlayer2 || !MR::isEqualSceneName("Game") || MR::isStageFileSelect()) {
         return;
     }
+#ifdef MP_DEBUG_NO_PLAYER2
+    return;  // debug: the game as it is, one player (memory comparisons)
+#endif
 
     state->player2 = nullptr;
     state->player1 = player1;
@@ -312,10 +319,19 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     memset(state->player2Boos, 0, sizeof(state->player2Boos));
     state->player2BooCount = 0;
     state->celebrating = nullptr;
+#ifdef MP_DEBUG_MEMORY
+    u32 freeMem1 = MR::getSceneHeapNapa()->getFreeSize();
+    u32 freeMem2 = MR::getSceneHeapGDDR3()->getFreeSize();
+#endif
     player2 = new MarioActor("Player2");
     state->creatingPlayer2 = true;
     player2->init2(pos, rot, INIT_ANIMATION_NORMAL);
     state->creatingPlayer2 = false;
+#ifdef MP_DEBUG_MEMORY
+    OSReport("[mp] memory: player 2 costs %u KB MEM1, %u KB MEM2\n",
+             (freeMem1 - MR::getSceneHeapNapa()->getFreeSize()) / 1024,
+             (freeMem2 - MR::getSceneHeapGDDR3()->getFreeSize()) / 1024);
+#endif
     mpParkPlayer2(player2);
     state->player1LandedFrames = 0;
     state->player2FlyIn = false;

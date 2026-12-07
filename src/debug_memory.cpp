@@ -10,11 +10,16 @@
  *       has room for 320 (FileLoader::addRequest does not check); player 2
  *       adds its Luigi archives (4) and powerup_archives.cpp up to 5.
  *   -D MP_DEBUG_CIOS_MEM2
- *       give the game the MEM2 a Wii running it from USB Loader GX has:
- *       the cIOS (d2x 249, base 56/57/58; any IOS from 37 up) ends MEM2's
- *       arena at 0x933E0000, while Dolphin, emulating the IOS33 the disc
- *       asks for, ends it at 0x935E0000 (2 MB more). With this, Dolphin
- *       sweeps see the Wii's MEM2 budget.
+ *       a stress test only: end MEM2's arena 2 MB lower, at 0x933E0000
+ *       (the layout of IOS 4 to 22). It is NOT what a Wii running the game
+ *       from USB Loader GX has: IOS 30 to 80, so the d2x cIOS bases 56, 57
+ *       and 58 as well as the disc's own IOS33, end it at 0x935E0000, as
+ *       Dolphin does (Dolphin's per-IOS memory table, Core/IOS/VersionInfo.cpp,
+ *       taken from hardware). The unmodified game (-D MP_DEBUG_NO_PLAYER2)
+ *       runs out of MEM2 with it in Good Egg (HeapMemoryWatcher.cpp line 537,
+ *       the bloom textures): the Dolphin sweep without it is the Wii's budget.
+ *   -D MP_DEBUG_NO_PLAYER2 (player2.cpp)
+ *       no player 2: the game's own memory use, to compare.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -82,6 +87,29 @@ static void reportSceneEnd(JKRHeap* napa) {
 }
 
 kmCall(0x8039CFD4, reportSceneEnd);
+
+// Around something the mod creates in a stage (hud.cpp, lives.cpp): what it
+// took from the scene heaps.
+void mpDebugMemoryMark(u32* mark) {
+    JKRHeap* napa = MR::getSceneHeapNapa();
+    JKRHeap* gddr = MR::getSceneHeapGDDR3();
+
+    mark[0] = napa != nullptr ? napa->getFreeSize() : 0;
+    mark[1] = gddr != nullptr ? gddr->getFreeSize() : 0;
+}
+
+void mpDebugMemoryCost(const char* what, const u32* mark) {
+    u32 now[2];
+
+    mpDebugMemoryMark(now);
+    OSReport("[mp] memory: %s costs %u KB MEM1, %u KB MEM2\n", what, (mark[0] - now[0]) / 1024, (mark[1] - now[1]) / 1024);
+}
+
+// debug.cpp, at the test's end: the heaps while the stage still runs (both
+// players in play; a test run stops before the scene's end is logged).
+void mpDebugMemoryNow() {
+    logSceneHeaps("now", MR::getSceneHeapNapa(), MR::getSceneHeapGDDR3(), nullptr);
+}
 #endif
 
 #ifdef MP_DEBUG_CIOS_MEM2

@@ -164,6 +164,11 @@ run)
 	if [ "${FRAMES:-1}" != 0 ]; then
 		set -- "$@" -C Dolphin.Movie.DumpFrames=True -C Dolphin.Movie.DumpFramesSilent=True
 	fi
+	# EXTRA_C='Section.Key=Value ...': more Dolphin settings for this run only
+	# (stricter emulation: MMU, EFB copies to RAM, ...).
+	for setting in ${EXTRA_C:-}; do
+		set -- "$@" -C "$setting"
+	done
 	set -- "$@" -e "$(win "$game_dir_dol")"
 	"$dolphin" "$@" &
 	pid=$!

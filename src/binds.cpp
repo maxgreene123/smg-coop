@@ -318,8 +318,15 @@ static void createGCapture() {
         return;
     }
     MR::createSceneObj(SceneObj_GCapture);
+#ifdef MP_DEBUG_MEMORY
+    u32 mark[2];
+    mpDebugMemoryMark(mark);
+#endif
     beam = new GCapture(beam1()->mName);
     beam->initWithoutIter();
+#ifdef MP_DEBUG_MEMORY
+    mpDebugMemoryCost("player 2's pull star beam", mark);
+#endif
     mpState()->pullBeam2 = beam;
 }
 

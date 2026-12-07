@@ -42,8 +42,15 @@ static void createMeters(MarioMeter* meter1) {
     hud->meter1 = meter1;
     hud->meter2 = nullptr;
     hud->shown = false;
+#ifdef MP_DEBUG_MEMORY
+    u32 mark[2];
+    mpDebugMemoryMark(mark);
+#endif
     meter2 = new MarioMeter("MultiplayerMeter2");
     meter2->initWithoutIter();
+#ifdef MP_DEBUG_MEMORY
+    mpDebugMemoryCost("player 2's life meter", mark);
+#endif
     // A MarioMeter holds two meters (normal and one-hit) and deactivate()
     // only hides the one in use: initLifeCount hides the other, as it does
     // for the game's meter. Then both stay hidden until player 2 plays.
@@ -196,8 +203,15 @@ static void createSubMeters(MarioSubMeter* subMeter1) {
     hud->subMeter2 = nullptr;
     hud->subMode2 = SUB_NONE;
     subMeter1->initWithoutIter();
+#ifdef MP_DEBUG_MEMORY
+    u32 mark[2];
+    mpDebugMemoryMark(mark);
+#endif
     subMeter2 = new MarioSubMeter("MultiplayerSubMeter2");
     subMeter2->initWithoutIter();  // both layouts start hidden, as the game's
+#ifdef MP_DEBUG_MEMORY
+    mpDebugMemoryCost("player 2's air meter", mark);
+#endif
     hud->subMeter2 = subMeter2;
 }
 

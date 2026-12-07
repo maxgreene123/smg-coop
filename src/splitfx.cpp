@@ -536,7 +536,11 @@ static void captureScreen(JUTTexture* texture, int x, int y, GXTexFmt format, bo
 
     texture->capture(x, y, format, mipmap, clear);
 #ifndef MP_DEBUG_BAND_OFF
-    if (split->active && split->drawing3D && split->drawHalf >= 0 && format == GX_TF_RGB565) {
+    // All the game's render modes have 456 EFB rows, so the rows from
+    // BAND_TOP are free. A loader that forces another video mode can give a
+    // taller picture (480 rows): then there is no room, and no patch.
+    if (split->active && split->drawing3D && split->drawHalf >= 0 && format == GX_TF_RGB565 &&
+        JUTVideo::getManager()->getRenderMode()->efbHeight <= BAND_TOP) {
         patchAcrossLine(texture, split->drawHalf);
     }
 #endif

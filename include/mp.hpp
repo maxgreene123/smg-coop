@@ -393,6 +393,9 @@ void mpDebugGapsFrame(MpState* state);  // debug_gaps.cpp (MP_DEBUG_GAPS), likew
 void mpDebugGapsInput();
 void mpDebugStarbitsFrame(MpState* state);  // debug_starbits.cpp (MP_DEBUG_STARBITS), likewise
 void mpDebugStarbitsInput();
+void mpDebugMemoryNow();  // debug_memory.cpp (MP_DEBUG_MEMORY): log the scene heaps now
+void mpDebugMemoryMark(u32* mark);  // ... the scene heaps' free sizes (2 words)...
+void mpDebugMemoryCost(const char* what, const u32* mark);  // ... and log what was taken since
 #else
 inline void mpDebugFrame() {
 }

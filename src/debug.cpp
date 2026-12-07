@@ -123,6 +123,10 @@
  *   MP_DEBUG_NO_TUTORIAL
  *       the Star Ball and manta ray tutorials count as seen (debug runs have
  *       no save): the ball waits to be ridden, the ray starts at once
+ *   MP_DEBUG_WII_HOME
+ *       Wii Remote 1's HOME at t=1200 and t=1500: the HOME menu opens over
+ *       the split screen and closes (frames: with MP_DEBUG_SPLIT=1, both
+ *       halves must show the whole menu and come back clean)
  *   MP_DEBUG_END=N
  *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
  *       where a run with no script (a look at a stage) can stop
@@ -225,6 +229,9 @@
 #elif defined(MP_DEBUG_TURN)
 #define TEST_END 1330  // turned by t=1172, a second of that view, C at t=1240, then that view
 #define TEST_NAME "turn"
+#elif defined(MP_DEBUG_WII_HOME)
+#define TEST_END 1700  // the HOME menu opened at t=1200, closed at t=1500
+#define TEST_NAME "home"
 #endif
 // Another test's end counts, not the boss spots' (MP_DEBUG_HAZARD_SHOCK
 // uses them to get into Bowser's fight).
@@ -1117,6 +1124,9 @@ void mpDebugFrame() {
     }
 #ifdef TEST_END
     if (state->debug.stageFrames == TEST_END) {
+#ifdef MP_DEBUG_MEMORY
+        mpDebugMemoryNow();  // debug_memory.cpp
+#endif
         OSReport("[mp] test done: " TEST_NAME "\n");
     }
 #endif
@@ -1308,6 +1318,16 @@ static void debugInput() {
         pressPad(0, KPAD_1, true);
         OSReport("[mp] debug: warp\n");
         break;
+    }
+#endif
+#ifdef MP_DEBUG_WII_HOME
+#define KPAD_HOME 0x8000
+    // Wii Remote 1's HOME at t=1200 (the HOME menu over the split screen),
+    // again at t=1500 (closes it): frames show both halves under the menu.
+    if (mpState()->player2 != nullptr &&
+        (mpState()->debug.stageFrames == 1200 || mpState()->debug.stageFrames == 1500)) {
+        pressPad(0, KPAD_HOME, true);
+        OSReport("[mp] debug: HOME t=%u\n", mpState()->debug.stageFrames);
     }
 #endif
 #ifdef MP_DEBUG_INPUT

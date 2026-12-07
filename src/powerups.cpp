@@ -66,6 +66,9 @@ static void addBothCharacters(NameObjArchiveListCollector* collector, const char
     char other[NAME_MAX];
 
     collector->addArchive(name);
+#ifdef MP_DEBUG_NO_PLAYER2
+    return;  // debug (memory comparisons): the game's own archives only
+#endif
     if (otherCharacter(other, name)) {
         collector->addArchive(other);  // copied (NameObjArchiveListCollector::addArchive)
     }

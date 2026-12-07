@@ -74,6 +74,7 @@
 #include <JSystem/J3DGraphBase/J3DStruct.hpp>
 #include <JSystem/J3DGraphBase/J3DSys.hpp>
 #include <JSystem/J3DGraphBase/J3DTexture.hpp>
+#include <revolution/gx/GXTexture.h>
 #include <revolution/gx/GXTransform.h>
 #include <revolution/mtx.h>
 #include <revolution/os.h>
@@ -562,6 +563,11 @@ void mpSplitBeforeCalcAnim() {
     // for the star-get, whoever took the star.
     split->active = state->settings.splitScreen != SPLIT_OFF && player2 != nullptr && context != nullptr &&
                     (!MR::isDemoActive() || mpPlayer2Conversation()) && !GameSceneFunction::isExecStageClearDemo();
+    if (!wasActive) {
+        // SPLIT_AUTO: count from now, not from before the cutscene or load
+        // (that gap is not a slow frame).
+        split->lastRetrace = VIGetRetraceCount();
+    }
     split->everyFrame = split->active && (state->settings.splitScreen == SPLIT_EVERY_FRAME ||
                                           (state->settings.splitScreen == SPLIT_AUTO && autoEveryFrame(split)));
     if (split->active != wasActive && context != nullptr) {
@@ -646,6 +652,13 @@ static void drawScene3D(const GameScene* scene) {
     mpUsePlayer2View();
     updateMirror(1);
     split->drawHalf = 1;
+    // Player 2's half copies the screen into the textures player 1's half
+    // copied and read (screen capture, water filter, Mario's screen box,
+    // dark-matter tiles) and reads them again. GXCopyTex does not update
+    // the GPU's texture cache, which may still hold player 1's lines: the
+    // game clears it once a frame (MainLoopFramework::preGX), so clear it
+    // again for the second picture. (Dolphin has no such cache.)
+    GXInvalidateTexAll();
     MR::setDefaultViewportAndScissor();
     scene->drawMirror();
     MR::loadViewMtx();

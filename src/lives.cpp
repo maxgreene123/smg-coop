@@ -183,6 +183,10 @@ static void createPlayerLefts(PlayerLeft* counter1) {
     }
     // 1-ups are counted from here on (mpLivesFrame).
     state->lastGameLives = GameDataFunction::getPlayerLeft();
+#ifdef MP_DEBUG_MEMORY
+    u32 mark[2];
+    mpDebugMemoryMark(mark);
+#endif
     counter2 = new PlayerLeft("MultiplayerPlayer2Left");
     state->livesOverride = true;  // its count starts at player 2's
     counter2->initWithoutIter();
@@ -191,6 +195,9 @@ static void createPlayerLefts(PlayerLeft* counter1) {
         MR::startAnim(counter2, "Luigi", 2);  // the counter's own Luigi icon
     }
     counter2->kill();
+#ifdef MP_DEBUG_MEMORY
+    mpDebugMemoryCost("player 2's lives counter", mark);
+#endif
     state->hud.lives1 = counter1;
     state->hud.lives2 = counter2;
 }

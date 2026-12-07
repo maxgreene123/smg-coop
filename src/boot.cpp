@@ -25,7 +25,9 @@ static void initState() {
 #ifdef MP_DEBUG_SPLIT
     state->settings.splitScreen = MP_DEBUG_SPLIT;  // debug builds: start in that split mode
 #else
-    state->settings.splitScreen = SPLIT_EVERY_FRAME;
+    // 60 fps while the Wii keeps up, 30 fps for a while when it does not (a
+    // frame-locked game that misses retraces runs in slow motion).
+    state->settings.splitScreen = SPLIT_AUTO;
 #endif
     state->settings.player2 = 1;
     state->settings.respawnAtPartner = 1;
