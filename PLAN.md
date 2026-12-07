@@ -11,7 +11,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - Last full round (65 scripted tests, `build/test/fix/list-final.txt`): all pass, 0 error lines; all 264 hooks pass `python -I scripts/check_hooks.py --all`. The debug sources are in `src/debug/`.
 - Release code: 54.0 KB of 64 KB (0xD300; the build prints the size). Debug builds have 80 KB.
 - Default split mode is Auto. Tests that need a 60 fps start pass `-D MP_DEBUG_SPLIT=2` (the pause test). The regression takes about 12 s (`UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100`). `t=0` is about dumped frame 175.
-- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` is older than the code: rebuild it (`python scripts/build.py wbfs`, always a release build) when the user asks for a Wii build.
+- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` was built on 2026-12-06 from commit 07fbb97 with `-D MP_PROFILE` (the build `docs/wii-first-session.md` uses; frame times in the pause menu; 56.0 KB of code). Rebuild it (`python scripts/build.py wbfs`, a release build) only when the user asks.
 - Start with `CLAUDE.md`, then this file, then `docs/WIP.md`. Map of the docs: `docs/README.md`. What was found this session: "Session 5" in `docs/history.md`. The gaps review: `docs/gaps.md`.
 - The user's Dolphin play profile is `play/dolphin-play`; their test session uses `play/testplay-disc` and `play/dolphin-testplay`. Hands off all three.
 
