@@ -2,6 +2,8 @@
 
 For someone about to change `src/`. What is done and tested: [features.md](features.md). What is open: [WIP.md](WIP.md). Addresses and findings per game system, from the first research: [research/](research/).
 
+Designs of the larger features, written by the agents that built them (how the game does it, what the mod changes, hooks, tests): [design/cannon.md](design/cannon.md) (player 2 in a cannon), [design/glow.md](design/glow.md) (bloom per half, the split line on ripples), [design/starbits.md](design/starbits.md) (star bits and the per-half pointer depth), [design/talk-prompts.md](design/talk-prompts.md) (two "A" prompts), [design/voice.md](design/voice.md) (player 2's voice: why it is not done). The pull star design was the `pullstar` sandbox's `DESIGN.md` (a copy is in `build/agent-results/pullstar/`, not in git); its summary is in [history.md](history.md), "Agents of session 4".
+
 Game has one player. `MarioHolder` holds one `MarioActor`. Every `MR::*Player*` call reads it. The mod adds a second `MarioActor` and makes the game answer for the right player at the right moment.
 
 ## Core ideas
@@ -12,14 +14,15 @@ Game has one player. `MarioHolder` holds one `MarioActor`. Every `MR::*Player*` 
    - `HitSensor::receiveMessage`: every message between actors.
    - `LiveActor::movement`: every enemy's own logic.
    - `GXSetViewport` / `GXSetProjection` / `GXSetScissor`: every draw.
-4. **Parking.** Player 2 hidden, untouchable, not updated, kept at player 1. Used in stage intros, player 1's cannon rides, cutscenes, a star get player 2 cannot join (a Grand Star's; a Power Star's when player 2 is dead or respawning), player 1's miss, "Player 2: Off", no Wii Remote 2, out of lives. A parked player 2 lets go of what they hold first. Player 1 sits out the same way when player 2 takes a star and player 1 cannot join (`MpState::player1Parked`).
-5. **Binds.** A player holding a pole, vine, swing, ride, launch star, sling star or pipe is "bound": the object drives "the player" from its own logic. The object player 2 is bound to runs with player 2 as "the player" (`binds.cpp`). Its camera calls are dropped: the game's camera is player 1's. One player per object. A Power Star is a bind too; its cameras are kept (the star get is full screen). Pull stars: the stage's one beam (`GCapture`) does the pulling for "the player", so player 2 has a second beam whose logic always runs as player 2; each player binds to their own beam.
+4. **Parking.** Player 2 hidden, untouchable, not updated, kept at player 1. Used in stage intros, player 1's cannon rides, player 1's Star Ball and manta ray rides (whole-stage rides: player 2 rides along), cutscenes, a star get player 2 cannot join (a Grand Star's; a Power Star's when player 2 is dead or respawning), player 1's miss, "Player 2: Off", no Wii Remote 2, out of lives. A parked player 2 lets go of what they hold first. Player 1 sits out the same way when player 2 takes a star and player 1 cannot join (`MpState::player1Parked`). A cutscene player 2's own update starts (his transformation, its explanation window) does not park him.
+5. **Binds.** A player holding a pole, vine, swing, ride, launch star, sling star, pipe or cannon is "bound": the object drives "the player" from its own logic. The object player 2 is bound to runs with player 2 as "the player" (`binds.cpp`). Its camera calls are dropped: the game's camera is player 1's (event cameras, the camera target, camera resets and shakes). One player per object. A Power Star is a bind too; its cameras are kept (the star get is full screen). Pull stars: the stage's one beam (`GCapture`) does the pulling for "the player", so player 2 has a second beam whose logic always runs as player 2; each player binds to their own beam. A cannon has one sight and one aim camera: one player in a cannon at a time; player 2's half shows an aim view the mod computes (`cannon.cpp`). Whole-stage rides (Star Ball, manta ray) are player 1's only.
+6. **Each pointer through its own half.** The star pointer has one camera for all pointers. Where a pointer matters for player 2 (pull stars, cannons, bubbles, star bits), the mod runs that check with the camera of the half the pointer is in (`mpPointerCamera`, `mpPlayer2Pointing`) and reads each pointer's depth in its own half (`screenpos.cpp`).
 
 ## Memory
 
 | Range | Use |
 |---|---|
-| 0x806C0000 – 0x806D0000 | Mod code and constants. 64 KB room. 42.6 KB used (release; the build prints the size). |
+| 0x806C0000 – 0x806D0000 | Mod code and constants. 64 KB room. 54.0 KB used (release, 0xD300; the build prints the size). |
 | 0x806D0000 – 0x806D1000 | `MpState`: all mutable data. 4 KB room. |
 | 0x806D1000 – | Game heap. `boot.cpp` moves its start up (the game's own start was 0x806BFFA0). |
 
@@ -28,7 +31,7 @@ Debug builds (`-D MP_DEBUG`, Dolphin test runs only): 80 KB of code room, so sta
 Rules:
 - No globals, no statics, no file-scope objects with constructors. Kamek runs no static initializers. A real Wii does not clear this memory.
 - `boot.cpp` zeroes `MpState` and sets the default settings in `OSInit`, before any game code runs. It fails to compile if `MpState` outgrows its 4 KB.
-- `build.py` rejects `.bss`, `.sbss`, `.sdata` and `.ctors` sections, changing data in `.data`, code past the state block, and a DOL section that ends above 0x80900000 (a retail Wii's disc loader refuses it).
+- `build.py` rejects `.bss`, `.sbss`, `.sdata` and `.ctors` sections, changing data in `.data`, code past the state block, and a DOL section that ends above 0x80900000 (a retail Wii's disc loader refuses it). It also refuses a `build/main.orig.dol` whose SHA-1 is not the USA revision 0 DOL's: every hook address is for that DOL.
 - Layout constants live in `include/mp.hpp`. `build.py` reads them from there.
 
 ## Hooks
@@ -52,28 +55,32 @@ Need the original function after a `kmBranch`? Trampoline: replay its first inst
 |---|---|
 | `boot.cpp` | Reserve memory. Zero `MpState`. |
 | `frame.cpp` | Frame-loop hooks: before update, before calcAnim. |
-| `input.cpp` | `MR::getWPad` swaps remotes 1 and 2 inside player 2's scope. Raw button reads. |
-| `player2.cpp` | Create player 2. Park and unpark (a parked player 2's pull star beam lets go). Teleport (debug and test builds only). Players push each other apart. Player 2 goes along, parked, while player 1 is in a cannon (not on a pull star: player 2 stays free). |
-| `binds.cpp` | Player 2 binds to objects, Power Stars included: which ones, scope for the object's logic, no event cameras or camera target changes for player 2 (except a star's), letting go. Pull stars: player 2's own beam (a second `GCapture`, made with the stage's, always run as player 2), each player binds only to their own beam, a pull star asks the beam of the player who points at it, Wii Remote 1's "hand" cursor only for player 1. |
+| `input.cpp` | `MR::getWPad` swaps remotes 1 and 2 inside player 2's scope. Raw button reads. Windows that wait for A take either Wii Remote while player 2 exists: `MR::testSystemPadTriggerDecide` (result screens, system window, prologue letter, intro skip) and six A-press sites (first-time explanation, Peach's and Luigi's letters, the storybook, a Hungry Luma's window, the prologue book). |
+| `player2.cpp` | Create player 2 (not on the file select, in the ending, `AstroDome` or `LibraryRoom`). Park and unpark (a parked player 2's pull star beam lets go). Teleport (debug and test builds only). Players push each other apart. Player 2 goes along, parked, while player 1 is in a cannon or on a Star Ball or manta ray (told by the class of the object player 1 is bound to; not on a pull star or in a bubble: player 2 has their own). |
+| `binds.cpp` | Player 2 binds to objects, Power Stars and cannons included: which ones, scope for the object's logic, no event cameras, camera target changes, camera resets (`MR::resetCameraMan`) or strong shakes (`MR::shakeCameraStrong`) for player 2 (except a star's); a dropped event camera's target matrix is still brought up to date (a cannon's shot starts there); letting go; one player in a cannon at a time. Pull stars: player 2's own beam (a second `GCapture`, made with the stage's, always run as player 2), each player binds only to their own beam, a pull star asks the beam of the player who points at it, Wii Remote 1's "hand" cursor only for player 1. |
+| `cannon.cpp` | Player 2 in a cannon: the cannon's pointer reads (channel 0) take Wii Remote 2 in player 2's scope; no pointer guidance or cursor mode for player 2; the shot's ray through player 2's view; the aim view in player 2's half (`mpCannonView`, called from `split.cpp` after the chase camera: computed as the game's aim camera does); the telescope frame drawn in player 2's half only; letting go while aiming resets the cannon. Design: [design/cannon.md](design/cannon.md). |
+| `bubbles.cpp` | Player 2 in a bubble: the bubble's pointer calls (stroke, "in screen", pointing, world position, cursor mode) take Wii Remote 2's pointer through the camera of its half while player 2's bubble runs. |
+| `starbits.cpp` | Star bits for player 2: Wii Remote 2's shooter, with its pointer in player 2's half, runs with player 2's view and player 2 as "the player"; its bits are marked and fly as player 2's. `StarPiece::tryGotJudge` replaced: each pointer collects for its own player, through the camera of its half; a bit going to player 2 flies and ends as player 2's. The count stays shared. Feeding a Hungry Luma (`TicoFat`, `TicoGalaxy`): its two pointer questions, its B test and its gift's start (`giftStarPieceToTarget`) also take Wii Remote 2, through player 2's half (`MpState::feedPlayer2`). Design: [design/starbits.md](design/starbits.md). |
 | `flyin.cpp` | Player 2 flies in beside player 1 at stage start. For 180 frames after it, a player 2 in the air more than 250 units below a standing player 1 is put above player 1 (missed the landing spot). |
-| `interaction.cpp` | Player 2 is "the player" during any message or collision that involves player 2 or the object player 2 is bound to. Refuses a bind to an object the other player holds. |
+| `interaction.cpp` | Player 2 is "the player" during any message or collision that involves player 2 or the object player 2 is bound to. Refuses a bind to an object the other player holds, and player 2's bind to a whole-stage ride (Star Ball, manta ray: player 1's); when player 1 gets on one, player 2 is parked ("rides along"). No event cameras in player 2's scope when either end is a warp pad (its camera started from the touch was never ended). |
 | `targeting.cpp` | Game's movement helpers aim at the nearer player. |
 | `aiming.cpp` | Enemy, boss and ride logic that reads the player directly sees the nearer player (a free pole or swing puts its grab point beside whoever is nearer). Owns the `LiveActor::movement` hooks (`binds.cpp` enters its scope there). |
 | `areas.cpp` | Switch areas, stood-on objects, invisible walls, death floors, player light. |
 | `hazards.cpp` | Long hazards and electric rails hit either player. Turn-taking when both touch one. Black holes survive a respawn. |
 | `bosses.cpp` | Per-boss fixes: Major Burrows, Bomb Boos (the ones player 2 catches run as player 2's), airship cannon shells. |
-| `cutscenes.cpp` | Player 2 sits out cutscenes. Star get: the other player celebrates beside the one with a Power Star (the game's remote-demo state, same animation), sits out a Grand Star. Each listens in the other's conversations. |
-| `talk.cpp` | Either player talks to characters: the talk director runs each talk as the player it is with. |
-| `banner.cpp` | Layouts drawn once per half: "Welcome to the Galaxy!", comet timer, purple coin counter, bomb timer. The Comet Observatory's star bit counter moved left of the split line while split. |
-| `respawn.cpp` | Catch a death, spend a life, respawn above partner's last safe spot. Pits check player 2. |
-| `lives.cpp` | Player 2's lives and counter. Shared refills. Power-ups go to the toucher. |
-| `powerups.cpp` | Load both characters' power-up models. |
-| `hud.cpp` | Second life meter. Second air and Bee meter. Positions per half. |
-| `settings.cpp` | Pause-menu settings page. Test builds: Warp row. |
-| `costar.cpp` | Co-star pointer powers off while player 2 plays. `mpPlayer2Pointing`: the game's own Wii Remote 2 pointing check, through the camera of the half that pointer is in (pull stars). |
-| `split.cpp` | Split screen and its modes (30 fps, 60 fps, Auto). Player 2's camera, head-on in 2D sections. Viewport rules, water and mirror mapping. No image effect while split, and one still on when the split starts (after a cutscene) is switched off at once. |
-| `splitfx.cpp` | Screen effects per half: flares, Mario's own effects, underwater filter and tint, "camera under water" per half. Edge strip across the split line before player 1's half is captured for ripples (60 fps). |
-| `screenpos.cpp` | World-to-screen and back, per half. Wii Remote 1's pointer through the half it is in. Wii Remote 2's pointer through its half for one pointing test at a time (`mpPointerCamera`); its depth is not read on its own. |
+| `cutscenes.cpp` | Player 2 sits out cutscenes, except those player 2's own update starts (his transformation, the explanation window of his first one: the split stays, `mpSplitInCutscene`). Star get: the other player celebrates beside the one with a Power Star (the game's remote-demo state, same animation), sits out a Grand Star. Each listens in the other's conversations. |
+| `talk.cpp` | Either player talks to characters: the talk director runs each talk as the player it is with. A second candidate slot and a second "A" prompt (an `IconAButton` made with the director) for the other player at another character; their A takes the director. Short balloons do not count as talks. "Is the player Luigi" answers player 2's character during player 2's talk (name, icon, the Luigi branch). Design: [design/talk-prompts.md](design/talk-prompts.md). |
+| `banner.cpp` | Layouts drawn once per half: "Welcome to the Galaxy!", comet timer (raised above the counters), purple coin counter, bomb timer. The shared counters (coins, star bits, Power Stars) drawn twice, at the same place in each half (`drawTwice`); in the Comet Observatory the star bit counter sits right of each half's centre. |
+| `respawn.cpp` | Catch a death, spend a life, respawn above partner's last safe spot. Pits check player 2. Kill types 1, 2 and 5 (a lost race, a timer that ran out) stay the game's own miss. |
+| `lives.cpp` | Player 2's lives and counter (its icon: the character player 2 plays). Shared refills; a 1-up brings back a player 2 who sat out; player 1 at 0 lives uses one of player 2's. Power-ups go to the toucher; the Rainbow Star and the Life Mushroom to their catcher. |
+| `powerups.cpp` | Load both characters' power-up models. The spin permission for both players. A fireball's hit rumbles its thrower's remote. Power-up music stops only when neither player has the form. |
+| `hud.cpp` | Second life meter. Second air and Bee meter. Positions per half. A Life Mushroom grows the meter of the player who took it. |
+| `settings.cpp` | Pause-menu settings page. Test builds: Warp row. + or - on either Wii Remote opens and closes the pause menu. |
+| `costar.cpp` | Co-star pointer powers off while player 2 plays. `mpPlayer2Pointing`: the game's own Wii Remote 2 pointing check, through the camera of the half that pointer is in (pull stars, star bits); the camera is switched only when the two pointers are in different halves. |
+| `split.cpp` | Split screen and its modes (30 fps, 60 fps, Auto; default Auto). Player 2's camera (Nunchuk 2's C puts it behind him), head-on in 2D sections, the cannon's aim view while player 2 aims. Viewport rules, water and mirror mapping. While split only bloom runs (per half, `glow.cpp`); screen blur and depth of field are off, and one still on when the split starts (after a cutscene) is switched off at once. Clears the GPU's texture cache before player 2's picture. Auto counts slow frames from when the split starts. |
+| `glow.cpp` | The game's bloom once per half: the passes that rebuild the picture (fill, tiles, the picture drawn back with the nearest texel) over the whole screen, the bloom models and the glow clipped to the half; simple bloom's other-half part drawn black; the texture cache cleared after each effect copy while split; the sea's underwater bloom by player 2's own camera in player 2's half. Design: [design/glow.md](design/glow.md). |
+| `splitfx.cpp` | Screen effects per half: flares, Mario's own effects, underwater filter and tint, "camera under water" per half. After each half's screen capture (and the underwater filter's copy), the capture texture's 32 columns across the split line are overwritten with the half's own edge, mirrored (`patchAcrossLine`: drawn into EFB rows 464-527 below the picture, copied into the texture). Skipped when the render mode's `efbHeight` is above 464 (a loader's forced video mode). |
+| `screenpos.cpp` | World-to-screen and back, per half. Each pointer through the half it is in (`mpPointerHalf`, `mpPointerCamera`). Each pointer's depth read in its own half: the pointer's draw-sync token is issued after each half that holds a pointer (a second token at 60 fps when the pointers are in different halves); the depth becomes a world position with that half's view, projection and viewport. |
 | `clipping.cpp` | Actor stays alive and drawn if either camera sees it. |
 | `profile.cpp` | `-D MP_PROFILE`: frame times in the pause menu, for a real Wii. Not in release. |
 | `debug*.cpp` | Scripted tests. Debug builds only. Table below. |
@@ -88,8 +95,10 @@ Debug files (options and what each test does: [testing.md](testing.md)):
 | `debug_areas.cpp` | `MP_DEBUG_AREAS=1..7`: areas, stood-on objects, air meter. |
 | `debug_hazards.cpp` | `MP_DEBUG_HAZARD`: long hazards on either player. |
 | `debug_pointer.cpp` | `MP_DEBUG_POINTER`: Wii Remote 1's pointer through each half's camera. |
-| `debug_talk.cpp` | `MP_DEBUG_TALK`: a player talks to a character. |
-| `debug_memory.cpp` | `MP_DEBUG_MEMORY`: free heap and file requests per stage. `MP_DEBUG_CIOS_MEM2`: a Wii-sized MEM2. |
+| `debug_talk.cpp` | `MP_DEBUG_TALK`: a player talks to a character; `_WHO=3`: each player at their own character. |
+| `debug_memory.cpp` | `MP_DEBUG_MEMORY`: free heap and file requests per stage, the cost of player 2 and of each HUD part. `MP_DEBUG_CIOS_MEM2`: a 2 MB smaller MEM2, a stress test only (not a Wii's layout). |
+| `debug_starbits.cpp` | `MP_DEBUG_STARBITS`: star bits shot and collected with each Wii Remote in each half. |
+| `debug_gaps.cpp` | `MP_DEBUG_GAPS`: checks from the co-op gaps review (spin permission, pause from Wii Remote 2, power-up music, comet time-up). |
 
 All debug state is `MpState::debug`.
 
@@ -105,10 +114,10 @@ Headers (`include/`):
 
 Left half: player 1, game's own camera. Right half: player 2, chase camera from `split.cpp`.
 
-Three modes (setting "Split screen"; "Off" is the fourth value):
-- **60 fps:** draw 3D scene twice per frame. Half 0, recompute every model's view for player 2, half 1. HUD once.
+Three modes (setting "Split screen"; "Off" is the fourth value; the default is Auto):
+- **60 fps:** draw 3D scene twice per frame. Half 0, recompute every model's view for player 2, clear the GPU's texture cache, half 1. HUD once.
 - **30 fps:** one half per frame, alternating. Undrawn half keeps old pixels.
-- **Auto:** 60 fps while frames keep up with the TV. Three slow frames close together: 30 fps for 600 frames (ten seconds), then 60 fps again.
+- **Auto:** 60 fps while frames keep up with the TV. Three slow frames close together (+16 per slow frame, -1 per normal one, falls back at 48: also more than about one slow frame in 16): 30 fps for 600 frames (ten seconds), then 60 fps again. Counting starts when the split starts (the gap of a cutscene or load is not a slow frame).
 
 Viewport rule while split:
 - Perspective projection (3D): the half being drawn.
@@ -116,14 +125,17 @@ Viewport rule while split:
 - Scissor keeps everything inside the half.
 - Custom viewports (texture passes in an EFB corner) left alone.
 
-Screen stays split in player 2's conversations (`talk.cpp`). Full screen in every other cutscene, in the star get, and while player 2 is parked or absent.
+Screen stays split in player 2's conversations (`talk.cpp`) and in the cutscenes player 2's own update starts (his transformation). Full screen in every other cutscene, in the star get, and while player 2 is parked or absent.
 
-Image effects (bloom, blur, depth of field) work on the whole screen: none is applied while split. The director keeps its own state, so the effect is back when the screen is whole. Mind the two ways an effect gets turned on: by the area player 1 is in (automatic) and by hand (the sea turns bloom on when player 1's camera dives). The hook sits where the director applies the state, after both.
+Image effects (bloom, blur, depth of field) work on the whole screen. While split, only bloom runs, once per half (`glow.cpp`: the passes that rebuild the picture over the whole screen, the glow clipped to the half); blur and depth of field are off. Both halves show the effect decided for player 1, except the sea's underwater bloom, which follows each player's camera. The director keeps its own state, so the full effect is back when the screen is whole. Mind the two ways an effect gets turned on: by the area player 1 is in (automatic) and by hand (the sea turns bloom on when player 1's camera dives). The hook sits where the director applies the state, after both.
 
 Anything that samples the screen copy with screen-space coordinates assumes one camera filling the screen. Fixed per case:
 - `MR::loadTexProjectionMtx` (sea, water roads, whirlpools).
 - Model materials in ViewProjmap mode (lakes, crystals, ice): baked matrix reloaded at draw time.
 - Mirror camera (Beach Bowl's lake).
+- Ripples sample a few pixels across the split line: after each half's capture, the capture texture's columns across the line get that half's own edge, mirrored (`splitfx.cpp`).
+
+On a Wii a screen copy (`GXCopyTex`) does not update the GPU's texture cache, and the game clears it only once a frame. Anything that copies the screen into a texture and reads it again in the second half of the same frame needs `GXInvalidateTexAll` in between (`split.cpp` before player 2's picture, `glow.cpp` after each effect copy, `splitfx.cpp` after the patch). Dolphin has no such cache: it cannot show a missing one.
 
 Player 2's camera:
 - "Up" from `getAirGravityVec()`. Not `getGravityVec()`: that one follows the floor's slope.
@@ -137,6 +149,9 @@ Player 2's camera:
 - The star pointer is a system object: it reads the Wii Remotes inside `GameSystemObjHolder::update`. A test that writes pointer samples after that call is a frame late and gets overwritten. Write the pointer controller's position instead (`debug_pointer.cpp`).
 - A held button in a scripted test needs both words: `[1]` held every frame, `[2]` on the first.
 - Rides decide things by "the player" while nobody holds them (where the grab point sits, whether a player who jumped off may be caught again). That is why they are in `aiming.cpp`'s class list.
+- **Fast paths.** The hot hooks (every message, collision, actor update, nerve change) return early when nothing involves player 2. `aiming.cpp`'s `isNothingToAim` is that test for `LiveActor::movement`. Anything that must run as player 2 while player 2 is not bound to it has to be let through there, or it silently runs as player 1: Luigi's pull star beam broke this way after the size work (it must run as player 2 before it holds him). Hooks below `LiveActor::movement` (the star bit nerves) or reached through `interaction.cpp` (a cannon's bind request) do not need it.
+- Objects that read Wii Remote 1's pointer name channel 0 and the game's camera directly: `MR::getWPad`'s swap does not cover the star pointer, which keeps its own controllers. Each such object needs its pointer calls redirected for player 2 (`cannon.cpp`, `bubbles.cpp`, `starbits.cpp`).
+- Some objects give a power-up or start a camera a frame after the touch, from their own logic, when no player touches anything: they act on player 1 unless told the catcher (`lives.cpp`: the Rainbow Star and the Life Mushroom remember theirs) or the camera is dropped another way (`interaction.cpp`: warp pads).
 - A bound object talks to the camera in two ways: event cameras (`CameraDirector::startEvent`...) and the game camera's target (`CameraTargetArg::setTarget`: a launch star hands the camera "back to the player" after the flight). Both are dropped while `MpState::p2NoCamera` is set.
 - Stale "on ground" flag for one frame after a warp. `mpWarpPlayer` resets the standing counter.
 - `SubMeterLayout::requestAppear` calls `control()`. Set state before calling it or recurse forever.

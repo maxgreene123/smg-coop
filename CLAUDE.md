@@ -4,7 +4,7 @@
 
 Read first: `PLAN.md` (where we are, next steps), `docs/WIP.md` (open work), `docs/architecture.md` (how it works), `docs/testing.md` (build options, log format, pass rules), `docs/test-recipes.md` (commands that work).
 
-Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md` (test checklist per game system), `docs/history.md` (findings, user reports, past agents). Index of all docs: `docs/README.md`.
+Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md` (test checklist per game system), `docs/gaps.md` (co-op gaps and what became of each), `docs/design/` (designs of the larger features), `docs/wii-first-session.md` (first session on a real Wii), `docs/history.md` (findings, user reports, past agents). Index of all docs: `docs/README.md`.
 
 Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
@@ -51,7 +51,9 @@ Log: `build/dolphin-user/Logs/dolphin.log`, lines with `[mp]`. Errors: `grep -ci
 
 Judge a run by expected `[mp]` lines, in order. Never by error count alone: a run can fail with 0 errors.
 
-Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (about 22 s). Six pass steps in `docs/testing.md`.
+Regression after any change to players, lives, respawn, input, frame loop: `-D MP_DEBUG_FEATURES` in `EggStarGalaxy`, `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (about 12 s). Six pass steps in `docs/testing.md`.
+
+Every build starts in split mode Auto (the release default since 2026-12-06; in Dolphin it draws like 60 fps). A test that needs a 60 fps start passes `-D MP_DEBUG_SPLIT=2` (the pause test does).
 
 ## Code rules
 
@@ -59,7 +61,7 @@ Regression after any change to players, lives, respawn, input, frame loop: `-D M
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB for release. Build prints the size. Release is at 42.6 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- Code limit 64 KB for release. Build prints the size. Release is at 54.0 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
 - Player 1 for sure: `mpState()->player1`. `MarioHolder`'s actor is player 2 inside a scope.

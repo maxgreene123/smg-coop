@@ -17,13 +17,18 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 
 Every build copies `build/main.dol` into `build/smg1/sys/main.dol`: the extracted game always holds the last build, and a test run boots it. After a test run that is a debug build. `wbfs` compiles first and refuses `-D` options (except `MP_PROFILE`), so a Wii image is always a release build.
 
+Every build (`--check` too) first checks the SHA-1 of `build/main.orig.dol` (`check_orig_dol` in `scripts/build.py`): it must be the USA revision 0 DOL (`9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd`, Petari's `config/RMGE01/config.yml`), the one every hook address is for. Another revision or region, or an already patched DOL, stops the build.
+
+The release starts in split mode Auto (since 2026-12-06; it was 60 fps). Debug builds too, unless `-D MP_DEBUG_SPLIT=N`. In Dolphin, Auto stays at 60 fps (no slow frames), so most tests see no change; a test that sets or reads the split mode itself (the pause test) passes `-D MP_DEBUG_SPLIT=2`.
+
 ## The test Dolphin
 `scripts/dolphin-test.sh run SECONDS` boots `build/smg1` in a Dolphin of its own:
 - Own profile, `build/dolphin-user` (`sh scripts/dolphin-test.sh setup` makes it; `run` makes it when missing). The user's Dolphin settings and saves are not touched.
 - Idle CPU priority.
 - Unthrottled, with fast disc reads: the game's frames come out the same, sooner. `SPEED=1 sh scripts/dolphin-test.sh run N` for real speed.
 - The window (832x456) opens on the biggest display: `scripts/window.py` writes its place into the profile's `Qt.ini` before each run.
-- Frames are dumped as PNG files unless `FRAMES=0`. `FRAMES=0` is about three times faster with the same log: use frames only when a pass is judged from pictures. Measured with other test runs going: the regression test takes 22 s with `FRAMES=0`, 64 s with frames.
+- Frames are dumped as PNG files unless `FRAMES=0`. `FRAMES=0` is about three times faster with the same log: use frames only when a pass is judged from pictures. The regression test takes about 12 s with `FRAMES=0` alone (22 s with other test runs going, 64 s with frames).
+- `EXTRA_C='Section.Key=Value ...'`: more Dolphin settings for this run only, each passed as `-C Section.Key=Value`. For stricter emulation (the real-Wii audit used `Dolphin.Core.MMU=True`, `CPUThread=False`, `SyncGPU`, an accurate CPU cache, EFB and XFB copies to RAM without deferred copies, safe texture cache) or the TV's shape (`SYSCONF.IPL.AR=0` for 4:3, `=1` for 16:9).
 - `UNTIL='regex'`: the run stops when a log line matches (`grep -E`, looked for once a second). Dolphin then runs `SETTLE` more seconds (default 1), so the frames up to the match are dumped. SECONDS is only the upper limit.
 - Every scripted test logs `[mp] test done: <name>` when its last step and its last log window are over. `-D MP_DEBUG_END=N` logs `[mp] test done: t=N` instead (for a run with no script, or to watch a test for longer). So `UNTIL='test done'` fits every run.
 - The last output line says why the run stopped: `stopped: a log line matched '...' after N s (limit M s)` is the normal end; `stopped: time limit, M s: no log line matched '...'` means the test did not get there (run it longer, or read the log: it may be stuck); `stopped: Dolphin was gone after N s` is a crash or a window closed by hand.
@@ -40,7 +45,7 @@ Every build copies `build/main.dol` into `build/smg1/sys/main.dol`: the extracte
 
 One scripted test per build. The options in "Goes with any test" can be added to it.
 
-The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` describes its own test frame by frame. This table is the full list (checked against `src/` on 2026-12-06).
+The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` describes its own test frame by frame. This table is the full list (checked against `src/` at commit 9baa14f, plus `MP_DEBUG_STARBITS_FEED` of f3c50dc, 2026-12-06 evening). Not in `debug.cpp`'s header: `MP_DEBUG_APART`, `MP_DEBUG_AUTO`, `MP_DEBUG_GAPS` (in `debug_gaps.cpp`'s), `MP_DEBUG_STARBITS` (in `debug_starbits.cpp`'s), `MP_DEBUG_GLOW_OFF`, `MP_DEBUG_BAND_OFF`, `MP_DEBUG_RIDE_ALONG_BUBBLE`, `MP_DEBUG_NO_PLAYER2` and `MP_DEBUG_CIOS_MEM2` (in `debug_memory.cpp`'s).
 
 ### Goes with any test
 | Option | What it does | Where |
@@ -49,7 +54,7 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 | `MP_DEBUG_SCENARIO=N` | The scenario (star) to load. Default 1. | debug.cpp |
 | `MP_DEBUG_STAGE_DELAY=N` | Frames to wait after the title screen's stage is set up. Default 60 (300 until 2026-12-06). The stage is asked for only once the title scene runs with no scene change under way (from about 37 frames), so 60 is no longer dropped. | debug.cpp |
 | `MP_DEBUG_END=N` | Logs `[mp] test done: t=N` at t=N. For a run with no script; with a scripted test it replaces the test's own marker (to watch it for longer). | debug.cpp |
-| `MP_DEBUG_SPLIT=N` | Starts in split mode N: 0 off, 1 30 fps, 2 60 fps, 3 Auto. Without it: 60 fps. | boot.cpp |
+| `MP_DEBUG_SPLIT=N` | Starts in split mode N: 0 off, 1 30 fps, 2 60 fps, 3 Auto. Without it: Auto, as the release (60 fps until 2026-12-06). | boot.cpp |
 | `MP_DEBUG_BOSS_X=x`, `_Y=y`, `_Z=z` | Puts player 1 at that spot, player 2 beside, at t=900 or later, once player 1 stands, nothing is parked and no cutscene runs. Wii Remote 1's A is pressed through cutscenes (boss talk). | debug.cpp |
 | `MP_DEBUG_BOSS_FRAME=N` | The first frame for that. Default 900. | debug.cpp |
 | `MP_DEBUG_BOSS2_X/Y/Z`, `MP_DEBUG_BOSS3_X/Y/Z` | A second and a third spot, each 120 frames after the one before. | debug.cpp |
@@ -60,8 +65,11 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 | `MP_DEBUG_BOSS_POUND` | Major Burrows (with `MP_DEBUG_BOSS_ACTOR=0x805566A8`): every five seconds player 2 is put 500 above the boss and ground-pounds (Nunchuk Z); logs `player 2's ground pound lands`. | debug.cpp |
 | `MP_DEBUG_CAMERA` | Logs player 2's chase camera once a second. | debug.cpp |
 | `MP_DEBUG_SCREEN` | Logs where both players show on screen through each camera, and the way back from the screen to the world. | debug.cpp |
-| `MP_DEBUG_MEMORY` | Logs each scene's free heap and file requests when it is set up and when it ends. | debug_memory.cpp |
-| `MP_DEBUG_CIOS_MEM2` | Gives the game the smaller MEM2 a Wii has under USB Loader GX. Untested. | debug_memory.cpp |
+| `MP_DEBUG_MEMORY` | Logs each scene's free heap and file requests when it is set up, at the test's end and when it ends; what player 2 costs (`memory: player 2 costs ... KB MEM1, ... KB MEM2`), each of player 2's HUD parts and the second pull star beam. | debug_memory.cpp, player2.cpp, hud.cpp, lives.cpp, binds.cpp |
+| `MP_DEBUG_NO_PLAYER2` | No player 2 and no other character's power-up archives: the game's own memory use, to compare with `MP_DEBUG_MEMORY`. | player2.cpp, powerups.cpp |
+| `MP_DEBUG_CIOS_MEM2` | A stress test only: MEM2's arena ends 2 MB lower, at 0x933E0000 (the layout of IOS 4 to 22). Not what a Wii running the game from USB Loader GX has: its IOS (the d2x bases 56 to 58, the disc's IOS33) ends MEM2 where Dolphin does. Even the unmodded game runs out of memory with it in Good Egg. | debug_memory.cpp |
+| `MP_DEBUG_LUIGI_SAVE` | The save is Luigi's (`MR::isPlayerLuigi` answers yes): player 1 plays Luigi, player 2 Mario. | debug.cpp |
+| `MP_DEBUG_NO_TUTORIAL` | The Star Ball and manta ray tutorials count as seen (debug runs have no save): the ball waits to be ridden, the ray starts at once. | debug.cpp |
 | `MP_DEBUG_WATER_LOG` | Logs the first 16 screen-mapped texture matrices changed for a split half. | split.cpp |
 
 ### Scripted tests (one per build)
@@ -71,13 +79,23 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 |---|---|---|
 | `MP_DEBUG_FEATURES` | The regression test (below): player 2 walks off, teleports back (button 1), is hurt, healed by a coin, dies and respawns; then player 1 dies and respawns. t=1100 to 1550. | debug.cpp |
 | `MP_DEBUG_INPUT` | Wii Remote 2: stick up t=1000-1060, A at t=1080 (until 2026-12-06: stick t=900-1020, mostly before player 2 joined). Player 2 should walk, then jump; player 1 should stay put. | debug.cpp |
-| `MP_DEBUG_PAUSE` | Opens the pause menu at t=1300, then the settings page, and changes settings. | debug.cpp |
+| `MP_DEBUG_PAUSE` | Opens the pause menu at t=1300, then the settings page, and changes settings. Its recipe needs `-D MP_DEBUG_SPLIT=2` (a 60 fps start). | debug.cpp |
+| `MP_DEBUG_GAPS` | Checks from the co-op gaps review, in a speed-run comet (`MP_DEBUG_SCENARIO=4`): who may spin (t=5, 6, 11), Wii Remote 2's + opens (t=1100) and closes (t=1160) the pause menu, then Wii Remote 1's (t=1200, t=1250), both players Fire (t=1290: power-up music), 30 star bits and Wii Remote 2's pointer with B (t=1300-1560), the comet timer set to 2 seconds left (t=1580): one miss. `test done: gaps` at t=2000. | debug_gaps.cpp |
+| `MP_DEBUG_HUD` | Wii Remote 1's stick held t=1300-1340: the shared counters hide and show again (frames: each half has its own). | debug.cpp |
+| `MP_DEBUG_WII_HOME` | Wii Remote 1's HOME at t=1200 and t=1500: the HOME menu opens over the split (with `MP_DEBUG_SPLIT=1` both halves must show the whole menu). The second press does not close it. `test done: home` at t=1700. | debug.cpp |
+| `MP_DEBUG_STARBITS` | Star bits with each Wii Remote, phases A to F (t=1260-2299): Wii Remote 2 shoots and collects in player 2's half, Wii Remote 1 in player 1's, each pointer in the other's half. Player 2 is put at `MP_DEBUG_STARBITS_X/Y/Z` (default beside the start planet's pipe, about 3200 from player 1). | debug_starbits.cpp |
+| ... `MP_DEBUG_STARBITS_FEED` | Instead of the phases: feeding Good Egg 2's Hungry Luma (`MP_DEBUG_SCENARIO=2`) with Wii Remote 2 (`_FEED_WHO=1`: Wii Remote 1, the control). `feed` lines every 20 frames (what the Luma wants, the count, pointed, which remote and half, `p2 feeds`); `test done: feed`. | |
 | `MP_DEBUG_WARP` (with `-D MP_WARP`) | Pause menu, settings page, the Warp row's next destination (Good Egg 1), button 1. | debug.cpp |
-| `MP_DEBUG_TURN` | Wii Remote 2's D-pad turns player 2's camera half a circle from t=1100, to look where player 1's camera does not (clipping). | debug.cpp |
+| `MP_DEBUG_TURN` | Wii Remote 2's D-pad turns player 2's camera half a circle from t=1100, to look where player 1's camera does not (clipping); Nunchuk 2's C at t=1240 puts it back behind player 2 (`turn t=1240: C pressed`). `test done: turn` at t=1330. | debug.cpp |
 | `MP_DEBUG_APART` | t=1100: player 2 is put at the launch star farthest from player 1 (clipping far from player 1's camera). Not in `debug.cpp`'s header list. | debug.cpp |
 | `MP_DEBUG_COLLIDE` | t=1100: player 2 is put inside player 1. t=1200: 140 units behind, then walks into them (t=1320-1360). | debug.cpp |
-| `MP_DEBUG_PIT` | t=1100: both players high in the air; player 1 killed at t=1105, player 2 at t=1110. | debug.cpp |
-| `MP_DEBUG_POWERUP` | Player 2 is put on the stage's first Bee Mushroom; if it is still caged at t=1800, player 2 is given it as the item would. t=2000-2150: Wii Remote 2's A is held (Bee flight). | debug.cpp |
+| `MP_DEBUG_PIT` | t=1100: both players high in the air; player 1 killed at t=1105, player 2 at t=1110. `MP_DEBUG_PIT_SAME`: both at t=1105. | debug.cpp |
+| `MP_DEBUG_POWERUP` | Player 2 is put on the stage's first Bee Mushroom; if it is still caged at t=1800, player 2 is given it as the item would. t=2000: player 2 is put 600 up and Wii Remote 2's A is held to t=2149 (Bee flight: the meter runs down). | debug.cpp |
+| ... `MP_DEBUG_POWERUP_FIRST` | Player 2's first Bee (the save's "seen" flag left off): the first-time camera and explanation window run; `first bee` lines every 10 frames t=1800-1970; Wii Remote 1's stick held t=1810-1950; Wii Remote 2's A at t=1930 closes the window. | |
+| `MP_DEBUG_POWERUP_ITEM=VTABLE` | Player 2 is held `MP_DEBUG_POWERUP_BESIDE` (default 70) units beside the live item with that vtable nearest `MP_DEBUG_POWERUP_X/Y/Z` (default: player 1) and spins (t=1200-1299: crystal cages break), then is put on it every 10 frames t=1300-1599 until it is gone. `item t=...` lines: both players' mode and life. `test done: powerup item`. Vtables: Boo `0x805999AC`, Fire `0x80599B20`, Ice `0x80599B9C`, Spring `0x80599C18`, Red Star `0x80599AA4`, Rainbow Star `0x8057B614`, Life Mushroom `0x8057B740`. | debug.cpp |
+| ... `MP_DEBUG_POWERUP_WHO=1` | Player 1 takes it. | |
+| ... `MP_DEBUG_POWERUP_P1_NEAR=d` | Player 1 waits d units above the item. | |
+| ... `MP_DEBUG_POWERUP_CLOSE=0` | Wii Remote 1's A through cutscenes from t=1500 (closes a first-time explanation). | |
 | `MP_DEBUG_TRAVEL` | Old. Player 1 on a launch star, Wii Remote 1 shaken. The star never fires: the shake is written before the game reads the remotes. Use `MP_DEBUG_BINDS` with `MP_DEBUG_BINDS_WHO=1`. | debug.cpp |
 | `MP_DEBUG_BINDS=VTABLE` | A player is put on the nearest object with that vtable (launch star, pipe, pole, swing...) and shakes; A at t=1500. | debug_binds.cpp |
 | ... `MP_DEBUG_BINDS_X/Y/Z` | The spot to look near. Default: nearest player 1. | |
@@ -90,11 +108,22 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 | ... `MP_DEBUG_BINDS_FRAME=T` | Every time of the test is T-1150 later (a target that only shows up in a boss fight). | |
 | ... `MP_DEBUG_BINDS_NERVE=ADDRESS` | With `BESIDE`: from that time a live target is looked for every frame until there is one; the holding and shaking stop once the target has that nerve, and `bind: target caught` is logged (a caught Bomb Boo follows the player's hand). | |
 | ... `MP_DEBUG_BINDS_NEAR=d` | Only a target within d units of the spot counts. | |
+| ... `MP_DEBUG_BINDS_CANNON` | Cannons (vtable `0x805847FC`): no shaking; t=1260-1699 that player's pointer is in the middle of their half, moved by `MP_DEBUG_BINDS_CANNON_X/Y` screen units (default 0); the A press at t=1500 fires. | |
+| ... `MP_DEBUG_BINDS_CANNON_CANCEL` | With `CANNON`: "Player 2: Off" t=1400-1429 (player 2 lets go while aiming), then on. | |
+| ... `MP_DEBUG_BINDS_SEED` | Vines: t=1060-1099 the player is held 120 beside the target's seed and shakes every 15 frames (a spin grows it); `seed` lines give its nerve. Use with `MP_DEBUG_BINDS_FRAME`. | |
+| ... `MP_DEBUG_BINDS_CLIMB` | With `WALK`: while bound, the Wii Remote is shaken every 20 frames (vines and Creepers climb on a shake), until test time 1700. | |
+| ... `MP_DEBUG_BINDS_GO` | With `X/Y/Z`: the player is held at the spot from t=1100 until the target is looked for; the target is the live one nearest the spot; `N live near the spot` lines. | |
+| ... `MP_DEBUG_BINDS_ESCAPE=T` | Nunchuk Z at t=T; the player put beside the other at T+120 and back at the spot at T+300. | |
+| ... `MP_DEBUG_BINDS_BLOW` | Bubbles: once caught, t=1300-1499, the player's A held and their pointer 400 units right of the bubble in their half; `blow` lines. | |
+| ... `MP_DEBUG_BINDS_HOLD` | Held objects: no shaking until one shake at t=1400 (picked up by touch, thrown by a shake). | |
 | ... its end | `test done: binds` at t=2001 (at t=1200 when there is no target). | |
 | `MP_DEBUG_POINTER` | Wii Remote 1's pointer is held on player 2 in their half (t=1200-1499), then on player 1 (t=1500-1799). | debug_pointer.cpp |
 | `MP_DEBUG_TALK` | Player 2 is put beside the nearest character and presses A. `MP_DEBUG_TALK_WHO=1`: player 1. | debug_talk.cpp |
+| ... `MP_DEBUG_TALK_WHO=3` | Each player at their own character (Beach Bowl's two penguins by default; `MP_DEBUG_TALK_AT1_X/_Y/_Z`, `_AT2_X/_Y/_Z` pick others): the player the director did not pick takes it with A and talks, then the other. | |
 | `MP_DEBUG_AIMING=VTABLE` | Player 2 beside the nearest enemy with that vtable and player 1 far (t=1200), then the other way round (t=1800). | debug_aiming.cpp |
 | ... `MP_DEBUG_AIMING_NEAR=d`, `MP_DEBUG_AIMING_FAR=d` | The distances. Near: default 450. Far: default where the player stands. | |
+| ... `MP_DEBUG_AIMING_FRONT=d` | Bullet Bills, Torpedo Teds: launchers turned on at t=1140; each time a shot comes out, the near player is put NEAR units in front of it, the other d behind. No phases at fixed times; the target is looked for until t=2399. | |
+| ... `MP_DEBUG_AIMING_SWAP=T` | With `FRONT`: player 2 is the near one before T (default 1800), player 1 after. | |
 | `MP_DEBUG_HAZARD` | From t=1000, each kind of long hazard in the stage gets a 12-second turn with a player held in its path. Logs `[mp] hazard RESULT <kind>: held pN touched F frames, hit H`. | debug_hazards.cpp |
 | ... `MP_DEBUG_HAZARD_WHO=1` | Player 1 is the one held. Default: player 2. | |
 | ... `MP_DEBUG_HAZARD_ONLY=kind` | One kind only (`enum HazardKind` in `debug_hazards.cpp`). | |
@@ -112,7 +141,9 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 | `MP_DEBUG_AIMING_OFF` | aiming.cpp's choke point (enemies see player 1 only) | aiming.cpp |
 | `MP_DEBUG_WATER_OFF` | the per-half mapping of screen-mapped texture matrices, indirect particles and second-pass mirrors | split.cpp |
 | `MP_DEBUG_WATER_OLD` | player 2's own underwater tint and "camera under water" answer (the game's, from player 1's camera) | splitfx.cpp |
-| `MP_DEBUG_BAND_OFF` | the edge strip across the split line (the blue band is back) | splitfx.cpp |
+| `MP_DEBUG_BAND_OFF` | the patch of the capture texture across the split line, in both halves and the underwater filter (the band is back) | splitfx.cpp |
+| `MP_DEBUG_GLOW_OFF` | bloom per half: every image effect off while split, as before 2026-12-06 evening | glow.cpp |
+| `MP_DEBUG_RIDE_ALONG_BUBBLE` | (adds, not leaves out) the whole-stage ride rule for bubbles too: player 2 rides along in player 1's bubble. Not used in the release | interaction.cpp |
 
 ### Not debug options
 | Option | What it does |
@@ -125,7 +156,8 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 - The test Dolphin runs unthrottled with fast disc reads (`SPEED=1 sh scripts/dolphin-test.sh run N` for real speed): about 45 game frames a second with frame dumps on, about three times as fast without. `t=0` is about dumped frame 175: frame ≈ t + 175. (About 400 before 2026-12-06, when the stage delay was 300; about 2150 before the strap screen was skipped.) Frame numbers written before 2026-12-06 are about 225 too high for new runs.
 - Player 2 is created during stage setup, flies in with player 1, and joins about 980 stage frames later in Good Egg (other stages differ: about 840 in Bowser's Star Reactor, about 70 in the Comet Observatory).
 - `t=` in the log is `MpState::debug.stageFrames`, which counts from when player 2 exists. Scripted tests act at fixed `t` values (FEATURES: 1100 to 1550) and log `test done` at a fixed `t` or when their last step is over (FEATURES: t=1700).
-- With `UNTIL='test done'` a run lasts as long as its test: the regression took 22 s with `FRAMES=0` and 64 s with frames, with other test runs going at the same time. Several runs at once are slower each.
+- With `UNTIL='test done'` a run lasts as long as its test: the regression takes about 12 s alone with `FRAMES=0` (22 s with other test runs going, 64 s with frames). Several runs at once are slower each.
+- A stage with no player 2 (the ending, the domes, the Library, the file select) never counts `t`: a run there has no `test done` line and stops at its time limit.
 
 ## Log lines (`build/dolphin-user/Logs/dolphin.log`, OSReport lines start with `[mp]`)
 - `[mp] multiplayer mod loaded`: the mod is running (first frame).
@@ -145,6 +177,13 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 - `[mp] player N celebrates the star too`: the other player joins a Power Star's star-get.
 - `[mp] player 2 talks`: a conversation started as player 2's.
 - `[mp] player N lets go`: a parked or respawning player dropped what they held.
+- `[mp] talk director: second A prompt made (4328 bytes of heap)`: each stage with a talk director (the title stage too). `[mp] player N takes the talk director with A`: the player at the second prompt started their talk.
+- `[mp] player 2 rides along on player 1's ride`: player 1 got on a Star Ball or a manta ray; player 2 is parked until player 1 stands again.
+- `[mp] player 2 aims a cannon`, `[mp] player 2 fires a cannon at (x y)`: player 2 in a cannon (debug builds only).
+- `[mp] player 2 shoots a star bit from (...) at (...)`, `[mp] star bit at (...) goes to player 2`: star bits for player 2.
+- `[mp] power-up music: kept / stops (p1 mode A, p2 mode B)` (debug): a form's music when one player leaves it.
+- `[mp] talk: the player is Luigi (player 2's talk)` (`MP_DEBUG_TALK`): a character asked who the player is during player 2's talk.
+- `[mp] t=... glow: sea bloom in player 2's half P% | cameras in water: ...` (debug, once a second): the sea's bloom in player 2's half.
 - `[mp] t=... cutscene starts: type N ...` / `cutscene ends: ...`: every cutscene (type 1 stops the scene, 2 moves player 1, 3 is a conversation).
 - `[mp] split: slow frames, 30 fps for a while` / `[mp] split: back to 60 fps`: the Auto split mode switching.
 - `[mp] cpu per frame: logic 6140 us, 3D drawing 1440 us (split 1, every frame 1)`: CPU time on Dolphin's emulated clock. A real Wii is slower, and the GPU time is not included.
@@ -152,7 +191,7 @@ The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` des
 - **Errors:** `grep -ciE "invalid (read|write)|exception|panic"` on the whole log must give 0. A crash shows up as `Invalid read from 0x...` from Dolphin's memory checks.
 
 ## The regression test and how to judge it
-Build: `-D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_FEATURES`, then `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100`. The run stops at `test done: features` (t=1700); the last output line must say `stopped: a log line matched`. Real logs of both outcomes (made with `run 110`, before the test Dolphin ran unthrottled and before the `test done` line; the other `[mp]` lines are the same):
+Build: `-D MP_DEBUG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_FEATURES`, then `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100`. The run stops at `test done: features` (t=1700), about 12 s alone; the last output line must say `stopped: a log line matched`. Real logs of both outcomes (made with `run 110`, before the test Dolphin ran unthrottled and before the `test done` line; the other `[mp]` lines are the same):
 - `docs/log-samples/features-pass.log`
 - `docs/log-samples/features-fail.log`, the same test with "Respawn: At partner" off (`-D MP_DEBUG_RESPAWN=0`, a knob that exists only in the sandbox build that made this sample).
 

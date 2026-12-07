@@ -484,11 +484,28 @@ static void debugPowerUpItem(MpState* state) {
         taker->getMario()->invalidateRelativePosition();
     }
     if (t >= 1160 && t <= 1800 && t % 20 == 0) {
-        OSReport("[mp] item t=%u: p1 mode %u life %u | p2 mode %u life %u parked %d (%d %d %d) | item dead %d hidden %d nrv %p\n", t,
+        OSReport("[mp] item t=%u: p1 mode %u life %u | p2 mode %u life %u parked %d (%d %d %d) | item dead %d hidden %d nrv %p clipped %d | split %d p2 volume %d\n", t,
                  p1->mPlayerMode, p1->mHealth, p2->mPlayerMode, p2->mHealth, state->player2Parked, (int)p2->mPosition.x,
                  (int)p2->mPosition.y, (int)p2->mPosition.z, item != nullptr ? MR::isDead(item) : -1,
                  item != nullptr ? MR::isHiddenModel(item) : -1,
-                 item != nullptr && item->mSpine != nullptr ? item->mSpine->mCurrNerve : nullptr);
+                 item != nullptr && item->mSpine != nullptr ? item->mSpine->mCurrNerve : nullptr,
+                 item != nullptr ? MR::isClipped(item) : -1, state->split.active, state->split.p2VolumeValid);
+        if (item != nullptr && t % 100 == 0) {
+            const JGeometry::TPartition3< f32 >* plane = state->split.p2Volume.mPlanes;
+            OSReport("[mp] item planes: %d %d %d %d %d %d | far %d | camera 2 at (%d %d %d)\n",
+                     (int)(plane[0].mNormal.dot(item->mPosition) - plane[0].mDot), (int)(plane[1].mNormal.dot(item->mPosition) - plane[1].mDot),
+                     (int)(plane[2].mNormal.dot(item->mPosition) - plane[2].mDot), (int)(plane[3].mNormal.dot(item->mPosition) - plane[3].mDot),
+                     (int)(plane[4].mNormal.dot(item->mPosition) - plane[4].mDot), (int)(plane[5].mNormal.dot(item->mPosition) - plane[5].mDot),
+                     (int)state->split.p2FarZ, (int)state->split.p2Eye[0], (int)state->split.p2Eye[1], (int)state->split.p2Eye[2]);
+            {
+                const f32 (*v)[4] = state->split.p2View;
+                OSReport("[mp] item view 2: camera (%d %d %d), valid %d, 2D %d blocked %d\n",
+                         (int)-(v[0][0] * v[0][3] + v[1][0] * v[1][3] + v[2][0] * v[2][3]),
+                         (int)-(v[0][1] * v[0][3] + v[1][1] * v[1][3] + v[2][1] * v[2][3]),
+                         (int)-(v[0][2] * v[0][3] + v[1][2] * v[1][3] + v[2][2] * v[2][3]), state->split.p2CameraValid,
+                         state->split.p2Plane, state->split.p2Blocked);
+            }
+        }
     }
     if (t == (item != nullptr ? 1801 : 1151)) {
         mpDebugTestDone("powerup item");

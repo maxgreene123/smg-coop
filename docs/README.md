@@ -13,20 +13,25 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | 5 | [test-recipes.md](test-recipes.md) | Test commands known to work, grouped by area (bosses included), with the end marker to wait for, frames or not, the time limit, and pass lines. | To run or copy a test. |
 | 6 | [checklist.md](checklist.md) | One row per game system with a status mark; the galaxy sweep results; how to test a row. | To find what is untested in a system. |
 | 7 | [history.md](history.md) | Findings per session, the user's bug reports and their causes, past agents, old notes. | To learn why something is the way it is. |
+| 8 | [gaps.md](gaps.md) | The co-op gaps review (what a full two-player game still lacked) and later findings: one row per gap, its status, where it was fixed, its test. | To know whether a co-op gap is known, fixed or left as is. |
+| 9 | [wii-first-session.md](wii-first-session.md) | The first session on a real Wii, in order: the build, the loader settings, what to check and write down. | Before the user tries the mod on the Wii. |
 
 ## Reference
 
 | Path | What it is |
 |---|---|
 | [player-sites.md](player-sites.md) | Generated: counts of the game's single-player calls per system and file. Do not edit; run `python scripts/player_sites.py > docs/player-sites.md`. |
-| [research/](research/) | Notes of the first session's research agents, one file per area: [areas](research/areas.md), [bosses](research/bosses.md), [split screen](research/split.md), [story](research/story.md) (stars, cutscenes, NPCs, hub), [real Wii](research/wii.md). Addresses, findings, risks. Snapshots of 2026-12-05: the drafts they describe are merged into `src/` since, under other file names (each file says which). |
+| [design/](design/) | Designs of the larger features, written by the agents that built them before coding, with their results: [cannon](design/cannon.md) (player 2 in a cannon), [glow](design/glow.md) (bloom per half, the split line on ripples), [star bits](design/starbits.md) (Wii Remote 2's star bits, the per-half pointer depth), [talk prompts](design/talk-prompts.md) (two "A" prompts), [voice](design/voice.md) (player 2's own voice: why it is not done, the options). |
+| [research/](research/) | Notes of the first session's research agents, one file per area: [areas](research/areas.md), [bosses](research/bosses.md), [split screen](research/split.md), [story](research/story.md) (stars, cutscenes, NPCs, hub), [real Wii](research/wii.md). Addresses, findings, risks. Snapshots of 2026-12-05: the drafts they describe are merged into `src/` since, under other file names (each file says which). `wii.md` is corrected on MEM2 and has the audit's memory table per galaxy (2026-12-06 evening). |
 | [log-samples/](log-samples/) | Real `[mp]` logs of the regression test: one pass, one fail. `testing.md` walks through both. |
 
 ## Which file to update
 
 | When | Update |
 |---|---|
-| A feature is merged | `features.md` (new row or new test evidence), `architecture.md` (module table, if a file or a job changed), `PLAN.md` (status, next steps) |
+| A feature is merged | `features.md` (new row or new test evidence), `architecture.md` (module table, if a file or a job changed), `PLAN.md` (status, next steps); its agent's design note goes to `design/` and is linked from `architecture.md` |
+| A co-op gap is found or fixed | `gaps.md` (its row), and `WIP.md` while it is open |
+| The real-Wii checklist changes | `wii-first-session.md` (the first session) and `WIP.md`, "Real Wii checks" |
 | A task is found, finished or dropped | `WIP.md` |
 | A checklist row is tested | `checklist.md` (mark and note), `test-recipes.md` (the command and its pass lines) |
 | A debug option is added or changed | The header of `src/debug.cpp` or of its `src/debug_*.cpp`, and the option table in `testing.md` |

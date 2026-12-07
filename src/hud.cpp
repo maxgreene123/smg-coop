@@ -93,6 +93,20 @@ kmBranch(0x803614FC, lifeMeterModeGround);
 kmBranch(0x80361504, lifeMeterModeWater);
 kmBranch(0x8036150C, lifeMeterModeBee);
 
+// Replaces GameSceneLayoutHolder::requestPowerUpHPMeter (a Life Mushroom
+// taken: the meter grows to six): the meter of the player who took it.
+static void powerUpMeter(GameSceneLayoutHolder* holder) {
+    const MpState* state = mpState();
+
+    if (state->p2Context && state->hud.meter2 != nullptr) {
+        state->hud.meter2->powerUp();
+    } else {
+        holder->mMarioMeter->powerUp();
+    }
+}
+
+kmBranch(0x8036151C, powerUpMeter);
+
 // Shift a meter horizontally (layout units; 0 = where the game puts it).
 static void moveMeter(MarioMeter* meter, f32 x) {
     if (meter->mHitPointMeter != nullptr) {

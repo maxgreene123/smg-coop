@@ -107,6 +107,7 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_TURN_COS 0.9990482f    // cos/sin of 2.5 degrees per frame
 #define P2_TURN_SIN 0.0436194f
 #define P2_PLANE_TURN 0.1f        // a 2D section: the camera turns head-on this fraction per frame
+#define P2_PLANE_SAME 500.0f      // ... the players are in the same plane: this near along its normal
 #define P2_PLANE_BACK_MIN 1800.0f // ... and stays at least this far back
 
 static f32 dot(const f32* a, const f32* b) {
@@ -329,8 +330,17 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         // ceiling: the game's camera does not turn with it either).
         f32 p1Forward[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
         f32 side = dot(p1Forward, normal);
+        // ... and only with player 1 in the same 2D section: in a plane
+        // too, and that plane (a player 1 far away whose camera happens to
+        // look that way gave player 2 a picture from where player 1 is,
+        // and everything around player 2 was clipped: a Life Mushroom in
+        // one of Dreadnought's 2D sections did nothing for player 2).
+        const MarioActor* player1 = mpState()->player1;
+        f32 apart = (position[0] - player1->mPosition.x) * normal[0] + (position[1] - player1->mPosition.y) * normal[1] +
+                    (position[2] - player1->mPosition.z) * normal[2];
 
-        if (side <= -0.5f || side >= 0.5f) {
+        if ((side <= -0.5f || side >= 0.5f) && player1->getMario()->mMovementStates._37 && apart > -P2_PLANE_SAME &&
+            apart < P2_PLANE_SAME) {
             sameView = true;
             up[0] = context->mViewInv.mMtx[0][1];
             up[1] = context->mViewInv.mMtx[1][1];
