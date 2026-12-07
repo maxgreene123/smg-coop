@@ -24,6 +24,11 @@
  *     flight and the end of it (ToTarget, ToPlayerEnd) run with player 2 as
  *     "the player". A bit player 2 touches is marked as well. The count is
  *     shared (the game's).
+ *   - a Hungry Luma (TicoFat, TicoGalaxy) in feeding mode (player 1 near
+ *     it, or in its guidance area) reads Wii Remote 1's pointer and B.
+ *     Wii Remote 2's pointer on it counts too (through the camera of the
+ *     half it is in), and then Wii Remote 2's B feeds; the bit flies from
+ *     player 2's camera when that pointer is in player 2's half.
  * Without player 2 in play, all as the game does.
  */
 #include "kamek.h"
@@ -33,7 +38,11 @@
 #include "Game/MapObj/StarPiece.hpp"
 #include "Game/MapObj/StarPieceDirector.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerTarget.hpp"
 #include "Game/Util/EventUtil.hpp"
+#include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
@@ -195,3 +204,90 @@ static void shooterControl(StarPieceShooter* shooter) {
 }
 
 kmWritePointer(0x8058F518, shooterControl);
+
+/* --- feeding a Hungry Luma with Wii Remote 2 ------------------------------ */
+
+#define KPAD_B 0x0400
+
+// After TicoFat::updatePointing's question "is Wii Remote 1's pointer on
+// me?": Wii Remote 2's pointer on the Luma counts too.
+#define NO_DEPTH 99999.0f       // (the game's own value for "do not check the depth")
+#define POINTER_RADIUS 20.0f    // the pointer's own size, in pixels
+
+// Wii Remote 2's pointer is on the Luma. Not the game's question
+// (MR::isStarPointerPointing2P): that one says no while a Luma's meter
+// shows (the pointer's "star bit target" mode counts Wii Remote 2's
+// pointer out), and it checks the depth under the pointer, which is the
+// fed bits' on their way (the game drops that check for Wii Remote 1 while
+// the Luma eats). The Luma's pointer target is asked itself, through the
+// camera of the half the pointer is in, without the depth.
+static bool pointer2OnLuma(const LiveActor* luma) {
+    const StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[1];
+    bool other, pointed;
+
+    if (luma->mStarPointerTarget == nullptr || !controller->isInScreen()) {
+        return false;
+    }
+    other = mpPointerHalf(1) != mpState()->split.pointerHalf;
+    if (other) {
+        mpPointerCamera(1);
+    }
+    pointed = luma->mStarPointerTarget->isPointing(controller->mPastInfo.mPos, NO_DEPTH, POINTER_RADIUS);
+    if (other) {
+        mpPointerCamera(0);
+    }
+    return pointed;
+}
+
+static bool lumaPointed(const LiveActor* luma, bool player1Points) {
+    MpState* state = mpState();
+
+    state->feedPlayer2 = !player1Points && mpActivePlayer2() != nullptr && pointer2OnLuma(luma);
+    return player1Points || state->feedPlayer2;
+}
+
+// Replaces TicoFat::updatePointing's call of
+// MR::isStarPointerPointing1PWithoutCheckZ (while eating)...
+static bool lumaPointedEating(const LiveActor* luma, const char* strength, bool touch, bool noShoot) {
+    return lumaPointed(luma, MR::isStarPointerPointing1PWithoutCheckZ(luma, strength, touch, noShoot));
+}
+
+// ... and of MR::isStarPointerPointing (otherwise).
+static bool lumaPointedWaiting(const LiveActor* luma, s32 channel, bool touch, const char* strength) {
+    return lumaPointed(luma, MR::isStarPointerPointing(luma, channel, touch, strength));
+}
+
+kmCall(0x802908B4, lumaPointedEating);
+kmCall(0x802908CC, lumaPointedWaiting);
+
+// Replaces TicoFat::control's MR::testCorePadButtonB(0): the B of the Wii
+// Remote that points.
+static bool feederButtonB(s32 channel) {
+    if (mpState()->feedPlayer2) {
+        return (mpPadHold(1) & KPAD_B) != 0;
+    }
+    return MR::testCorePadButtonB(channel);
+}
+
+kmCall(0x8028FD7C, feederButtonB);
+
+// Replaces TicoFat::shootStarPiece's and TicoGalaxy::shootStarPiece's call
+// of MR::giftStarPieceToTarget: the bit starts beside the camera, player
+// 2's when Wii Remote 2 feeds from player 2's half.
+static bool giftFromFeeder(HitSensor* mouth, u32 count) {
+    MpState* state = mpState();
+    bool view = state->feedPlayer2 && mpPointerHalf(1) == 1 && !state->split.p2ViewSet;
+    bool given;
+
+    if (view) {
+        mpUsePlayer2View();
+    }
+    given = MR::giftStarPieceToTarget(mouth, count);
+    if (view) {
+        mpUsePlayer1View();
+    }
+    return given;
+}
+
+kmCall(0x80290270, giftFromFeeder);  // TicoFat::shootStarPiece
+kmCall(0x80291BA8, giftFromFeeder);  // TicoGalaxy::shootStarPiece

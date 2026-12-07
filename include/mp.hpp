@@ -296,6 +296,7 @@ struct MpState {
     f32 pointerProj[2][7];      // per half: the projection and viewport it was drawn with (GXGetProjectionv, GXGetViewportv)
     f32 pointerViewport[2][6];
     LiveActor* explainPlayer2;       // cutscenes.cpp: the InformationObserver, when its last explanation was asked for by player 2's update
+    bool feedPlayer2;       // starbits.cpp: the Hungry Luma running now is pointed at by Wii Remote 2 alone
 };
 
 inline MpState* mpState() {

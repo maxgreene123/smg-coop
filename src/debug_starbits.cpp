@@ -28,6 +28,17 @@
  * aimed at), `starbits bit` (the dropped bit: count, position, distance
  * from each player, going to a player, dead). starbits.cpp logs `star bit
  * ... goes to player 2` and `player 2 shoots a star bit from ... at ...`.
+ *
+ * MP_DEBUG_STARBITS_FEED (instead of the phases; EggStarGalaxy with
+ * MP_DEBUG_SCENARIO=2 has a Hungry Luma): the Hungry Luma nearest player 1
+ * is made hungry (as its talk does); from t=1200 player 1 is held 200
+ * beside it and player 2 in front of it as player 2's camera looks (700
+ * back, 600 to the left); from t=1300 the pointer of Wii
+ * Remote MP_DEBUG_STARBITS_FEED_WHO (default 2) is on the Luma in that
+ * player's half with B held. `feed` lines every 20 frames: bits the Luma
+ * still wants, the count, its "near" and "pointed" counters, who feeds.
+ * Fed by Wii Remote 2: `wants` and `count` fall together, `p2 feeds 1`.
+ * Ends at t=1600 (`test done: feed`).
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -40,9 +51,12 @@ void mpDebugStarbitsFrame(MpState*) {
 void mpDebugStarbitsInput() {
 }
 #else
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/LiveActor/LiveActorGroup.hpp"
 #include "Game/MapObj/StarPiece.hpp"
 #include "Game/MapObj/StarPieceDirector.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/NPC/TicoFat.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
@@ -133,8 +147,104 @@ static void logShot(MpDebug* debug, u32 t) {
              MR::isDead(piece), *reinterpret_cast< u32* >(&piece->_A4) == 0x7FC0B1D2);
 }
 
+#ifdef MP_DEBUG_STARBITS_FEED
+#ifndef MP_DEBUG_STARBITS_FEED_WHO
+#define MP_DEBUG_STARBITS_FEED_WHO 2
+#endif
+#define TICO_FAT_VTABLE 0x805A076C
+
+static void feedFrame(MpState* state) {
+    MpDebug* debug = &state->debug;
+    u32 t = debug->stageFrames;
+    MarioActor* p1 = state->player1;
+    MarioActor* p2 = state->player2;
+    TicoFat* luma = static_cast< TicoFat* >(debug->starbitsBit);
+    bool player2Feeds = MP_DEBUG_STARBITS_FEED_WHO == 2;
+    TVec3f forward, side, spot;
+    TVec2f screen;
+    bool onScreen;
+
+    debug->pointerAimSet = false;
+    if (p1 == nullptr || p2 == nullptr) {
+        return;
+    }
+    if (t == 1100) {
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        f32 best = 0.0f;
+        MR::addStarPiece(50);
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            f32 distance = actor->mPosition.squared(p1->mPosition);
+            if (*reinterpret_cast< u32* >(actor) == TICO_FAT_VTABLE && (luma == nullptr || distance < best)) {
+                luma = static_cast< TicoFat* >(actor);
+                best = distance;
+            }
+        }
+        debug->starbitsBit = luma;
+        if (luma == nullptr) {
+            OSReport("[mp] feed t=1100: no Hungry Luma in this scenario\n");
+        } else {
+            OSReport("[mp] feed t=1100: Hungry Luma at (%d %d %d) wants %ld, count %ld, dead %d\n", (int)luma->mPosition.x,
+                     (int)luma->mPosition.y, (int)luma->mPosition.z, luma->_1E0, MR::getStarPieceNum(), MR::isDead(luma));
+            if (MR::isDead(luma)) {
+                luma->appear();  // (it appears with the story)
+            }
+        }
+    }
+    if (t == 1600) {
+        mpDebugTestDone("feed");
+    }
+    if (luma == nullptr || t < 1200 || state->player2Parked) {
+        return;
+    }
+    luma->mStartEat = true;
+    state->landingFrames = 0;
+    // Player 2 in front of the Luma as their camera looks, the Luma to the
+    // right of them in the picture (clear of their body: the pointer reads
+    // depth); player 1 beside the Luma.
+    mpUsePlayer2View();
+    forward = MR::getCamZdir();
+    side = MR::getCamXdir();
+    mpUsePlayer1View();
+    spot = luma->mPosition;
+    spot -= forward * 700.0f;
+    spot -= side * 600.0f;
+    mpWarpPlayer(p2, spot);
+    spot = luma->mPosition;
+    spot += side * 200.0f;
+    mpWarpPlayer(p1, spot);
+    if (t < 1300) {
+        return;
+    }
+    if (player2Feeds) {
+        mpUsePlayer2View();
+    }
+    onScreen = MR::calcScreenPosition(&screen, luma->mPosition);
+    if (player2Feeds) {
+        mpUsePlayer1View();
+    }
+    debug->pointerAim[0] = screen.x;
+    debug->pointerAim[1] = screen.y;
+    debug->pointerAimSet = true;
+    debug->starbitsChannel = MP_DEBUG_STARBITS_FEED_WHO - 1;
+    debug->starbitsAim1Set = false;
+    if (t % 20 == 0) {
+        OSReport("[mp] feed t=%u: wants %ld, count %ld, near %ld pointed %ld | Wii Remote %d at (%d %d) on screen %d half %d | p2 feeds %d | nrv %p\n",
+                 t, luma->_1E0, MR::getStarPieceNum(), luma->_174, luma->_178, MP_DEBUG_STARBITS_FEED_WHO, (int)screen.x,
+                 (int)screen.y, onScreen, mpPointerHalf(MP_DEBUG_STARBITS_FEED_WHO - 1), state->feedPlayer2,
+                 luma->mSpine->getCurrentNerve());
+    }
+}
+#endif
+
 // Before the update.
 void mpDebugStarbitsFrame(MpState* state) {
+#ifdef MP_DEBUG_STARBITS_FEED
+    feedFrame(state);
+}
+
+static void phasesFrame(MpState* state) {
+#endif
     MpDebug* debug = &state->debug;
     u32 t = debug->stageFrames;
     MarioActor* p1 = state->player1;
@@ -270,6 +380,15 @@ void mpDebugStarbitsInput() {
             c->mInfo.mInScreen = false;
         }
     }
+#ifdef MP_DEBUG_STARBITS_FEED
+    {
+        u32* held = mpPadButtons(debug->starbitsChannel);  // B held on the feeding Wii Remote
+        if (held != nullptr) {
+            held[1] |= KPAD_B;
+        }
+        return;
+    }
+#endif
     if (phaseShoots(phase(t)) && t % 40 >= 20 && t % 40 < 24) {
         u32* words = mpPadButtons(debug->starbitsChannel);
         if (words != nullptr) {
