@@ -4,14 +4,14 @@
     python scripts/build.py [wbfs] [-D NAME[=VALUE]]...
     python scripts/build.py --check DIR [--src FILE]... [-D NAME[=VALUE]]...
 
-Compiles src/*.cpp with the CodeWarrior compiler Nintendo used for the game
+Compiles src/*.cpp and src/debug/*.cpp with the CodeWarrior compiler Nintendo used for the game
 (downloaded by Petari's build) against Petari's headers, then links the
 objects into the game's main.dol with Kamek, using Petari's symbol map for
 the game's functions. Outputs:
     build/main.dol       patched main.dol
     build/smg1/sys/main.dol   = build/main.dol, for Dolphin test boots
 With "wbfs": out/wbfs/<name> [RMGEMP]/RMGEMP.wbfs for USB Loader GX.
--D defines a preprocessor macro (debug options, see src/debug.cpp).
+-D defines a preprocessor macro (debug options, see src/debug/debug.cpp).
 --check DIR compiles and links into DIR only (objects and main.dol there;
 the extracted game is left alone), with --src adding sources (work in progress) to
 src/*.cpp: a way to check code without touching a game being played.
@@ -149,7 +149,10 @@ def check_sections(obj):
 def compile_all(defines, obj_dir=OBJ, extra=()):
     obj_dir.mkdir(parents=True, exist_ok=True)
     objects = []
-    for source in sorted((ROOT / "src").glob("*.cpp")) + [Path(e).resolve() for e in extra]:
+    # src/debug/ holds the scripted tests and other debug-only code: every
+    # file there compiles to nothing without its -D option.
+    sources = sorted((ROOT / "src").glob("*.cpp")) + sorted((ROOT / "src" / "debug").glob("*.cpp"))
+    for source in sources + [Path(e).resolve() for e in extra]:
         obj = obj_dir / (source.stem + ".o")
         compile_one(source, obj, defines)
         check_sections(obj)

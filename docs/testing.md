@@ -46,7 +46,7 @@ The release starts in split mode Auto (since 2026-12-06; it was 60 fps). Debug b
 
 One scripted test per build. The options in "Goes with any test" can be added to it.
 
-The header of `src/debug.cpp` lists most options, and each `src/debug_*.cpp` describes its own test frame by frame. This table is the full list (checked against `src/` at commit 9baa14f, plus `MP_DEBUG_STARBITS_FEED` of f3c50dc, 2026-12-06 evening). Not in `debug.cpp`'s header: `MP_DEBUG_APART`, `MP_DEBUG_AUTO`, `MP_DEBUG_GAPS` (in `debug_gaps.cpp`'s), `MP_DEBUG_STARBITS` (in `debug_starbits.cpp`'s), `MP_DEBUG_GLOW_OFF`, `MP_DEBUG_BAND_OFF`, `MP_DEBUG_RIDE_ALONG_BUBBLE`, `MP_DEBUG_NO_PLAYER2` and `MP_DEBUG_CIOS_MEM2` (in `debug_memory.cpp`'s).
+The header of `src/debug/debug.cpp` lists most options, and each `src/debug/debug_*.cpp` describes its own test frame by frame. This table is the full list (checked against `src/` at commit 9baa14f, plus `MP_DEBUG_STARBITS_FEED` of f3c50dc, 2026-12-06 evening). Not in `debug.cpp`'s header: `MP_DEBUG_APART`, `MP_DEBUG_AUTO`, `MP_DEBUG_GAPS` (in `debug_gaps.cpp`'s), `MP_DEBUG_STARBITS` (in `debug_starbits.cpp`'s), `MP_DEBUG_GLOW_OFF`, `MP_DEBUG_BAND_OFF`, `MP_DEBUG_RIDE_ALONG_BUBBLE`, `MP_DEBUG_NO_PLAYER2` and `MP_DEBUG_CIOS_MEM2` (in `debug_memory.cpp`'s).
 
 ### Goes with any test
 | Option | What it does | Where |

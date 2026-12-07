@@ -34,14 +34,14 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | The real-Wii checklist changes | `wii-first-session.md` (the first session) and `WIP.md`, "Real Wii checks" |
 | A task is found, finished or dropped | `WIP.md` |
 | A checklist row is tested | `checklist.md` (mark and note), `test-recipes.md` (the command and its pass lines) |
-| A debug option is added or changed | The header of `src/debug.cpp` or of its `src/debug_*.cpp`, and the option table in `testing.md` |
+| A debug option is added or changed | The header of `src/debug/debug.cpp` or of its `src/debug/debug_*.cpp`, and the option table in `testing.md` |
 | A session ends | `PLAN.md` ("Where we are"), `history.md` (a section with what was found) |
 | The user reports a bug | `history.md` ("Reported by the user"), and `WIP.md` while it is open |
 
 ## Conventions
 
 - Short plain sentences. No emoji.
-- File names of the mod without a path mean `src/` (`split.cpp` is `src/split.cpp`).
+- File names of the mod without a path mean `src/` (`split.cpp` is `src/split.cpp`). The debug sources (`debug.cpp`, `debug_*.cpp`: scripted tests and other debug-only code) are in `src/debug/` since 2026-12-06.
 - `t=` is always `MpState::debug.stageFrames`: frames since player 2 exists in the stage. Dumped frame numbers: frame ≈ t + 175 since 2026-12-06 (≈ t + 400 before; frame numbers written before then are about 225 too high for new runs).
 - Galaxy names in commands are the game's stage names (`EggStarGalaxy` is Good Egg). `research/bosses.md` has a list for the boss stages.
 - Status marks: ☐ untested, ✔ works, ✘ broken, ◐ partly.

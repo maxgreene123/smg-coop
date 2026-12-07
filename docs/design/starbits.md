@@ -52,6 +52,6 @@ The three nerve execute functions are `lwz r3,0(r4); b StarPiece::exeX`: the hoo
 
 No `LiveActor::movement` fast-path change needed: the star bit and shooter hooks are below it.
 
-## Test (`-D MP_DEBUG_STARBITS`, src/debug_starbits.cpp)
+## Test (`-D MP_DEBUG_STARBITS`, src/debug/debug_starbits.cpp)
 
 EggStarGalaxy. Star bits given; players put apart; Wii Remote 2's pointer on a point in front of player 2 in player 2's half, B held: shots logged with start and goal; then a bit placed near player 2 (far from player 1), Wii Remote 2's pointer on it: count +1, bit flies to player 2; controls with Wii Remote 1 in each half.

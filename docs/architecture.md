@@ -85,7 +85,7 @@ Need the original function after a `kmBranch`? Trampoline: replay its first inst
 | `profile.cpp` | `-D MP_PROFILE`: frame times in the pause menu, for a real Wii. Not in release. |
 | `debug*.cpp` | Scripted tests. Debug builds only. Table below. |
 
-Debug files (options and what each test does: [testing.md](testing.md)):
+Debug files, in `src/debug/` (options and what each test does: [testing.md](testing.md)). Each compiles to nothing without its `-D` option; `scripts/build.py` compiles `src/*.cpp` and `src/debug/*.cpp`:
 
 | File | Job |
 |---|---|

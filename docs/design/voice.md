@@ -87,7 +87,7 @@ With the swap (`research/eggstar-swap.txt`): `10000 by p2 ... port 20`, `10009 b
 ## 4. Files in this sandbox
 
 - `src/voice.cpp`: debug only (`#ifdef MP_DEBUG_VOICE`). It contains the ARAM walk (t=10, t=1450), the bank 34 arc states, the scripted voices (t=1300-1420), the `switchToLuigi` replacement with logs (0x80027024, `kmBranch`) and the `noteOn` wrapper (0x80033568, `kmCall`). `MP_DEBUG_VOICE_SWAP` is the hang demonstration. The release build compiles none of it.
-- `src/debug.cpp`: calls `mpDebugVoiceFrame` under `MP_DEBUG_VOICE`.
+- `src/debug/debug.cpp`: calls `mpDebugVoiceFrame` under `MP_DEBUG_VOICE`.
 - `research/`: `yaz0.py`, `baa.py` (reads `SMR.baa`'s wave systems), `budget2.py` / `budget.txt` (ARAM per stage), `aram-sweep.sh` and `aram/` (measured runs), and the logs quoted above.
 - No `MpState` fields, no release hooks. Release `--check`: 0xb4c0 (46.3 KB), the same as before.
 - Regression (`MP_DEBUG_FEATURES` + `MP_DEBUG_VOICE`, EggStarGalaxy): all six steps pass, 0 errors (`research/eggstar-features-voice.txt`). Every ARAM sweep run had 0 errors and player 2 joined.

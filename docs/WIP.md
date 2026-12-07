@@ -18,9 +18,9 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 
 | # | What | Where | Notes |
 |---|---|---|---|
-| 11 | Hazard test: the `down` counter misses a death | `src/debug_hazards.cpp` | Melty Molten: `hazard RESULT FireBar: ... down 0` while player 2 went down at t≈1393 (`player 2 down: respawning at partner`). Bookkeeping in the test only. |
-| 12 | Area test 5 (invisible wall) in Melty Molten | `src/debug_areas.cpp` | Spoiled by player 2's lava fall on joining (fixed since); its box is in the lava sea, so the burn hop may carry player 2 out. Rerun, or use a wall away from lava. Area test 6 passes in Melty Molten since the fix and in `KoopaBattleVs1Galaxy`. |
-| 35 | Pause recipe and the default split mode | `src/debug.cpp` | The pause test assumed a 60 fps start. Since the default is Auto, its documented lines need `-D MP_DEBUG_SPLIT=2` (test-recipes.md). Without it: Off at t=1461, 30 fps at t=1491, 60 fps at t=1761. Any other test that needs 60 fps should pass `-D MP_DEBUG_SPLIT=2`. |
+| 11 | Hazard test: the `down` counter misses a death | `src/debug/debug_hazards.cpp` | Melty Molten: `hazard RESULT FireBar: ... down 0` while player 2 went down at t≈1393 (`player 2 down: respawning at partner`). Bookkeeping in the test only. |
+| 12 | Area test 5 (invisible wall) in Melty Molten | `src/debug/debug_areas.cpp` | Spoiled by player 2's lava fall on joining (fixed since); its box is in the lava sea, so the burn hop may carry player 2 out. Rerun, or use a wall away from lava. Area test 6 passes in Melty Molten since the fix and in `KoopaBattleVs1Galaxy`. |
+| 35 | Pause recipe and the default split mode | `src/debug/debug.cpp` | The pause test assumed a 60 fps start. Since the default is Auto, its documented lines need `-D MP_DEBUG_SPLIT=2` (test-recipes.md). Without it: Off at t=1461, 30 fps at t=1491, 60 fps at t=1761. Any other test that needs 60 fps should pass `-D MP_DEBUG_SPLIT=2`. |
 
 ## Written, not tested
 

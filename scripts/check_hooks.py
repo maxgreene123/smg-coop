@@ -66,9 +66,11 @@ hook = re.compile(r"^\s*(kmBranch|kmCall|kmWritePointer|kmWrite32)\((0x[0-9A-Fa-
 include_debug = "--all" in sys.argv
 bad = 0
 n = 0
-for src in sorted(Path(next((a for a in sys.argv[1:] if not a.startswith("--")), str(ROOT / "src"))).glob("*.cpp")):
-    if src.name.startswith("debug") and not include_debug:
-        continue
+src_dir = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), str(ROOT / "src")))
+sources = sorted(src_dir.glob("*.cpp"))
+if include_debug:
+    sources += sorted((src_dir / "debug").glob("*.cpp"))
+for src in sources:
     for lineno, text in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
         m = hook.match(text)
         if not m:

@@ -124,7 +124,7 @@ Partly passed when written (the camera bug is fixed since: a camera held in by w
 
 | Test | Stage | Options | Until | Frames | Limit | What a pass shows |
 |---|---|---|---|---|---|---|
-| Area tests | see `src/debug_areas.cpp` | `-D MP_DEBUG_AREAS=1..7` | `test done: areas N` | 0 | 110 | the `[mp] areas` lines say what to expect |
+| Area tests | see `src/debug/debug_areas.cpp` | `-D MP_DEBUG_AREAS=1..7` | `test done: areas N` | 0 | 110 | the `[mp] areas` lines say what to expect |
 | Flip panel | EggStarGalaxy | `-D MP_DEBUG_AREAS=4` | `test done: areas 4` | 0 | 100 | `flip panel ... p2 on it 1, nerve changed 1`; later `collapsing tile ... nerve changed 1` |
 | Fire bar | KoopaBattleVs1Galaxy or HellProminenceGalaxy | `-D MP_DEBUG_AREAS=6` | `test done: areas 6` | 0 | 110 | `areas: 16 fire bars` (1 in HellProminenceGalaxy); `p2 life 2` within a few frames of t=1000 (t=1002, 12368 from player 1; t=1003 in HellProminenceGalaxy), p2 `life 2` and p1 `life 3 pending 0` on every `areas` line to t=1140. In HellProminenceGalaxy only since the fly-in landing fix (2026-12-06): before it, player 2 fell into the lava on joining and was still invincible at t=1000 |
 | Hazards in Melty Molten | HellProminenceGalaxy | `-D MP_DEBUG_HAZARD` | `test done: hazard` | 0 | 210 | `hazard: FireBar ...`, `hazard: LavaGeyser ...` (no LavaProminenceTriple: none in this stage has its "attack" sensor); `hazard RESULT FireBar: held p2 touched 174 frames, hit 2 ... \| other p1 touched 0, hit 0`; `hazard RESULT LavaGeyser: held p2 touched 269 frames, hit 2, down 1 ... \| other p1 touched 0, hit 0`; `hazard t=2440: all hazards tested`; errors 0. Run before the fly-in landing fix (player 2 began at life 2); the FireBar line's `down 0` misses a death (WIP) |

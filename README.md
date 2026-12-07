@@ -103,7 +103,7 @@ In the repository:
 
 | Path | What |
 |---|---|
-| `src/` | The mod. C++, CodeWarrior GC/3.0a3, Petari headers. One file per behaviour (table in `docs/architecture.md`). `debug*.cpp`: scripted tests, debug builds only. |
+| `src/` | The mod. C++, CodeWarrior GC/3.0a3, Petari headers. One file per behaviour (table in `docs/architecture.md`). `src/debug/`: scripted tests and other debug-only code (debug builds only). |
 | `include/mp.hpp` | Shared state (`MpState`), memory layout, declarations. |
 | `include/kamek.h` | Kamek hook macros. |
 | `include/petari.hpp` | Makes Petari's headers fit the mod (nerve objects declared, not defined). |

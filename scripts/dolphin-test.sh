@@ -10,12 +10,12 @@
 #   scripts/dolphin-test.sh run SECONDS
 #       Boot the extracted game in build/smg1, which holds the current mod
 #       build (python scripts/build.py), for SECONDS, then stop. Debug builds
-#       can jump straight into a galaxy (src/debug.cpp), so no save states.
+#       can jump straight into a galaxy (src/debug/debug.cpp), so no save states.
 #       Set FRAMES=0 to skip dumping frames (dumping slows emulation down).
 #       Set UNTIL='regex' to stop as soon as a log line matches (grep -E),
 #       for example UNTIL='test done': every scripted debug test logs
 #       "[mp] test done: <name>" at its end, and -D MP_DEBUG_END=N logs
-#       "[mp] test done: t=N" (src/debug.cpp). SECONDS is then the upper
+#       "[mp] test done: t=N" (src/debug/debug.cpp). SECONDS is then the upper
 #       limit. Dolphin runs SETTLE more seconds (default 1) after the match,
 #       so the frames up to it are dumped. The last line printed says why
 #       the run stopped.
