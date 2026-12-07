@@ -100,6 +100,9 @@ kmCall(0x80200AE8, addBothCharacters);  // InvincibleMario
 static void setPlayerSwingPermission(bool permission) {
     MpState* state = mpState();
 
+#ifdef MP_DEBUG
+    OSReport("[mp] spin permission %d (t=%u)\n", permission, state->debug.stageFrames);
+#endif
     MarioAccess::getPlayerActor()->_EEB = permission;
     if (state->player1 != nullptr) {
         state->player1->_EEB = permission;

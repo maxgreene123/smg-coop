@@ -1100,9 +1100,14 @@ void mpDebugFrame() {
         return;
     }
     state->debug.stageFrames++;
-    if (state->debug.stageFrames == 10) {
+    if (state->debug.stageFrames >= 10) {
         // Debug runs have no save: give both players the spin (story-locked).
-        MR::setPlayerSwingPermission(true);
+        // Every frame: without the save's spin event the game takes it away
+        // again when the scene's start sequence runs (about t=127), and
+        // player 2's follows player 1's (powerups.cpp).
+        if (state->player1 != nullptr) {
+            state->player1->_EEB = true;
+        }
         state->player2->_EEB = true;
     }
 #ifdef MP_DEBUG_TRAVEL

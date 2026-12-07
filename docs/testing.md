@@ -13,6 +13,7 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Load galaxies one after another | `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` (each stops at t=2400 or END; SECONDS is the limit, default 150; results in `build/sweep/GALAXY/`) |
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
+| Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. Nine release hooks are flagged and known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/research/wii.md`) |
 | Wii image (only when the user asks, and no Dolphin has it open) | `python scripts/build.py wbfs` |
 
 Every build copies `build/main.dol` into `build/smg1/sys/main.dol`: the extracted game always holds the last build, and a test run boots it. After a test run that is a debug build. `wbfs` compiles first and refuses `-D` options (except `MP_PROFILE`), so a Wii image is always a release build.

@@ -13,7 +13,6 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 | 32 | Player 2's first transformation: small leftovers | `src/cutscenes.cpp` | The split stays and player 1 is held (done, features.md). Left: `MR::zoomInTargetGameCamera` / `zoomOut` from player 2's transformation still zoom player 1's camera slightly. The window says "Bee Mario" (the game's message). |
 | 33 | A shell Luigi holds looks by Mario's water state | | `JetTurtle::exeThrowWait` reads `MR::isPlayerInWaterMode()`: the swim or carry animation and the bubbles follow Mario. Cosmetic. |
 | 34 | Cannon for player 2: limits | `src/cannon.cpp`, `src/respawn.cpp` | A shot that hits nothing is killed after 360 frames (the game's rule); the respawn at player 1 can let the cannon's let-go jump push player 2 off an edge. No aim view with split "Off" (he aims through player 1's camera). His half keeps player 1's field of view (the game's aim camera narrows to 40), so one pointer spot aims a little differently for each player. No "aim with the pointer" guidance for player 2. |
-| 27 | Luigi's voice | `docs/design/voice.md` | Not safe as asked: the second voice does not fit the audio memory in most stages, and a stage that runs out hangs while loading. Waiting for the user to pick one of the options in the design note (load it only where it fits; raise player 2's voice pitch; or leave it). |
 
 ## Test code
 

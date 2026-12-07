@@ -1,5 +1,7 @@
 # Player 2's own voice: investigation (sandbox `voice`, 2026-12-06)
 
+Decision (user, 2026-12-06): **Luigi gets no voice of his own.** The text boxes of his talks are enough. The options at the end of this note are not taken.
+
 Verdict: **not safe; not implemented.** Loading the second character's voice
 does not fit the game's audio memory in most stages (in about 30 of the
 roughly 45 stage sound sets it is 70-740 KB short). Where it does not fit, the
