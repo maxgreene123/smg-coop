@@ -36,7 +36,7 @@ static void updateFrame(GameSystem* system) {
 #endif
     if (!state->bootLogged) {
         state->bootLogged = true;
-        OSReport("[mp] multiplayer mod loaded\n");
+        mpLog("[mp] multiplayer mod loaded\n");
     }
     mpDebugFrame();
     mpSplitBeforeUpdate();

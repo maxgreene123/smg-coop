@@ -53,7 +53,7 @@ static void joinFlight(ScenarioStarter* starter, MarioActor* player2) {
     player2->beginRush();
     mpLeavePlayer2(&saved);
     state->player2FlyIn = true;
-    OSReport("[mp] player 2 flies in with player 1\n");
+    mpLog("[mp] player 2 flies in with player 1\n");
 }
 
 // ScenarioStarter's vtable entry for receiveOtherMsg.
@@ -127,7 +127,7 @@ void mpGuardLanding(MarioActor* player2, MarioActor* player1) {
     pos -= gravity * LANDING_ABOVE;
     mpWarpPlayer(player2, pos);
     state->landingFrames = 0;
-    OSReport("[mp] player 2 missed the landing spot: put above player 1\n");
+    mpLog("[mp] player 2 missed the landing spot: put above player 1\n");
 }
 
 static void endFlight() {
@@ -136,7 +136,7 @@ static void endFlight() {
     state->player2FlyIn = false;
     state->player2Parked = false;
     state->landingFrames = LANDING_FRAMES;
-    OSReport("[mp] player 2 joins\n");
+    mpLog("[mp] player 2 joins\n");
 }
 
 // The end of the flight (ScenarioStarter::exeRailMove's

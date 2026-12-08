@@ -255,7 +255,7 @@ static bool start(TalkDirector* director, TalkMessageCtrl* ctrl, bool noCheck, b
         state->talkBusy = true;
         state->talkPlayer2 = player2Talk;
         if (player2Talk) {
-            OSReport("[mp] player 2 talks\n");
+            mpLog("[mp] player 2 talks\n");
         }
     }
     return result;

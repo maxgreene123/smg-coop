@@ -20,23 +20,70 @@
 #       so the frames up to it are dumped. The last line printed says why
 #       the run stopped.
 #       Output: build/dolphin-user/Logs/dolphin.log, build/dolphin-user/Dump/Frames/
+#       Refuses to start while a Dolphin of the user's runs (CLAUDE.md, hard
+#       rule 1): the last line is then "stopped: the user's Dolphin is running".
+#   scripts/dolphin-test.sh busy
+#       List the user's Dolphin processes (any Dolphin whose command line does
+#       not name a dolphin-user test profile). Exit status 1 when there is one.
+#
+# Works on Windows (Git Bash) and on Linux (docs/linux.md).
 set -e
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 user="$repo/build/dolphin-user"
-dolphin=${DOLPHIN:-"/c/Program Files/Dolphin/Dolphin.exe"}
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+*) windows=0 ;;
+esac
+if [ "$windows" = 1 ]; then
+	dolphin=${DOLPHIN:-"/c/Program Files/Dolphin/Dolphin.exe"}
+	save_default="$APPDATA/Dolphin Emulator/Wii/title/00010000/524d4745/data"
+else
+	dolphin=${DOLPHIN:-dolphin-emu}
+	save_default="${XDG_DATA_HOME:-$HOME/.local/share}/dolphin-emu/Wii/title/00010000/524d4745/data"
+fi
 # Test boots run the extracted game (build/smg1), which scripts/build.py
 # updates with every build, so tests need no WBFS rebuild. Dolphin reads
 # its ID (RMGE01) from the extracted disc header.
 game_dir_dol="$repo/build/smg1/sys/main.dol"
-save_src=${SMG1_SAVE:-"$APPDATA/Dolphin Emulator/Wii/title/00010000/524d4745/data"}
+save_src=${SMG1_SAVE:-"$save_default"}
 
-win() { cygpath -w "$1"; }
+# A path as Dolphin wants it.
+win() {
+	if [ "$windows" = 1 ]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
+}
+
+# Linux: "PID command line" of every running Dolphin.
+linux_dolphins() {
+	for p in $(pgrep -x "$(basename "$dolphin")" 2> /dev/null); do
+		printf '%s %s\n' "$p" "$(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null)"
+	done
+}
+
+# The user's Dolphin processes: every Dolphin that does not run a test
+# profile (a main or sandbox build/dolphin-user). One line each.
+user_dolphins() {
+	if [ "$windows" = 1 ]; then
+		powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
+			Where-Object { \$_.CommandLine -notmatch 'dolphin-user' } |
+			ForEach-Object { '{0} {1}' -f \$_.ProcessId, \$_.CommandLine }" 2> /dev/null | tr -d '\r'
+	else
+		linux_dolphins | grep -v dolphin-user || true
+	fi
+}
 
 # Stop the Dolphin processes using this harness's user folder, and no
 # others (the user may be playing in another Dolphin at the same time).
 # Prints how many it stopped.
 stop_harness_dolphin() {
+	if [ "$windows" != 1 ]; then
+		n=0
+		for p in $(linux_dolphins | grep -F -- "$user " | cut -d' ' -f1); do
+			kill -9 "$p" 2> /dev/null && n=$((n + 1))
+		done
+		echo "$n"
+		return
+	fi
 	powershell -NoProfile -Command "\$n = 0; Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
 		Where-Object { \$_.CommandLine -like '*$(win "$user") *' } |
 		ForEach-Object { Stop-Process -Id \$_.ProcessId -Force; \$n++ }; \$n" 2> /dev/null | tr -d "[:space:]" || true
@@ -138,6 +185,11 @@ setup() {
 	[BalanceBoard]
 	Source = 0
 	EOF
+	# Linux has no DInput: the X11 device (its key names differ in places, so
+	# some keys above stay unbound there; scripted tests need none of them).
+	if [ "$windows" != 1 ]; then
+		sed -i 's|^Device = .*|Device = XInput2/0/Virtual core pointer|' "$user/Config/WiimoteNew.ini"
+	fi
 	echo "created $user"
 }
 
@@ -145,7 +197,17 @@ case "$1" in
 setup)
 	setup
 	;;
+busy)
+	found=$(user_dolphins)
+	[ -z "$found" ] && { echo "no Dolphin of the user's is running"; exit 0; }
+	echo "$found"
+	exit 1
+	;;
 run)
+	if [ -n "$(user_dolphins)" ]; then
+		echo "stopped: the user's Dolphin is running"
+		exit 3
+	fi
 	[ -d "$user" ] || setup
 	# Profiles made before Wii Remote 2's IR was hidden (see setup).
 	if ! grep -q '^IR/Hide' "$user/Config/WiimoteNew.ini"; then
@@ -179,11 +241,15 @@ run)
 		set -- "$@" -C "$setting"
 	done
 	set -- "$@" -e "$(win "$game_dir_dol")"
-	"$dolphin" "$@" &
-	pid=$!
 	# Lowest CPU priority, so a test never slows down a game being played.
+	if [ "$windows" = 1 ]; then
+		"$dolphin" "$@" &
+	else
+		nice -n 19 "$dolphin" "$@" > /dev/null 2>&1 &
+	fi
+	pid=$!
 	sleep 2
-	powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
+	[ "$windows" != 1 ] || powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
 		Where-Object { \$_.CommandLine -like '*$(win "$user")*' } |
 		ForEach-Object { (Get-Process -Id \$_.ProcessId).PriorityClass = 'Idle' }" > /dev/null 2>&1 || true
 	# Until the time limit, or sooner: a log line matches UNTIL (looked for
@@ -211,7 +277,7 @@ run)
 	echo "stopped: $stopped"
 	;;
 *)
-	sed -n '2,22p' "$0"
+	sed -n '2,29p' "$0"
 	exit 1
 	;;
 esac

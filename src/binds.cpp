@@ -157,7 +157,7 @@ void mpDropBind(MarioActor* actor) {
     if (isPlayer2) {
         mpLeavePlayer2(&saved);
     }
-    OSReport("[mp] player %d lets go\n", isPlayer2 ? 2 : 1);
+    mpLog("[mp] player %d lets go\n", isPlayer2 ? 2 : 1);
 }
 
 // Replaces MarioActor::addRushSensor, which lists the objects a player can

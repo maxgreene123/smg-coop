@@ -225,7 +225,7 @@ void mpSitOut(const char* what) {
     }
     mpParkPlayer2(state->player2);
     state->player1LandedFrames = 0;
-    OSReport("[mp] player 2 sits out the %s\n", what);
+    mpLog("[mp] player 2 sits out the %s\n", what);
 }
 
 // Replaces DemoDirector::startDemo's call to
@@ -278,7 +278,7 @@ static bool startCelebration(MarioActor* partner, s32 index) {
     MR::startBckPlayer("PowerStarGet", static_cast< s32 >(0));
     mpLeavePlayer2(&saved);
     state->celebrating = partner;
-    OSReport("[mp] player %d celebrates the star too\n", index + 1);
+    mpLog("[mp] player %d celebrates the star too\n", index + 1);
     return true;
 }
 
@@ -319,7 +319,7 @@ static void startStarGet(bool grandStar) {
         MR::forceDeleteEffectAll(player1);
         MR::invalidateHitSensors(player1);
         state->player1Parked = true;
-        OSReport("[mp] player 2 takes the star: player 1 sits out the star get\n");
+        mpLog("[mp] player 2 takes the star: player 1 sits out the star get\n");
     }
 }
 

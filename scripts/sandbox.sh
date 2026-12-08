@@ -13,13 +13,26 @@
 #                                     yourself: its junctions lead to shared folders)
 set -e
 repo=$(cd "$(dirname "$0")/.." && pwd)
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+*) windows=0 ;;
+esac
 win() { cygpath -w "$1"; }
+# On Linux a symbolic link does a junction's work (docs/linux.md).
 junction() {
+	if [ "$windows" != 1 ]; then
+		ln -s "$2" "$1"
+		return
+	fi
 	powershell -NoProfile -Command "New-Item -ItemType Junction -Path '$(win "$1")' -Target '$(win "$2")' | Out-Null"
 }
 
 # Delete a junction itself, never what it points to.
 unlink_junction() {
+	if [ "$windows" != 1 ]; then
+		[ ! -L "$1" ] || rm "$1"
+		return
+	fi
 	powershell -NoProfile -Command "\$p = '$(win "$1")'; if ((Test-Path \$p) -and (Get-Item \$p -Force).LinkType -eq 'Junction') { [System.IO.Directory]::Delete(\$p, \$false) }"
 }
 

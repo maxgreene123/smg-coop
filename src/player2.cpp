@@ -120,7 +120,7 @@ static void unparkPlayer2(MarioActor* player2, MarioActor* player1) {
     player2->_482 = false;
     MR::validateHitSensors(player2);
     mpState()->player2Parked = false;
-    OSReport("[mp] player 2 joins\n");
+    mpLog("[mp] player 2 joins\n");
 }
 
 // Player 1 plays again (after the stage intro, travel, a cutscene): on the
@@ -350,7 +350,7 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     state->standFrames[1] = 0;
     mpLivesStageStart();
     state->player2 = player2;
-    OSReport("[mp] player 2 %p created next to player 1 %p in %s\n", player2, player1, MR::getCurrentStageName());
+    mpLog("[mp] player 2 %p created next to player 1 %p in %s\n", player2, player1, MR::getCurrentStageName());
 }
 
 kmCall(0x802AED48, initPlayers);

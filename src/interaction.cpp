@@ -128,7 +128,7 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
         result = host->receiveMessage(msg, sender, receiver);
         if (result && from == state->player1) {
             mpParkPlayer2(player2);
-            OSReport("[mp] player 2 rides along on player 1's ride\n");
+            mpLog("[mp] player 2 rides along on player 1's ride\n");
         }
         return result;
     }

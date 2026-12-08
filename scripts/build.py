@@ -19,9 +19,11 @@ src/*.cpp: a way to check code without touching a game being played.
 Needs: Petari cloned and built once (python configure.py --version RMGE01;
 ninja) in Petari/, the game's DATA partition extracted to build/smg1 and an
 untouched copy of its sys/main.dol at build/main.orig.dol.
+Runs on Windows and on Linux (docs/linux.md).
 """
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import struct
@@ -54,11 +56,23 @@ GAME_ID = "RMGEMP"
 GAME_NAME = "Super Mario Galaxy Multiplayer"
 WBFS = ROOT / "out" / "wbfs" / f"{GAME_NAME} [{GAME_ID}]" / f"{GAME_ID}.wbfs"
 
+# Windows and Linux (docs/linux.md). CodeWarrior and sjiswrap are Windows
+# programs everywhere: on Linux they run under wibo, which Petari's own
+# build downloads next to them. The other tools have native builds.
+WINDOWS = sys.platform == "win32"
+EXE = ".exe" if WINDOWS else ""
+WRAPPER = [] if WINDOWS else [PETARI / "build" / "tools" / "wibo"]
 COMPILER = PETARI / "build" / "compilers" / "GC" / "3.0a3" / "mwcceppc.exe"
 SJISWRAP = PETARI / "build" / "tools" / "sjiswrap.exe"
-OBJDUMP = PETARI / "build" / "binutils" / "powerpc-eabi-objdump.exe"
-KAMEK = ROOT / "tools" / "kamek" / "Kamek.exe"
-WIT = next((ROOT / "tools" / "wit").glob("*/bin/wit.exe"), None)
+OBJDUMP = PETARI / "build" / "binutils" / f"powerpc-eabi-objdump{EXE}"
+KAMEK = ROOT / "tools" / "kamek" / f"Kamek{EXE}"
+WIT = next((ROOT / "tools" / "wit").glob(f"*/bin/wit{EXE}"), None) or shutil.which("wit")
+
+
+def tool_path(path):
+    """A path as CodeWarrior gets it. Under wibo: relative to the project
+    folder (the commands run there), as in Petari's own build."""
+    return str(path) if WINDOWS else os.path.relpath(path, ROOT)
 
 # The game code's flags from Petari's configure.py (GC/3.0a3), except:
 # no small-data sections (Kamek links absolute addresses), read-only
@@ -71,12 +85,12 @@ CFLAGS = [
     "-rostr", "-enc", "SJIS", "-sdata", "0", "-sdata2", "0",
     "-d", "VERSION=1", "-d", "RMGJ01=0", "-d", "RMGE01=1", "-d", "RMGP01=2",
     "-d", "RMGK01=3", "-d", "SHIELD=4",
-    "-i", str(ROOT / "include"),
-    "-i", str(PETARI / "include"),
-    "-i", str(PETARI / "src"),
+    "-i", tool_path(ROOT / "include"),
+    "-i", tool_path(PETARI / "include"),
+    "-i", tool_path(PETARI / "src"),
 ] + [arg for lib in ("JSystem", "MSL_C++", "MSL_C", "RVLFaceLib", "RVL_SDK", "Runtime", "nw4r")
-     for arg in ("-i", str(PETARI / "libs" / lib / "include"))] + [
-    "-i", str(PETARI / "build" / "RMGE01" / "include"),
+     for arg in ("-i", tool_path(PETARI / "libs" / lib / "include"))] + [
+    "-i", tool_path(PETARI / "build" / "RMGE01" / "include"),
 ]
 
 
@@ -105,7 +119,7 @@ def externals():
 
 def compile_one(source, obj, defines):
     flags = CFLAGS + [arg for d in defines for arg in ("-d", d)]
-    cmd = [str(c) for c in (SJISWRAP, COMPILER, *flags, "-c", source, "-o", obj)]
+    cmd = [str(c) for c in (*WRAPPER, SJISWRAP, COMPILER, *flags, "-c", tool_path(source), "-o", tool_path(obj))]
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace")
     # CodeWarrior prints one block per message, naming the file ("In:")
     # only when it changes. Petari's headers warn a lot (e.g. unions with

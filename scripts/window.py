@@ -11,6 +11,9 @@ never saves it itself. This writes that entry for the display with the most
 pixels (the 4K monitor rather than the 1080p one), near its top-left corner;
 with a single display it removes the entry (Windows' default place).
 Prints the position, or "default".
+
+Windows only. On Linux it removes the entry and prints "default": the window
+manager places the window (docs/linux.md).
 """
 import ctypes
 import struct
@@ -25,6 +28,8 @@ FRAME = (8, 31, 8, 8)     # a window's border: left, top, right, bottom
 
 def displays():
     """(pixels, left, top, width, height, scale) per display, physical pixels."""
+    if sys.platform != "win32":
+        return []
     user32, shcore = ctypes.windll.user32, ctypes.windll.shcore
     shcore.SetProcessDpiAwareness(2)  # per-monitor: real pixels, not this process's view
     found = []

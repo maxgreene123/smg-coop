@@ -80,10 +80,10 @@ static bool catchDeath(const LiveActor* actor) {
             if (index == 0) {
                 return false;  // player 1 out of lives: the game's miss
             }
-            OSReport("[mp] player 2 down with no lives left: out for this stage\n");
+            mpLog("[mp] player 2 down with no lives left: out for this stage\n");
             return true;  // player 2 sits out (player2.cpp parks them)
         }
-        OSReport("[mp] player %d down: respawning at partner\n", index + 1);
+        mpLog("[mp] player %d down: respawning at partner\n", index + 1);
     }
     state->respawnPending[index] = true;
     return true;

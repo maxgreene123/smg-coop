@@ -1,7 +1,7 @@
 /* Player 2 in a cannon (MarioLauncher).
  *
  * A player walking into a cannon is bound to it (binds.cpp lets player 2
- * in; one player in a cannon at a time). The cannon then runs as player
+ * in). The cannon then runs as player
  * 2's like any bind: its logic and messages with player 2 as "the player"
  * (A and B read Wii Remote 2), its event cameras (the aim camera, the
  * flight camera) and camera resets and shakes kept off the game's camera

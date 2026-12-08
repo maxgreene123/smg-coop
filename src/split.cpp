@@ -347,6 +347,14 @@ static inline f32 clamp(f32 x, f32 lo, f32 hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
+// The way player 1's camera looks (its -Z axis): the CameraContext holds
+// player 1's view here.
+static void player1Forward(f32* forward, const CameraContext* context) {
+    forward[0] = -context->mViewInv.mMtx[0][2];
+    forward[1] = -context->mViewInv.mMtx[1][2];
+    forward[2] = -context->mViewInv.mMtx[2][2];
+}
+
 // How far behind and how high above player 1 (the point the camera looks
 // at) player 1's camera is: the CameraContext holds player 1's view here.
 static void player1CameraOffset(f32* back, f32* height, const CameraContext* context) {
@@ -498,8 +506,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         // pictures match); else from the side this camera is on already,
         // and "up" does not turn over when gravity flips (walking on the
         // ceiling: the game's camera does not turn with it either).
-        f32 p1Forward[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
-        f32 side = dot(p1Forward, normal);
+        f32 p1Forward[3];
+        f32 side;
         // ... and only with player 1 in the same 2D section: in a plane
         // too, and that plane (a player 1 far away whose camera happens to
         // look that way gave player 2 a picture from where player 1 is,
@@ -509,6 +517,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         f32 apart = (position[0] - player1->mPosition.x) * normal[0] + (position[1] - player1->mPosition.y) * normal[1] +
                     (position[2] - player1->mPosition.z) * normal[2];
 
+        player1Forward(p1Forward, context);
+        side = dot(p1Forward, normal);
         if ((side <= -0.5f || side >= 0.5f) && player1->getMario()->mMovementStates._37 && apart > -P2_PLANE_SAME &&
             apart < P2_PLANE_SAME) {
             sameView = true;
@@ -536,10 +546,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     if (cut) {
         copy(split->p2Up, up);
         if (!split->p2CameraValid) {
-            // Start looking the way player 1's camera looks (its -Z axis).
-            split->p2Forward[0] = -context->mViewInv.mMtx[0][2];
-            split->p2Forward[1] = -context->mViewInv.mMtx[1][2];
-            split->p2Forward[2] = -context->mViewInv.mMtx[2][2];
+            // Start looking the way player 1's camera looks.
+            player1Forward(split->p2Forward, context);
         }
     } else {
         ease(split->p2Up, up, P2_UP_FOLLOW);
@@ -554,7 +562,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         // Held close by a wall for a while: turn towards the way player
         // 1's camera looks (the game's camera has a clear view from its
         // side), until the wall lets go.
-        f32 p1Forward[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
+        f32 p1Forward[3];
+        player1Forward(p1Forward, context);
         ease(split->p2Forward, p1Forward, P2_BLOCKED_TURN);
     }
     split->p2Plane = plane;
@@ -720,7 +729,7 @@ static bool autoEveryFrame(MpSplit* split) {
 #endif
     if (split->fallbackFrames != 0) {
         if (--split->fallbackFrames == 0) {
-            OSReport("[mp] split: back to 60 fps\n");
+            mpLog("[mp] split: back to 60 fps\n");
         }
         return false;
     }
@@ -732,7 +741,7 @@ static bool autoEveryFrame(MpSplit* split) {
     if (split->slowScore >= AUTO_SLOW_LIMIT) {
         split->slowScore = 0;
         split->fallbackFrames = AUTO_FALLBACK_FRAMES;
-        OSReport("[mp] split: slow frames, 30 fps for a while\n");
+        mpLog("[mp] split: slow frames, 30 fps for a while\n");
         return false;
     }
     return true;

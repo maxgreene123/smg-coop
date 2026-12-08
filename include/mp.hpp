@@ -20,7 +20,7 @@
 #include <JSystem/JGeometry/THex.hpp>
 
 #define MP_CODE_ADDR 0x806C0000
-#define MP_RELEASE_STATE_ADDR 0x806D0000  // 64 KB of code: the limit for release builds (57 KB used)
+#define MP_RELEASE_STATE_ADDR 0x806D0000  // 64 KB of code: the limit for release builds (the build prints the size)
 #define MP_DEBUG_STATE_ADDR 0x806D4000    // debug builds (Dolphin test runs only): 80 KB, room for a scripted test
 #ifdef MP_DEBUG
 #define MP_STATE_ADDR MP_DEBUG_STATE_ADDR
@@ -28,6 +28,16 @@
 #define MP_STATE_ADDR MP_RELEASE_STATE_ADDR
 #endif
 #define MP_ARENA_LO (MP_STATE_ADDR + 0x1000)  // 4 KB of state (boot.cpp checks it fits)
+
+// The mod's log lines ("[mp] ...", OSReport) that are not a test's own: in
+// test builds only (MP_DEBUG, MP_WARP, or MP_LOG for a release build that
+// logs). A release build has none: nothing reads OSReport on a Wii, and the
+// lines and their calls took 1 KB of the 64.
+#if defined(MP_DEBUG) || defined(MP_WARP) || defined(MP_LOG)
+#define mpLog(...) OSReport(__VA_ARGS__)
+#else
+#define mpLog(...)
+#endif
 
 // Wii Remote buttons (KPAD bits).
 #define KPAD_LEFT 0x0001

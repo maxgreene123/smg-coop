@@ -28,45 +28,28 @@
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SoundUtil.hpp"
 #include <revolution/os.h>
+#include <cstring>
 
 #define NAME_MAX 32
 
 // The other character's archive name: "...Mario" <-> "...Luigi". False
 // for any other name.
 static bool otherCharacter(char* out, const char* name) {
-    const char* cMario = "Mario";
-    const char* cLuigi = "Luigi";
+    u32 length = strlen(name);
     const char* replacement;
-    u32 length = 0;
-    u32 i;
 
-    while (name[length] != '\0') {
-        length++;
-    }
     if (length < 5 || length >= NAME_MAX) {
         return false;
     }
-    replacement = nullptr;
-    for (i = 0; i < 5 && name[length - 5 + i] == cMario[i]; i++) {
-    }
-    if (i == 5) {
-        replacement = cLuigi;
-    }
-    for (i = 0; i < 5 && name[length - 5 + i] == cLuigi[i]; i++) {
-    }
-    if (i == 5) {
-        replacement = cMario;
-    }
-    if (replacement == nullptr) {
+    if (strcmp(name + length - 5, "Mario") == 0) {
+        replacement = "Luigi";
+    } else if (strcmp(name + length - 5, "Luigi") == 0) {
+        replacement = "Mario";
+    } else {
         return false;
     }
-    for (i = 0; i < length - 5; i++) {
-        out[i] = name[i];
-    }
-    for (i = 0; i < 5; i++) {
-        out[length - 5 + i] = replacement[i];
-    }
-    out[length] = '\0';
+    strcpy(out, name);
+    strcpy(out + length - 5, replacement);
     return true;
 }
 
@@ -148,6 +131,7 @@ kmCall(0x802A3B08, rumbleFireBallHit);
 // player" is near, and that question already takes the nearer player,
 // targeting.cpp. Checked: Fire Luigi lit a torch with Mario 102,000 units
 // away without one.)
+
 /* Power-up music is one track for both players: the Rainbow, Fire and Ice
  * forms play theirs as the sub BGM, the Red Star's flight as the stage BGM,
  * and MarioActor::setPlayerMode stops it (MR::stopSubBGM, or
