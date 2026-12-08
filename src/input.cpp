@@ -5,8 +5,11 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/Screen/LayoutActor.hpp"
+#include "Game/Screen/LayoutManager.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
 
 // Replaces MR::getWPad's call to WPadHolder::getWPad.
 static WPad* getWPadForPlayer(WPadHolder* holder, s32 channel) {
@@ -139,8 +142,26 @@ static bool menuPointing(PanePointing original, const LayoutActor* layout, const
            ((remotes & 2) && original(layout, pane, 1, touch, strength));
 }
 
+// Wii Remote 2's pointer on a pane. The game's own question says no while
+// the pointer is in one of the modes that count Wii Remote 2 out (a talk's
+// yes/no choice, the pause menu, the scenario select): then the pane is
+// asked itself, so that player 2 can answer the yes/no of their own talk.
+static bool pointingPane2(const LayoutActor* layout, const char* pane, s32, bool touch, const char* strength) {
+    if (pointingPaneOriginal(layout, pane, 1, touch, strength)) {
+        return true;
+    }
+    return mpPadConnected(1) && MR::isStarPointerInScreen(1) &&
+           layout->getLayoutManager()->isPointing(pane, MR::getStarPointerScreenPositionOrEdge(1));
+}
+
 static bool pointingPane(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
-    return menuPointing(pointingPaneOriginal, layout, pane, channel, touch, strength);
+    u32 remotes = channel == 0 ? menuRemotes() : 1 << channel;
+
+#ifdef MP_DEBUG_MENUS
+    mpState()->debug.menusLayout = layout;  // debug_menus.cpp: the menu to point at
+#endif
+    return ((remotes & 1) && pointingPaneOriginal(layout, pane, 0, touch, strength)) ||
+           ((remotes & 2) && pointingPane2(layout, pane, 1, touch, strength));
 }
 
 static bool pointingTarget(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {

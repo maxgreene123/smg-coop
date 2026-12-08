@@ -144,28 +144,10 @@ static bool rumbleFireBallHit(const void* ball, s32) {
 
 kmCall(0x802A3B08, rumbleFireBallHit);
 
-/* A fireball's own logic (FireMarioBall::exeThrow, tryToKill) asks for "the
- * player": it vanishes more than 3000 units from player 1
- * (MR::isNearPlayer), so Fire Luigi's fireballs died at once with player 1
- * far away. Player 2's balls run as player 2.
- */
-static void moveFireBall(LiveActor* ball) {
-    MpPlayerScope saved;
-
-    if (!isPlayer2Ball(ball) || mpActivePlayer2() == nullptr) {
-        ball->LiveActor::movement();
-        return;
-    }
-    mpEnterPlayer2(&saved);
-    ball->LiveActor::movement();
-    mpLeavePlayer2(&saved);
-}
-
-#ifndef MP_DEBUG_FIREBALL_OFF  // A/B tests: the game's own fireball logic
-kmWritePointer(0x805A282C, moveFireBall);  // __vt__13FireMarioBall: movement (LiveActor::movement)
-#endif
-
-
+// (A fireball's own logic needs no player 2 scope: it asks whether "the
+// player" is near, and that question already takes the nearer player,
+// targeting.cpp. Checked: Fire Luigi lit a torch with Mario 102,000 units
+// away without one.)
 /* Power-up music is one track for both players: the Rainbow, Fire and Ice
  * forms play theirs as the sub BGM, the Red Star's flight as the stage BGM,
  * and MarioActor::setPlayerMode stops it (MR::stopSubBGM, or
