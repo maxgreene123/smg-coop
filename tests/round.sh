@@ -27,6 +27,7 @@ out=build/round
 log=build/dolphin-user/Logs/dolphin.log
 frames_dir=build/dolphin-user/Dump/Frames
 mkdir -p "$out"
+python=$(command -v python || command -v python3)
 : > "$out/round.txt"
 say() { echo "$1" | tee -a "$out/round.txt"; }
 
@@ -38,7 +39,7 @@ while read -r name secs frames opts; do
 		continue
 	fi
 	# ($opts unquoted: one word per option.)
-	if ! python scripts/build.py -D MP_DEBUG $opts > "$out/$name.build.txt" 2>&1; then
+	if ! "$python" scripts/build.py -D MP_DEBUG $opts > "$out/$name.build.txt" 2>&1; then
 		say "$name: BUILD FAILED"
 		grep -i -A3 error "$out/$name.build.txt" | head -8
 		continue
@@ -50,7 +51,7 @@ while read -r name secs frames opts; do
 		for k in $keep; do
 			cp "$frames_dir/framedump_$k.png" "$out/$name-f$k.png" 2> /dev/null
 		done
-		python -I scripts/frames.py "$frames_dir" "$out/$name.png" 12 "${keep%% *}" "${keep##* }" > /dev/null 2>&1
+		"$python" -I scripts/frames.py "$frames_dir" "$out/$name.png" 12 "${keep%% *}" "${keep##* }" > /dev/null 2>&1
 	fi
 	say "$name: errors $(grep -aciE 'invalid (read|write)|exception|panic' "$log"), created $(grep -c 'created next' "$out/$name.txt"), last $(grep -o '^\[mp\] t=[0-9]*' "$out/$name.txt" | tail -1 | cut -c6-), $(echo "$stopped" | sed 's/a log line matched //; s/ (limit.*//')"
 done < "$list"

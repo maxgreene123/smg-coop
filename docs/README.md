@@ -15,7 +15,7 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | 7 | [history.md](history.md) | Findings per session, the user's bug reports and their causes, past agents, old notes. | To learn why something is the way it is. |
 | 8 | [gaps.md](gaps.md) | The co-op gaps review (what a full two-player game still lacked) and later findings: one row per gap, its status, where it was fixed, its test. | To know whether a co-op gap is known, fixed or left as is. |
 | 9 | [wii-first-session.md](wii-first-session.md) | The first session on a real Wii, in order: the build, the loader settings, what to check and write down. | Before the user tries the mod on the Wii. |
-| 10 | [linux.md](linux.md) | Working on the user's Arch Linux system: what to install and copy, the first build and test run, what differs from Windows, the user's working preferences, where it may break. Not yet run on Linux. | First, in a session on Linux. |
+| 10 | [linux.md](linux.md) | Setting the project up on any Linux from a fresh clone (packages, your own disc image, Petari, Kamek, wit), the first build and test run, what differs from Windows, a coding agent's first session on a new machine, where it may break. Not yet run on Linux. | First, in a session on Linux. |
 
 ## Reference
 

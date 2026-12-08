@@ -17,6 +17,7 @@ The user will boot the same PC into Arch Linux and wanted a guide for working th
   - Unused `#include` lines: 43 can go without changing an object, but most of those headers are used through a member or a function the check could not see (`Spine.hpp` for `mSpine->`, `os.h` for `OSReport`). No gain in size; left.
   - A full build takes 7 s: no caching needed.
   - `updatePlayer2Camera` (2 KB) writes its vector maths out per component; helper functions would save about 200 bytes at the risk of changing Luigi's camera. Left.
+- **The Linux guide is general** (the user's second request that day): any distribution, a fresh clone in its own folder, the game extracted from the user's own image, nothing copied from the Windows folder. The scripts take `python3` where there is no `python`, and find Dolphins by the process name `dolphin-emu` (`DOLPHIN_NAME` for another).
 - **`README.md` was a session behind** ("Known limits" still listed the pull star hand, the far Life Mushroom, the Red Star and sling pods as open; cannons "one at a time"). Brought up to date.
 
 ## Session 6 (2026-12-07 and 08): what was found

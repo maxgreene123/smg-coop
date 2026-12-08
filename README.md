@@ -58,7 +58,7 @@ Frame times on a real Wii: build with `python scripts/build.py wbfs -D MP_PROFIL
 
 ## Build
 
-Windows (Git Bash) or Linux, Python 3. The steps below name the Windows files; Linux, step by step: [docs/linux.md](docs/linux.md) (written on Windows, not yet run on Linux).
+Windows (Git Bash) or Linux, Python 3. The steps below name the Windows files; Linux, step by step from a fresh clone: [docs/linux.md](docs/linux.md) (written on Windows, not yet run on Linux).
 
 Need:
 1. Super Mario Galaxy USA image (RMGE01). Yours.
@@ -85,7 +85,7 @@ Game ID is RMGEMP. Save is separate from the original game's.
 
 ## Known limits
 
-- Luigi speaks with Mario's voice (the save character's). His own voice does not fit the game's audio memory in most stages, and it will not be added: the text boxes of his talks are enough.
+- Luigi has no voice of his own, by decision: he speaks with the save character's voice (Mario's), and his talks show their dialogue boxes like Mario's. (A second voice does not fit the game's audio memory in most stages.)
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
 - Star Ball and manta ray are Mario's: Luigi cannot ride them himself.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
@@ -129,7 +129,7 @@ In the repository:
 | `docs/history.md` | Findings per session, user reports, past agents. |
 | `docs/gaps.md` | The co-op gaps review and what became of each gap. |
 | `docs/wii-first-session.md` | What to check, in order, the first time on a real Wii. |
-| `docs/linux.md` | Setting the project up and working on it on Arch Linux. |
+| `docs/linux.md` | Setting the project up on Linux, from a fresh clone, and working on it there. |
 | `docs/design/` | Designs of the larger features (cannon, glow, star bits, talk prompts, voice). |
 | `docs/research/` | Notes per game system. Addresses, risks. Real-Wii memory per galaxy. |
 | `PLAN.md` | Where we are, next steps. |

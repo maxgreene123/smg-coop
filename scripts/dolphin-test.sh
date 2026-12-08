@@ -46,6 +46,7 @@ fi
 # updates with every build, so tests need no WBFS rebuild. Dolphin reads
 # its ID (RMGE01) from the extracted disc header.
 game_dir_dol="$repo/build/smg1/sys/main.dol"
+python=$(command -v python || command -v python3)
 save_src=${SMG1_SAVE:-"$save_default"}
 
 # A path as Dolphin wants it.
@@ -53,9 +54,11 @@ win() {
 	if [ "$windows" = 1 ]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
 }
 
-# Linux: "PID command line" of every running Dolphin.
+# Linux: "PID command line" of every running Dolphin. Its process is named
+# dolphin-emu however it was started (package, Flatpak, a wrapper script);
+# DOLPHIN_NAME for another name (an AppImage's).
 linux_dolphins() {
-	for p in $(pgrep -x "$(basename "$dolphin")" 2> /dev/null); do
+	for p in $(pgrep -x "${DOLPHIN_NAME:-dolphin-emu}" 2> /dev/null); do
 		printf '%s %s\n' "$p" "$(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null)"
 	done
 }
@@ -224,7 +227,7 @@ run)
 	rm -rf "$user/Dump/Frames" "$log"
 	# Dolphin's Qt interface takes the window's place from the profile's
 	# Qt.ini, not from RenderWindowXPos/YPos.
-	echo "window: $(python "$repo/scripts/window.py" "$(win "$user/Config/Qt.ini")")"
+	echo "window: $("$python" "$repo/scripts/window.py" "$(win "$user/Config/Qt.ini")")"
 	set -- -u "$(win "$user")" -b \
 		-C Dolphin.Display.RenderWindowAutoSize=False \
 \

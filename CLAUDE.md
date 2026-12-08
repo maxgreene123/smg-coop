@@ -8,7 +8,7 @@ Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md
 
 Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
-On Linux: `docs/linux.md` first (set-up, what differs from Windows, the user's working preferences).
+On Linux: `docs/linux.md` first (set-up from a fresh clone, what differs from Windows, the user's standing instructions).
 
 ## Hard rules
 
