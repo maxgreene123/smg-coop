@@ -12,6 +12,11 @@
  *   [mp] hazard RESULT FireBar: held p2 touched 37 frames, hit 2 (life 3->1) | other touched 0, hit 0
  * Kinds (MP_DEBUG_HAZARD_ONLY): see enum HazardKind.
  *
+ * MP_DEBUG_HAZARD_BOTH: the other player is held in the same hazard too,
+ * 110 units beside the test player (two players in one hazard take turns:
+ * both should be touched and hit). Back where they stood after each turn.
+ * A turn's "down" counts the lives spent (deaths respawn.cpp caught).
+ *
  * MP_DEBUG_HAZARD_SHOCK: Bowser's shock waves instead, in
  * KoopaBattleVs1Galaxy with MP_DEBUG_BOSS_X/Y/Z putting player 1 into the
  * fight. Once Bowser's first wave rolls, the test player is put on Bowser's
@@ -43,6 +48,7 @@
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
+#include "Game/System/GameDataFunction.hpp"
 #include <revolution/os.h>
 
 #ifndef MP_DEBUG_HAZARD_WHO
@@ -72,6 +78,8 @@ enum HazardKind {
     HazardElectricRail,
     HazardElectricRailMoving,
     HazardShockWave,
+    HazardCrystalCage,  // CrystalCageMoving
+    HazardFlameGun,
     HazardKindCount
 };
 
@@ -91,6 +99,8 @@ static s32 hazardKind(const LiveActor* actor) {
     case 0x801DE9F4: return HazardFountain;
     case 0x8011E0C0: return HazardMechaKoopaMini;
     case 0x80063DEC: return HazardShockWave;
+    case 0x801CC384: return HazardCrystalCage;
+    case 0x801DC0C4: return HazardFlameGun;
     }
     if (vtable == 0x8057F338) {
         return HazardElectricRail;
@@ -116,6 +126,8 @@ static const char* hazardName(s32 kind) {
     case HazardElectricRail: return "ElectricRail";
     case HazardElectricRailMoving: return "ElectricRailMoving";
     case HazardShockWave: return "KoopaShockWave";
+    case HazardCrystalCage: return "CrystalCageMoving";
+    case HazardFlameGun: return "FlameGun";
     }
     return "?";
 }
@@ -129,8 +141,9 @@ struct HazardTest {
     u8 hits[2];     // life lost by player 1 / 2 this turn
     u8 life[2];     // life last frame
     u8 lifeStart[2];
-    u8 downs[2];    // deaths caught by respawn.cpp (life refilled) this turn
-    bool down[2];   // respawn pending last frame
+    u8 downs[2];    // deaths caught by respawn.cpp this turn (a life spent)
+    s32 lives[2];   // lives last frame (a respawn's pending flag can be set and
+                    // cleared between two of the test's frames: counted by lives)
     TVec3f spot;    // the test player's feet (hazards that stay put)
     TVec3f hold;    // shock test: where the other player is held
     u32 waveFrame;  // shock test: t of the last wave started
@@ -255,8 +268,10 @@ static bool hazardSpot(s32 kind, LiveActor* hazard, TVec3f* spot) {
         *spot += up * 500.0f;
         return true;
     case HazardBeamGoRound:
-        *spot = hazard->mPosition;
-        *spot += up * 1350.0f;
+        // On the beam where its sensor is (placed at the beam's point
+        // nearest the nearer player): then it is the held player's point.
+        // (Its middle, up * 1350 from its base, missed the beam by 1100.)
+        *spot = hazard->getSensor("beam")->mPosition;
         return false;
     case HazardSandstorm:
         *spot = hazard->mPosition;
@@ -278,6 +293,19 @@ static bool hazardSpot(s32 kind, LiveActor* hazard, TVec3f* spot) {
         *spot = hazard->mPosition;
         *spot += up * 100.0f;
         *spot += front * 150.0f;
+        return false;
+    }
+    case HazardCrystalCage:
+        // In the cage as it moves along its rail.
+        *spot = hazard->mPosition;
+        *spot += up * 100.0f;
+        return false;
+    case HazardFlameGun: {
+        // In its flame: in front of it, along its front.
+        TVec3f front;
+        MR::calcFrontVec(&front, hazard);
+        *spot = hazard->mPosition;
+        *spot += front * 300.0f;
         return false;
     }
     case HazardElectricRail:
@@ -355,9 +383,14 @@ static s32 nthKind(const HazardTest* test, u32 n) {
 
 // Both players' touches and life lost, every frame of a turn.
 // One player's frame: touched by the hazard or not, life lost, death.
+// A player's lives: the game's for player 1, lives.cpp's for player 2.
+static s32 livesOf(s32 i) {
+    return i == 0 ? GameDataFunction::getPlayerLeft() : mpState()->player2Lives;
+}
+
 static void countPlayer(HazardTest* test, s32 i, bool touched) {
     MarioActor* who = player(i);
-    bool down = mpState()->respawnPending[i];
+    s32 lives = livesOf(i);
 
     if (touched) {
         test->touch[i]++;
@@ -365,10 +398,10 @@ static void countPlayer(HazardTest* test, s32 i, bool touched) {
     if (who->mHealth < test->life[i]) {
         test->hits[i] += test->life[i] - who->mHealth;
     }
-    if (down && !test->down[i]) {
-        test->downs[i]++;
+    if (lives < test->lives[i]) {
+        test->downs[i] += test->lives[i] - lives;
     }
-    test->down[i] = down;
+    test->lives[i] = lives;
     test->life[i] = who->mHealth;
 }
 
@@ -383,7 +416,7 @@ static void startCounting(HazardTest* test) {
         test->touch[i] = 0;
         test->hits[i] = 0;
         test->downs[i] = 0;
-        test->down[i] = false;
+        test->lives[i] = livesOf(i);
         test->life[i] = player(i)->mHealth;
         test->lifeStart[i] = test->life[i];
     }
@@ -411,6 +444,31 @@ static void logResult(const HazardTest* test, const char* what) {
              test->lifeStart[other], test->life[other]);
 }
 
+#ifdef MP_DEBUG_HAZARD_BOTH
+#define BOTH_APART 110.0f  // the other player's centre, beside the held one's (the players keep 80 apart)
+
+// MP_DEBUG_HAZARD_BOTH: the other player held in the same hazard, beside the
+// held one, across the line from the hazard's centre to the spot (a fire
+// bar sweeps over one, then the other).
+static void holdBeside(MarioActor* who, const LiveActor* hazard, const TVec3f& spot) {
+    TVec3f up;
+    TVec3f out = spot;
+    TVec3f side;
+
+    upOf(hazard, &up);
+    out -= hazard->mPosition;
+    side.set(up.y * out.z - up.z * out.y, up.z * out.x - up.x * out.z, up.x * out.y - up.y * out.x);
+    if (MR::normalizeOrZero(&side)) {  // true: it was zero (out along up)
+        side.set(up.y, -up.x, 0.0f);
+        if (MR::normalizeOrZero(&side)) {
+            side.set(0.0f, up.z, -up.y);
+            MR::normalizeOrZero(&side);
+        }
+    }
+    holdCenterAt(who, spot + side * BOTH_APART);
+}
+#endif
+
 #ifndef MP_DEBUG_HAZARD_SHOCK
 static void testHazards(HazardTest* test, u32 t) {
     MarioActor* held = player(MP_DEBUG_HAZARD_WHO - 1);
@@ -425,6 +483,7 @@ static void testHazards(HazardTest* test, u32 t) {
             return;
         }
         chooseHazards(test, other);
+        test->hold = other->mPosition;  // MP_DEBUG_HAZARD_BOTH: where the other goes back to
         test->start = t;
         test->kind = -1;
     }
@@ -457,12 +516,18 @@ static void testHazards(HazardTest* test, u32 t) {
             test->spot = spot;
         }
         holdCenterAt(held, test->spot);
+#ifdef MP_DEBUG_HAZARD_BOTH
+        holdBeside(other, hazard, test->spot);
+#endif
     }
     if (step % 10 == 0 && step < TEST_HOLD + 60) {
         logTurn(t, hazardName(test->kind), hazard);
     }
     if (step == TEST_HOLD + 60) {
         logResult(test, hazardName(test->kind));
+#ifdef MP_DEBUG_HAZARD_BOTH
+        mpWarpPlayer(other, test->hold);
+#endif
         mpWarpBeside(held, other);
     }
 }

@@ -47,7 +47,10 @@
  *     before, Wii Remote 2's through the camera of the half it is in
  *     (costar.cpp), and asks the beam of the player who points;
  *   - the "hand" pointer the beam and a pointed star turn on is Wii
- *     Remote 1's: not for player 2's beam or pointing;
+ *     Remote 1's: not for player 2's beam or pointing; player 2's beam
+ *     turns Wii Remote 2's cursor into its hand instead;
+ *   - player 2's beam spins under Wii Remote 2's strokes, not Wii Remote
+ *     1's (bubbles.cpp);
  *   - a parked player 2's beam lets go (it would go on for player 1).
  * So both players use pull stars on their own, also at the same time. The
  * game's camera asks about the stage's own beam only (player 1's), and a
@@ -70,6 +73,7 @@
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Player/RushEndInfo.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Screen/StarPointerLayout.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
@@ -435,6 +439,23 @@ static void requestHandPointer(void* pullStar) {
 }
 
 kmCall(0x801E1EB0, requestHandPointer);
+
+// Replaces StarPointerLayout::control (vtable: each cursor's update): Wii
+// Remote 2's cursor is the hand (with its "P2") while player 2's beam has a
+// pull star in view or holds player 2, as Wii Remote 1's is for player 1's
+// beam. (The game's pointer modes change Wii Remote 1's cursor only.)
+static void controlCursor(StarPointerLayout* cursor) {
+    const GCapture* beam = beam2();
+
+    if (cursor->mPadChannel == 1 && beam != nullptr) {
+        const MarioActor* player2 = mpActivePlayer2();
+        bool hand = player2 != nullptr && (beam->mTarget != nullptr || mpIsBindHost(player2, beam));
+        cursor->changeLayout(hand ? StarPointerKind_HandPointer : StarPointerKind_StarPointer);  // nothing when it is that already
+    }
+    cursor->StarPointerLayout::control();
+}
+
+kmWritePointer(0x805C56E8, controlCursor);
 
 // Player 2 is parked (and has let go: mpDropBind): their beam drops its
 // pull star and waits. Outside player 2's scope it would go on for player 1.

@@ -13,6 +13,34 @@
  *                                    (HellProminenceGalaxy, KoopaBattleVs1Galaxy)
  *   7  player 2's air meter shows and drains under water (HeavenlyBeachGalaxy)
  *      (-D MP_DEBUG_AREAS_BOTH: player 1 goes under water too)
+ *   8  a spot: one player put somewhere (lava, cold water, quicksand, a
+ *      black hole's reach, deep water, a 2D section...), the other where
+ *      they stand or elsewhere; both players' state every 10 frames:
+ *        [mp] spot t=N pK (x y z) life L st S floor F sink K swim W air A
+ *             under U ground G plane P up (x y z)/100 | pending D lives N camwater C
+ *      (st: Mario's status, MarioState.hpp: 6 swim, 8 fire damage (burn
+ *      hop), 9 fire dance; floor: the floor code under them, 10 fire, 25
+ *      sink death; sink: the sinking timer). Options:
+ *        MP_DEBUG_AREAS_X/Y/Z      the spot (feet); with _FIND the centre of
+ *                                  the search (default: the other player)
+ *        MP_DEBUG_AREAS_FIND=code  the nearest floor with that floor code,
+ *                                  at least _APART (1500) from the other
+ *                                  player, within _RANGE (8000): rays along
+ *                                  "up" there, every _STEP (250) units
+ *        MP_DEBUG_AREAS_UP=h       put h above the spot (default 200)
+ *        MP_DEBUG_AREAS_WHO=1      player 1 is the one put there (default 2)
+ *        MP_DEBUG_AREAS_LIFE=n     the put player's life set to n first
+ *        MP_DEBUG_AREAS_AGAIN=n    put there again every n frames
+ *        MP_DEBUG_AREAS_OTHER_X/Y/Z  the other player put there too
+ *        MP_DEBUG_AREAS_BESIDE     the other player put beside them
+ *        MP_DEBUG_AREAS_SWIM       the put player's Wii Remote: stick up
+ *                                  (+30..+330), A every 30 frames
+ *                                  (+30..+200), Nunchuk Z (+200..+300),
+ *                                  shakes (+320, +360), A held (+400..+560)
+ *        MP_DEBUG_AREAS_SPIN       the put player shakes every 30 frames
+ *                                  (+30..+300)
+ *        MP_DEBUG_AREAS_LEAVE=n    +n: the put player is put beside the other
+ *        MP_DEBUG_AREAS_FRAMES=n   log window (default 900)
  * Each logs "[mp] areas ..." lines saying what to expect.
  */
 #include "kamek.h"
@@ -37,6 +65,20 @@
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
+#if MP_DEBUG_AREAS == 8
+#include "Game/Map/HitInfo.hpp"
+#include "Game/Map/WaterAreaHolder.hpp"
+#include "Game/Player/MarioMapCode.hpp"
+#include "Game/System/GameDataFunction.hpp"
+#include "Game/System/WPad.hpp"
+#include "Game/System/WPadHVSwing.hpp"
+#include "Game/System/WPadHolder.hpp"
+#include "Game/System/WPadStick.hpp"
+#include "Game/Util/GamePadUtil.hpp"
+#include "Game/Util/MapUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
+#define KPAD_NUNCHUK_Z 0x2000
+#endif
 
 #define AREAS_TEST_START 1000
 #define BLACK_HOLE_WAIT 0x806A0500  // NrvBlackHole::BlackHoleNrvWait::sInstance
@@ -122,6 +164,7 @@ void mpDebugAreasSceneEnd() {
     debug->count = 0;
     debug->count2 = 0;
     debug->target = nullptr;
+    mpState()->debug.spotFrame = 0;
 }
 
 // A point inside an area: its form's position, or a little above or below
@@ -377,11 +420,254 @@ static void testAirMeter(u32 t, MarioActor* p2) {
     }
 }
 
+#elif MP_DEBUG_AREAS == 8
+// 8: a spot (lava, cold water, quicksand, deep water, a 2D section...).
+#ifndef MP_DEBUG_AREAS_WHO
+#define MP_DEBUG_AREAS_WHO 2
+#endif
+#ifndef MP_DEBUG_AREAS_UP
+#define MP_DEBUG_AREAS_UP 200.0f
+#endif
+#ifndef MP_DEBUG_AREAS_FRAMES
+#define MP_DEBUG_AREAS_FRAMES 900
+#endif
+#ifndef MP_DEBUG_AREAS_APART
+#define MP_DEBUG_AREAS_APART 1500.0f
+#endif
+#ifndef MP_DEBUG_AREAS_RANGE
+#define MP_DEBUG_AREAS_RANGE 8000
+#endif
+#ifndef MP_DEBUG_AREAS_STEP
+#define MP_DEBUG_AREAS_STEP 250
+#endif
+// The spot test starts later than the others: flyin.cpp puts a player 2 who
+// is far below a standing player 1 back above them for 180 frames after the
+// fly-in (player 2 joins at about t=900).
+#define SPOT_START 1200
+#define SPOT_RAY_FROM 2500.0f  // the rays start this far above the centre's plane...
+#define SPOT_RAY_LENGTH 6000.0f  // ... and go this far down
+
+static MarioActor* spotPlayer(s32 index) {
+    return index == 0 ? mpState()->player1 : mpState()->player2;
+}
+
+// "Up" at a point: against the gravity there.
+static void upAt(const TVec3f& pos, TVec3f* up) {
+    TVec3f gravity(0.0f, -1.0f, 0.0f);
+
+    MR::calcGravityVectorOrZero(mpState()->player1, pos, &gravity, nullptr, 0);
+    up->set(-gravity.x, -gravity.y, -gravity.z);
+    if (MR::normalizeOrZero(up)) {
+        up->set(0.0f, 1.0f, 0.0f);
+    }
+}
+
+// The floor code of the map's first polygon down a line, or -1.
+static s32 floorDown(const TVec3f& from, const TVec3f& down, TVec3f* hit) {
+    Triangle triangle;
+
+    if (!MR::getFirstPolyOnLineToMap(hit, &triangle, from, down)) {
+        return -1;
+    }
+    return mpState()->player1->getMario()->_95C->getCode(&triangle);
+}
+
+#ifdef MP_DEBUG_AREAS_FIND
+// The nearest floor with the floor code: a grid of rays along "up" at the
+// centre, the hit nearest the centre at least _APART from the other player.
+static bool findFloor(const TVec3f& center, const TVec3f& up, const MarioActor* other, TVec3f* spot) {
+    TVec3f a;
+    TVec3f b;
+    TVec3f down = up * -SPOT_RAY_LENGTH;
+    f32 best = -1.0f;
+    s32 n = MP_DEBUG_AREAS_RANGE / MP_DEBUG_AREAS_STEP;
+    s32 rays = 0;
+
+    a.set(up.y, -up.x, 0.0f);
+    if (a.squared() < 0.01f) {
+        a.set(0.0f, up.z, -up.y);
+    }
+    MR::normalizeOrZero(&a);
+    b.set(up.y * a.z - up.z * a.y, up.z * a.x - up.x * a.z, up.x * a.y - up.y * a.x);
+    for (s32 i = -n; i <= n; i++) {
+        for (s32 j = -n; j <= n; j++) {
+            TVec3f from = center + a * (f32)(i * MP_DEBUG_AREAS_STEP) + b * (f32)(j * MP_DEBUG_AREAS_STEP) + up * SPOT_RAY_FROM;
+            TVec3f hit;
+            f32 distance;
+
+            rays++;
+            if (floorDown(from, down, &hit) != MP_DEBUG_AREAS_FIND || hit.distance(other->mPosition) < MP_DEBUG_AREAS_APART) {
+                continue;
+            }
+            distance = hit.distance(center);
+            if (best < 0.0f || distance < best) {
+                best = distance;
+                *spot = hit;
+            }
+        }
+    }
+    OSReport("[mp] spot: %d rays, floor code %d %s\n", rays, MP_DEBUG_AREAS_FIND, best < 0.0f ? "not found" : "found");
+    return best >= 0.0f;
+}
 #endif
 
-// Frames after AREAS_TEST_START at which tests 1 to 7 are over (their last
+// Put the test player at the spot (and the other one, if asked).
+static void putAtSpot(u32 t) {
+    MpDebug* debug = &mpState()->debug;
+    MarioActor* who = spotPlayer(MP_DEBUG_AREAS_WHO - 1);
+    MarioActor* other = spotPlayer(2 - MP_DEBUG_AREAS_WHO);
+    TVec3f spot(debug->spot[0], debug->spot[1], debug->spot[2]);
+    TVec3f up(debug->spotUp[0], debug->spotUp[1], debug->spotUp[2]);
+
+#ifdef MP_DEBUG_AREAS_LIFE
+    who->mHealth = MP_DEBUG_AREAS_LIFE;
+#endif
+    mpWarpPlayer(who, spot + up * MP_DEBUG_AREAS_UP);
+    who->getMario()->invalidateRelativePosition();
+#ifdef MP_DEBUG_AREAS_OTHER_X
+    {
+        TVec3f there(MP_DEBUG_AREAS_OTHER_X, MP_DEBUG_AREAS_OTHER_Y, MP_DEBUG_AREAS_OTHER_Z);
+        mpWarpPlayer(other, there);
+        other->getMario()->invalidateRelativePosition();
+    }
+#endif
+#ifdef MP_DEBUG_AREAS_BESIDE
+    mpWarpBeside(other, who);
+    other->getMario()->invalidateRelativePosition();
+#endif
+    OSReport("[mp] spot t=%u: p%d put at (%d %d %d), up (%d %d %d)/100, p%d at (%d %d %d), %d away\n", t,
+             MP_DEBUG_AREAS_WHO, (int)who->mPosition.x, (int)who->mPosition.y, (int)who->mPosition.z, (int)(up.x * 100.0f),
+             (int)(up.y * 100.0f), (int)(up.z * 100.0f), 3 - MP_DEBUG_AREAS_WHO, (int)other->mPosition.x,
+             (int)other->mPosition.y, (int)other->mPosition.z, (int)who->mPosition.distance(other->mPosition));
+}
+
+static void logSpotPlayer(u32 t, s32 index) {
+    MpState* state = mpState();
+    MarioActor* actor = spotPlayer(index);
+    Mario* mario = actor->getMario();
+    const TVec3f& gravity = actor->getAirGravityVec();
+
+    OSReport("[mp] spot t=%u p%d (%d %d %d) life %u st %u floor %u sink %u swim %d air %u under %d ground %d plane %d up "
+             "(%d %d %d)/100 | pending %d lives %ld camwater %d\n",
+             t, index + 1, (int)actor->mPosition.x, (int)actor->mPosition.y, (int)actor->mPosition.z, actor->mHealth,
+             mario->getCurrentStatus(), mario->_960, mario->mSinkTimer, mario->isSwimming(), mario->mSwim->mOxygen,
+             mario->mDrawStates.mIsUnderwater, actor->getMovementStates()._1, mario->mMovementStates._37,
+             (int)(-gravity.x * 100.0f), (int)(-gravity.y * 100.0f), (int)(-gravity.z * 100.0f),
+             state->respawnPending[index], index == 0 ? GameDataFunction::getPlayerLeft() : state->player2Lives,
+             index == 0 ? WaterAreaFunction::isCameraInWaterForCameraUtil() : state->split.p2CameraInWater);
+}
+
+static void testSpot(u32 t) {
+    MpDebug* debug = &mpState()->debug;
+    u32 since = t - SPOT_START;
+
+    if (t == SPOT_START) {
+        MarioActor* other = spotPlayer(2 - MP_DEBUG_AREAS_WHO);
+#ifdef MP_DEBUG_AREAS_X
+        TVec3f center(MP_DEBUG_AREAS_X, MP_DEBUG_AREAS_Y, MP_DEBUG_AREAS_Z);
+#else
+        TVec3f center = other->mPosition;
+#endif
+        TVec3f spot = center;
+        TVec3f up;
+        TVec3f hit;
+
+        upAt(center, &up);
+#ifdef MP_DEBUG_AREAS_FIND
+        if (!findFloor(center, up, other, &spot)) {
+            return;
+        }
+        upAt(spot, &up);
+#endif
+        debug->spot[0] = spot.x;
+        debug->spot[1] = spot.y;
+        debug->spot[2] = spot.z;
+        debug->spotUp[0] = up.x;
+        debug->spotUp[1] = up.y;
+        debug->spotUp[2] = up.z;
+        debug->spotFrame = t;
+        OSReport("[mp] spot: (%d %d %d), floor code %d below it\n", (int)spot.x, (int)spot.y, (int)spot.z,
+                 floorDown(spot + up * 300.0f, up * -1000.0f, &hit));
+        putAtSpot(t);
+    }
+    if (debug->spotFrame == 0 || t < SPOT_START || since > MP_DEBUG_AREAS_FRAMES) {
+        return;
+    }
+#ifdef MP_DEBUG_AREAS_AGAIN
+    if (since != 0 && since % MP_DEBUG_AREAS_AGAIN == 0) {
+        putAtSpot(t);
+    }
+#endif
+#ifdef MP_DEBUG_AREAS_LEAVE
+    if (since == MP_DEBUG_AREAS_LEAVE) {
+        mpWarpBeside(spotPlayer(MP_DEBUG_AREAS_WHO - 1), spotPlayer(2 - MP_DEBUG_AREAS_WHO));
+        OSReport("[mp] spot t=%u: p%d put beside the other\n", t, MP_DEBUG_AREAS_WHO);
+    }
+#endif
+    if (since % 10 == 0) {
+        logSpotPlayer(t, 0);
+        logSpotPlayer(t, 1);
+    }
+}
+#endif
+
+// After the Wii Remotes are read (debug.cpp's debugInput): the spot test's
+// scripted Wii Remote.
+void mpDebugAreasInput() {
+#if MP_DEBUG_AREAS == 8 && (defined(MP_DEBUG_AREAS_SWIM) || defined(MP_DEBUG_AREAS_SPIN))
+    MpState* state = mpState();
+    u32 since = state->debug.stageFrames - SPOT_START;
+    s32 channel = MP_DEBUG_AREAS_WHO - 1;
+    WPad* pad = MR::getWPad(channel);
+    u32* buttons = mpPadButtons(channel);  // [1] held, [2] just pressed
+    bool shake = false;
+
+    if (state->player2 == nullptr || state->debug.spotFrame == 0 || state->debug.stageFrames < SPOT_START ||
+        pad == nullptr || buttons == nullptr) {
+        return;
+    }
+#ifdef MP_DEBUG_AREAS_SWIM
+    if (since >= 30 && since < 330) {
+        pad->mStick->mStick.x = 0.0f;
+        pad->mStick->mStick.y = 1.0f;
+        pad->mStick->mSpeed = 1.0f;
+    }
+    if (since >= 30 && since < 200 && since % 30 < 6) {
+        buttons[1] |= KPAD_A;
+        if (since % 30 == 0) {
+            buttons[2] |= KPAD_A;
+        }
+    }
+    if (since >= 200 && since < 300) {
+        buttons[1] |= KPAD_NUNCHUK_Z;
+        if (since == 200) {
+            buttons[2] |= KPAD_NUNCHUK_Z;
+        }
+    }
+    shake = (since >= 320 && since < 323) || (since >= 360 && since < 363);
+    if (since >= 400 && since < 560) {
+        buttons[1] |= KPAD_A;
+        if (since == 400) {
+            buttons[2] |= KPAD_A;
+        }
+    }
+#endif
+#ifdef MP_DEBUG_AREAS_SPIN
+    shake = since >= 30 && since < 300 && since % 30 < 3;
+#endif
+    if (shake) {
+        pad->mCorePadSwing->mIsSwing = true;
+        pad->mCorePadSwing->mIsTriggerSwing = since % 10 == 0 || since % 30 == 0 || since == 320 || since == 360;
+    }
+#endif
+}
+
+// Frames after AREAS_TEST_START at which tests 1 to 8 are over (their last
 // log window).
-static const u16 cTestFrames[] = { 120, 90, 600, 540, 120, 150, 900 };
+#ifndef MP_DEBUG_AREAS_FRAMES
+#define MP_DEBUG_AREAS_FRAMES 900
+#endif
+static const u16 cTestFrames[] = { 120, 90, 600, 540, 120, 150, 900, 200 + MP_DEBUG_AREAS_FRAMES + 10 };  // (8: SPOT_START is 1200)
 
 #define STRINGIFY(x) #x
 #define TO_STRING(x) STRINGIFY(x)
@@ -409,6 +695,8 @@ void mpDebugAreasFrame(u32 t) {
     testFireBar(t, p2);
 #elif MP_DEBUG_AREAS == 7
     testAirMeter(t, p2);
+#elif MP_DEBUG_AREAS == 8
+    testSpot(t);
 #endif
 }
 #endif

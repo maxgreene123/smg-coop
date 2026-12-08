@@ -30,6 +30,19 @@
  *                gets that message, as from its goal (Star Ball: 0xB3,
  *                manta ray: 0xEF): player 1 gets off the ride and player
  *                2, who rode along parked, joins beside player 1.
+ *                POINT with MP_DEBUG_BINDS_POINT_HIDE=h: the player is not
+ *                moved; t=1200-1499 the pull star is held h units above
+ *                where they stand at t=1200 and 600 ahead as their camera
+ *                looks (h negative: under the ground, behind it from their
+ *                camera: it must not be caught). POINT with MP_DEBUG_BINDS_STROKE: player 1 also
+ *                near; while player 2 is held, t=1400-1449 Wii Remote 1's
+ *                pointer is stroked across player 2's beam (where it shows
+ *                in player 1's half), t=1450-1499 Wii Remote 2's (in player
+ *                2's half); "spin" lines: the beam's turning speed (only
+ *                Wii Remote 2's strokes should turn it). POINT with
+ *                MP_DEBUG_BINDS_KILL=T: player 2 is killed at t=T (on the
+ *                beam), and every step from t=1200 on runs again from
+ *                t=T+200 (the beam must let go and work again).
  *                Before, t=1160-1199, the depth check: Wii Remote 1's
  *                pointer is on player 1 in player 1's half and (player 2's
  *                test) Wii Remote 2's on player 1 as player 2's half shows
@@ -94,6 +107,8 @@ void mpDebugBindsInput() {
 #if defined(MP_DEBUG_BINDS_POINT) || defined(MP_DEBUG_BINDS_CANNON) || defined(MP_DEBUG_BINDS_BLOW)
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerLayout.hpp"
+#include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #endif
@@ -295,6 +310,50 @@ void mpDebugBindsFrame(MpState* state) {
         OSReport("[mp] bind t=%u: ride end message %x sent: %d\n", debug->stageFrames, MP_DEBUG_BINDS_ENDMSG, taken);
     }
 #endif
+#ifdef MP_DEBUG_BINDS_KILL
+    // Player 2 is killed at t=KILL (on the beam), then the test's steps
+    // from t=1200 on run again from t=KILL+200: does the beam let go and
+    // work again?
+    if (t == MP_DEBUG_BINDS_KILL) {
+        p2->forceKill(0);
+        OSReport("[mp] bind t=%u: player 2 killed, bound %d\n", debug->stageFrames, p2->_934);
+    }
+    if (t >= MP_DEBUG_BINDS_KILL + 200) {
+        t -= MP_DEBUG_BINDS_KILL + 200 - 1200;
+        if (t == 1200) {
+            OSReport("[mp] bind t=%u: second round\n", debug->stageFrames);
+        }
+    }
+#endif
+#ifdef MP_DEBUG_BINDS_POINT_HIDE
+    // The pull star is held HIDE units above where player 2 stands at
+    // t=1200 (negative: under the ground, behind it from player 2's
+    // camera), t=1200-1499; player 2 is not moved.
+    if (t == 1200) {
+        // ... and 600 ahead, as that player's camera looks (higher up in
+        // the picture than under the feet).
+        const f32(*eye)[4] = who == p1 ? MR::getCameraViewMtx().mMtx : state->split.p2View;
+        TVec3f ahead(-eye[2][0], -eye[2][1], -eye[2][2]);
+        TVec3f up = -who->getAirGravityVec();
+        ahead -= up * ahead.dot(up);
+        ahead.setLength(600.0f);
+        TVec3f spot = who->mPosition + up * MP_DEBUG_BINDS_POINT_HIDE + ahead;
+        debug->bindHideSpot[0] = spot.x;
+        debug->bindHideSpot[1] = spot.y;
+        debug->bindHideSpot[2] = spot.z;
+        OSReport("[mp] bind t=%u: pull star held %d above player %d, at (%d %d %d)\n", debug->stageFrames,
+                 (int)MP_DEBUG_BINDS_POINT_HIDE, MP_DEBUG_BINDS_WHO, (int)spot.x, (int)spot.y, (int)spot.z);
+    }
+    if (t >= 1200 && t < 1500) {
+        target->mPosition.set(debug->bindHideSpot[0], debug->bindHideSpot[1], debug->bindHideSpot[2]);
+    }
+#endif
+#ifdef MP_DEBUG_BINDS_STROKE
+    if (t > 1200 && t < 1540) {
+        mpWarpPlayer(p1, TVec3f(debug->bindHideSpot[0], debug->bindHideSpot[1], debug->bindHideSpot[2]));
+        p1->getMario()->invalidateRelativePosition();
+    }
+#endif
 #ifdef MP_DEBUG_BINDS_NERVE
     if (!debug->bindCaught && target->mSpine != nullptr &&
         target->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(MP_DEBUG_BINDS_NERVE)) {
@@ -304,7 +363,9 @@ void mpDebugBindsFrame(MpState* state) {
                  (int)target->mPosition.distance(p2->mPosition));
     }
 #endif
-#if defined(MP_DEBUG_BINDS_WALK) || defined(MP_DEBUG_BINDS_BESIDE)
+#if defined(MP_DEBUG_BINDS_POINT_HIDE)
+    if (false) {
+#elif defined(MP_DEBUG_BINDS_WALK) || defined(MP_DEBUG_BINDS_BESIDE)
 #ifdef MP_DEBUG_BINDS_BESIDE
     if (t >= 1200 && t < 1300 && !debug->bindCaught) {
 #else
@@ -338,6 +399,19 @@ void mpDebugBindsFrame(MpState* state) {
             // Mario::moveRelativePosition.)
             who->getMario()->invalidateRelativePosition();
         }
+#ifdef MP_DEBUG_BINDS_STROKE
+        // The stroke test: player 1 beside player 2's first spot, 200 to
+        // the right as player 2's camera sees it (player 1's camera then
+        // sees player 2's beam too).
+        if (t == 1200) {
+            const f32(*eye)[4] = state->split.p2View;
+            TVec3f right(eye[0][0], eye[0][1], eye[0][2]);
+            right.setLength(200.0f);
+            debug->bindHideSpot[0] = pos.x + right.x;
+            debug->bindHideSpot[1] = pos.y + right.y;
+            debug->bindHideSpot[2] = pos.z + right.z;
+        }
+#endif
 #if MP_DEBUG_BINDS_WHO == 3
         // Both: player 1 on the other side.
         pos -= side * 2.0f;
@@ -440,6 +514,11 @@ void mpDebugBindsInput() {
         return;
     }
     t -= state->debug.bindFrame - 1150;  // as in mpDebugBindsFrame
+#ifdef MP_DEBUG_BINDS_KILL
+    if (t >= MP_DEBUG_BINDS_KILL + 200) {
+        t -= MP_DEBUG_BINDS_KILL + 200 - 1200;  // the second round (mpDebugBindsFrame)
+    }
+#endif
 #ifdef MP_DEBUG_BINDS_WALK
     {
         MarioActor* who = channel == 0 ? state->player1 : state->player2;
@@ -529,18 +608,23 @@ void mpDebugBindsInput() {
             if (ch == 1) {
                 mpUsePlayer1View();
             }
-            if (t % 20 == 0) {
+            if (t % 20 == 0 || t < 1216) {
                 // The pointer as the game has it this frame (last frame's
                 // write), the depth under it and how far the target is
-                // from that camera.
-                OSReport("[mp] point t=%u: pointer %d at (%d %d) of %d, on screen %d, depth %d | target at (%d %d) visible %d, %d deep\n",
+                // from that camera; the cursor's kind (1: the hand).
+                OSReport("[mp] point t=%u: pointer %d at (%d %d) of %d, on screen %d, depth %d | target at (%d %d) visible %d, %d deep | cursor %d\n",
                          t, ch + 1, (int)controller->mPastInfo.mPos.x, (int)controller->mPastInfo.mPos.y,
                          MR::getScreenWidth(), controller->mPastInfo.mInScreen, (int)controller->mPastInfo.mViewDistZ,
-                         (int)screen.x, (int)screen.y, visible, viewDepth(view, aim));
+                         (int)screen.x, (int)screen.y, visible, viewDepth(view, aim), director->mStarPointerLayouts[ch].mPointerKind);
             }
             controller->mInfo.mPos.x = screen.x;
             controller->mInfo.mPos.y = screen.y;
             controller->mInfo.mInScreen = true;
+#ifdef MP_DEBUG_BINDS_STROKE
+            if (t >= 1400) {
+                continue;  // A let go: the beam holds player 2 in its bubble
+            }
+#endif
             if (t >= 1240 && held != nullptr) {
                 held[1] |= KPAD_A;
                 if (t == 1240) {
@@ -548,6 +632,45 @@ void mpDebugBindsInput() {
                 }
             }
         }
+#ifdef MP_DEBUG_BINDS_STROKE
+        // A let go at t=1400: the beam holds player 2 in its bubble (its
+        // Hold nerve, up to 180 frames), which the pointer spins when
+        // stroked across it. t=1420-1479 Wii Remote 1's pointer is stroked
+        // across player 2's beam where it shows through player 1's camera,
+        // t=1480-1539 Wii Remote 2's where it shows in player 2's half.
+        // Only Wii Remote 2's should spin it ("spin" lines: its turning
+        // speed).
+        if (t >= 1400 && t < 1540) {
+            s32 stroker = t < 1480 ? 0 : 1;
+            StarPointerController* c = &director->mControllers[stroker];
+            const LiveActor* beam = state->pullBeam2;
+            const f32* spin = reinterpret_cast< const f32* >(reinterpret_cast< const u8* >(beam) + 0xF0);  // GCapture::_F0
+            const Spine* spine = beam->mSpine;
+
+            if (stroker == 1) {
+                mpUsePlayer2View();
+            }
+            visible = MR::calcScreenPosition(&screen, beam->mPosition);
+            if (stroker == 1) {
+                mpUsePlayer1View();
+            }
+            if (t % 10 == 0) {
+                OSReport("[mp] spin t=%u: pointer %d strokes at (%d %d) visible %d | beam nrv %p spin %d/1000, p2 bound %d\n", t,
+                         t < 1420 ? 0 : stroker + 1, (int)screen.x, (int)screen.y, visible, spine->mCurrNerve,
+                         (int)(1000.0f * MR::sqrt(spin[0] * spin[0] + spin[1] * spin[1] + spin[2] * spin[2])),
+                         state->player2->_934);
+            }
+            // Across it, 6 screen units a frame. (A pointer written here has
+            // no speed of its own: the controller's update takes its speed
+            // from the Wii Remote, so it is set too.)
+            if (t >= 1420) {
+                c->mInfo.mPos.x = screen.x + ((s32)(t % 16) - 8) * 6.0f;
+                c->mInfo.mPos.y = screen.y;
+                c->mInfo.mInScreen = true;
+                c->mScreenVel.set(6.0f, 0.0f);
+            }
+        }
+#endif
     }
 #elif defined(MP_DEBUG_BINDS_CANNON)
     // Cannons: that player's pointer on screen, in the middle of their
@@ -578,7 +701,11 @@ void mpDebugBindsInput() {
         pad->mCorePadSwing->mIsTriggerSwing = t % 40 == 0;
     }
 #endif
+#ifndef MP_DEBUG_BINDS_STROKE
     if (t >= 1500 && t < 1506) {
+#else
+    if (false) {  // (no A: it would catch the pull star again)
+#endif
         buttons[1] |= KPAD_A;
         if (t == 1500) {
             buttons[2] |= KPAD_A;

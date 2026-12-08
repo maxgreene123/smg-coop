@@ -254,6 +254,20 @@ static void movePointer(StarPointerController* controller, const f32* projection
     StarPointerTransformHolder* holder = StarPointerFunction::getStarPointerDirector()->mTransHolder;
     f32 saved[3][4];
 
+    // Wii Remote 2's pointer: how long it has been on screen in one half.
+    // Its depth is read back from the picture a frame or two later: on its
+    // first frames there the depth is the cleared picture's ("far"), and a
+    // pull star behind the ground could be grabbed in that moment
+    // (costar.cpp waits POINTER2_SETTLE frames).
+    if (controller->mPadChannel == 1) {
+        s32 now = controller->mInfo.mInScreen ? mpPointerHalf(1) : -1;
+        if (now < 0 || now != state->pointer2Half) {
+            state->pointer2Frames = 0;
+        } else if (state->pointer2Frames < 255) {
+            state->pointer2Frames++;
+        }
+        state->pointer2Half = now;
+    }
     if (half < 0 || !controller->mInfo.mDrawReady) {
         controller->movement(projection, viewport);
         return;

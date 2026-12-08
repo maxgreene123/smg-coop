@@ -15,8 +15,44 @@
 #include "mp.hpp"
 
 #ifdef MP_DEBUG
+#ifdef MP_DEBUG_POINTER_WATCH
+/* MP_DEBUG_POINTER_WATCH (goes with any test): every 60 frames, and when a
+ * cursor's state changes, both pointers: where they are, in screen or not,
+ * the cursor's layout (shown, kind, nerve). */
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerLayout.hpp"
+#include <revolution/os.h>
+
+static void watchPointers(MpState* state) {
+    StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
+    u32 t = state->debug.stageFrames;
+
+    if (director == nullptr || director->mStarPointerLayouts == nullptr) {
+        return;
+    }
+    for (s32 channel = 0; channel < 2; channel++) {
+        const StarPointerController* c = &director->mControllers[channel];
+        const StarPointerLayout* l = &director->mStarPointerLayouts[channel];
+        u32 key = (u32)l->mSpine->mCurrNerve ^ (l->mPointerKind << 4) ^ (l->isAppear() << 3) ^ (c->mPastInfo.mInScreen << 2);
+
+        if (t % 60 != 0 && key == state->debug.pointerWatch[channel]) {
+            continue;
+        }
+        state->debug.pointerWatch[channel] = key;
+        OSReport("[mp] pointer watch t=%u Wii Remote %d: at (%d %d) in screen %d | cursor appear %d kind %d anim %d nrv %08x hidden %d\n",
+                 t, channel + 1, (int)c->mPastInfo.mPos.x, (int)c->mPastInfo.mPos.y, c->mPastInfo.mInScreen, l->isAppear(),
+                 l->mPointerKind, l->mAnimType, (u32)l->mSpine->mCurrNerve, l->mFlag.mIsHidden);
+    }
+}
+#endif
+
 #ifndef MP_DEBUG_POINTER
 void mpDebugPointerFrame(MpState* state) {
+#ifdef MP_DEBUG_POINTER_WATCH
+    watchPointers(state);
+#endif
 }
 
 void mpDebugPointerInput() {

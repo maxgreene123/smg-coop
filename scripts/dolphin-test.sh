@@ -78,6 +78,10 @@ setup() {
 	# Wii Remote 1: mouse + WASD/Shift/Ctrl (same layout as the normal config).
 	# Wii Remote 2: IJKL stick, U=A, O=B, N=Z, M=C, 8=1, 9=2, P=shake,
 	# comma/period = D-pad left/right (turns player 2's split-screen camera).
+	# Wii Remote 2 has no pointer: its IR is always hidden (IR/Hide on; an
+	# unmapped IR points at the screen's centre whenever the test window has
+	# the mouse or the focus, and the game then draws the "P2" cursor at the
+	# split line). Scripted tests set its pointer themselves.
 	cat > "$user/Config/WiimoteNew.ini" <<-'EOF'
 	[Wiimote1]
 	Source = 1
@@ -108,6 +112,7 @@ setup() {
 	Nunchuk/Stick/Left = A
 	Nunchuk/Stick/Right = D
 	[Wiimote2]
+	IR/Hide = !`F9`
 	Source = 1
 	Device = DInput/0/Keyboard Mouse
 	Buttons/A = U
@@ -142,6 +147,10 @@ setup)
 	;;
 run)
 	[ -d "$user" ] || setup
+	# Profiles made before Wii Remote 2's IR was hidden (see setup).
+	if ! grep -q '^IR/Hide' "$user/Config/WiimoteNew.ini"; then
+		sed -i '/^\[Wiimote2\]/a IR/Hide = !`F9`' "$user/Config/WiimoteNew.ini"
+	fi
 	seconds=${2:-20}
 	# One run per profile at a time: a Dolphin left over from an interrupted
 	# run would keep the log and frame folder busy.

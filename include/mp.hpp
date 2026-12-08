@@ -229,6 +229,23 @@ struct MpDebug {
     bool starbitsAim1Set;              // ... when set
     const void* aimLastNerve;          // MP_DEBUG_AIMING_FRONT: the shot's nerve last frame (debug_aiming.cpp)
     u32 storyDomeFrames;               // MP_DEBUG_STORY=3: frames in the dome after the star-get
+    u32 pointerWatch[2];               // MP_DEBUG_POINTER_WATCH: each cursor's state at the last log (debug_pointer.cpp)
+    f32 bindHideSpot[3];               // MP_DEBUG_BINDS_POINT_HIDE: where the pull star is held; _STROKE: where player 1 is (debug_binds.cpp)
+    f32 spot[3];                       // MP_DEBUG_AREAS=8: where the test player is put (debug_areas.cpp)...
+    f32 spotUp[3];                     // ... "up" there
+    u32 spotFrame;                     // ... t they were first put there (0: not yet)
+    u32 fightHitFrame;                 // MP_DEBUG_BOSS_FIGHT: when the attacker last attacked (debug_bosses.cpp)...
+    u32 fightHits;                     // ... attacks so far
+    u32 fightWatch;                    // ... lives, health, parked, split, cutscene last logged
+    LiveActor* fightStar;              // ... the star that appeared after the defeat
+    u32 fightStarFrame;                // ... when
+    u32 fightAfterFrames;              // ... frames of the scene after the star-get (the test's end)
+    u32 fightStep;                     // ... MP_DEBUG_BOSS_LOSE: steps done
+    u32 fightStepFrame;                // ... the frame the last one was at
+    u8 fightStarGet;                   // ... 1: the star-get has started (kept until the next scene has run)
+    u8 fightHow;                       // ... the last attack's kind (1 spin, 2 ground pound, 3 message)
+    s8 fightChannel;                   // ... and its attacker's Wii Remote
+    u32 fightStep2;                    // ... MP_DEBUG_BOSS_KOOPA: tries at his spinning body
 };
 #endif
 
@@ -297,6 +314,8 @@ struct MpState {
     f32 pointerViewport[2][6];
     LiveActor* explainPlayer2;       // cutscenes.cpp: the InformationObserver, when its last explanation was asked for by player 2's update
     bool feedPlayer2;       // starbits.cpp: the Hungry Luma running now is pointed at by Wii Remote 2 alone
+    u8 pointer2Frames;      // screenpos.cpp: frames Wii Remote 2's pointer has been on screen in one half (its depth is read with a delay)...
+    s8 pointer2Half;        // ... that half
 };
 
 inline MpState* mpState() {
@@ -385,6 +404,7 @@ void mpDebugTitleStarted();  // the title screen's stage is being set up (player
 void mpDebugTestDone(const char* name);  // logs "[mp] test done: <name>": the scripted test is over (the test run stops there)
 void mpDebugAreasFrame(u32 stageFrames);  // debug_areas.cpp (MP_DEBUG_AREAS)
 void mpDebugAreasSceneEnd();
+void mpDebugAreasInput();  // ... after the Wii Remotes are read
 void mpDebugAiming(MpState* state);  // debug_aiming.cpp (MP_DEBUG_AIMING)
 void mpHazardDebugFrame();  // debug_hazards.cpp (MP_DEBUG_HAZARD), from mpDebugFrame
 void mpDebugBindsFrame(MpState* state);  // debug_binds.cpp (MP_DEBUG_BINDS), from mpDebugFrame
@@ -401,6 +421,8 @@ void mpDebugPodsFrame(MpState* state);  // debug_pods.cpp (MP_DEBUG_PODS), likew
 void mpDebugPodsInput();
 void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL), likewise
 void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
+void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
+void mpDebugBossesInput();
 void mpDebugMemoryNow();  // debug_memory.cpp (MP_DEBUG_MEMORY): log the scene heaps now
 void mpDebugMemoryMark(u32* mark);  // ... the scene heaps' free sizes (2 words)...
 void mpDebugMemoryCost(const char* what, const u32* mark);  // ... and log what was taken since

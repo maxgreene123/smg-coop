@@ -250,7 +250,7 @@
 // uses them to get into Bowser's fight).
 #if defined(MP_DEBUG_BOSS_X) && !defined(TEST_END) && !defined(MP_DEBUG_STORY) && !defined(MP_DEBUG_HAZARD) && \
     !defined(MP_DEBUG_AREAS) && !defined(MP_DEBUG_AIMING) && !defined(MP_DEBUG_BINDS) && !defined(MP_DEBUG_POINTER) && \
-    !defined(MP_DEBUG_TALK)
+    !defined(MP_DEBUG_TALK) && !defined(MP_DEBUG_BOSS_FIGHT)
 #define BOSS_TEST_DONE
 #endif
 
@@ -1063,6 +1063,14 @@ void mpDebugSceneEnd() {
     debug->bossLogs = 0;
     debug->bossWait = 0;
     debug->bossPoundFrame = 0;
+    // (fightStarGet stays: the next scene ends MP_DEBUG_BOSS_FIGHT's test.)
+    debug->fightHitFrame = 0;
+    debug->fightHits = 0;
+    debug->fightWatch = 0;
+    debug->fightStar = nullptr;
+    debug->fightStarFrame = 0;
+    debug->fightStep = 0;
+    debug->fightStepFrame = 0;
 }
 
 void mpDebugFrame() {
@@ -1086,6 +1094,7 @@ void mpDebugFrame() {
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
     }
 #endif
+    mpDebugBossesFrame(state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1214,6 +1223,10 @@ static void debugInput() {
     mpDebugGapsInput();  // debug_gaps.cpp (MP_DEBUG_GAPS)
     mpDebugStarbitsInput();  // debug_starbits.cpp (MP_DEBUG_STARBITS)
     mpDebugPodsInput();  // debug_pods.cpp (MP_DEBUG_PODS)
+#ifdef MP_DEBUG_AREAS
+    mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
+#endif
+    mpDebugBossesInput();  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state
