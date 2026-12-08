@@ -19,6 +19,8 @@ The user asked for every WIP row under "Broken or half done" and every checklist
 - **The agent's daredevil comet rule was dropped.** Making a hit the game's own miss left the stage stuck after Luigi's death (the miss only runs from player 1's death, and killing player 1 too did not restart the stage). Daredevil comets stay as they were.
 - **Debug harness:** the spin grant is permanent (session 5's last finding); a scripted put before about t=1100 is undone by the fly-in landing guard; `scripts/stagedata.py` hides arguments equal to 1; a boss fight run must not use `MP_DEBUG_END` (it replaces the `test done` line).
 
+- **Boss fights with scripted attacks** (18 runs, 0 error lines): Dino Piranha, Kamella, Kingfin, Major Burrows and Baron Brrr go to their defeat, the star is taken and the other player celebrates. The other scripts did not finish their fights. A run longer than 17840 frames loses player 2: the emulated Wii Remote sleeps after five idle minutes of game time (scripted input does not reach that layer) and the mod parks player 2 as for a remote that drops out. The boss work's "both players stopped moving, player 2 parked with no cutscene" was this.
+
 ### Agents of session 6
 
 | Sandbox | What was merged | Tested in the main folder |

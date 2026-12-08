@@ -9,7 +9,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - All seven sandboxes of 2026-12-07 are merged, tested and removed. What each brought, what was dropped and what was found: "Session 6" in `docs/history.md`.
 - New since session 5: sling pods, capsule planets, fluffs and jump branches for Luigi; Luigi's camera clear of walls; hand cursor, depth guard and spin for his pull stars; cannons (missed shot, aim field of view, both players at once, B, "Up" cannons); first-person view for Luigi; Wii Remote 2 in pointer menus and the yes/no of his own talks; held objects, Koopa shells and Karikari go to the right player; Red Star; lives to GAME OVER; skipped fly-in.
 - Release code: 60.3 KB of 64 KB (0xEB80). About 5 KB are free: mind the size from here.
-- Running in the background when this was written: the boss fight queue in `agents/bossq` (18 fights with the scripted attacks; results in `agents/bossq/build/fight/NAME.txt`). Judge them, then remove the sandbox.
+- Last full round (88 scripted tests, `build/test/fix/list-final2.txt`, judged by `judge.sh`): all pass, 0 error lines. Boss fights with scripted attacks: five go to their defeat, the others are not finished by their scripts (`docs/WIP.md` row 17).
 - Open work: `docs/WIP.md` (rows 44 to 53 are new). Left by the user's decision: Luigi's own voice. Real Wii only: HOME menu closing, Wii Remote 2 connect and disconnect, Auto split, rumble and music.
 - The WBFS in `out/` is from commit 07fbb97 (2026-12-06): older than this code. Rebuild only when the user asks.
 
@@ -37,7 +37,7 @@ Each task in detail, with how to test it: `docs/WIP.md`.
 ## Agents
 Rules, sandbox commands and merge steps: `CLAUDE.md`, "Parallel agents". How a sandbox is built: `docs/testing.md`. Past agents and what they merged: `docs/history.md` (session 4: docs, harness, tests-a, tests-b, bosses, pullstar, optimize; session 5: cannon, prompts, glow, rides, gaps, wii, pointer, voice, gapfix).
 
-No agent is running. One sandbox is in use: `agents/bossq` (the boss fight queue, no agent). Final reports and status files of past agents: `build/agent-results/` (not in git).
+No agent is running and no sandbox is left. Final reports and status files of past agents: `build/agent-results/` (not in git).
 
 ## Where things are
 | Question | File |
