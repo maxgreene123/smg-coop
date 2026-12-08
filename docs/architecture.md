@@ -22,7 +22,7 @@ Game has one player. `MarioHolder` holds one `MarioActor`. Every `MR::*Player*` 
 
 | Range | Use |
 |---|---|
-| 0x806C0000 – 0x806D0000 | Mod code and constants. 64 KB room. 54.0 KB used (release, 0xD300; the build prints the size). |
+| 0x806C0000 – 0x806D0000 | Mod code and constants. 64 KB room. 60.3 KB used (release, 0xEB80; the build prints the size). |
 | 0x806D0000 – 0x806D1000 | `MpState`: all mutable data. 4 KB room. |
 | 0x806D1000 – | Game heap. `boot.cpp` moves its start up (the game's own start was 0x806BFFA0). |
 
@@ -60,6 +60,7 @@ Need the original function after a `kmBranch`? Trampoline: replay its first inst
 | `binds.cpp` | Player 2 binds to objects, Power Stars and cannons included: which ones, scope for the object's logic, no event cameras, camera target changes, camera resets (`MR::resetCameraMan`) or strong shakes (`MR::shakeCameraStrong`) for player 2 (except a star's); a dropped event camera's target matrix is still brought up to date (a cannon's shot starts there); letting go; one player in a cannon at a time. Pull stars: player 2's own beam (a second `GCapture`, made with the stage's, always run as player 2), each player binds only to their own beam, a pull star asks the beam of the player who points at it, Wii Remote 1's "hand" cursor only for player 1. |
 | `cannon.cpp` | Player 2 in a cannon: the cannon's pointer reads (channel 0) take Wii Remote 2 in player 2's scope; no pointer guidance or cursor mode for player 2; the shot's ray through player 2's view; the aim view in player 2's half (`mpCannonView`, called from `split.cpp` after the chase camera: computed as the game's aim camera does); the telescope frame drawn in player 2's half only; letting go while aiming resets the cannon. Design: [design/cannon.md](design/cannon.md). |
 | `bubbles.cpp` | Player 2 in a bubble: the bubble's pointer calls (stroke, "in screen", pointing, world position, cursor mode) take Wii Remote 2's pointer through the camera of its half while player 2's bubble runs. |
+| `slingpods.cpp` | Player 2 in a sling pod (`SpaceCocoon`): the pod's pointer calls take Wii Remote 2 through the half it is in (as `bubbles.cpp` does for bubbles). |
 | `starbits.cpp` | Star bits for player 2: Wii Remote 2's shooter, with its pointer in player 2's half, runs with player 2's view and player 2 as "the player"; its bits are marked and fly as player 2's. `StarPiece::tryGotJudge` replaced: each pointer collects for its own player, through the camera of its half; a bit going to player 2 flies and ends as player 2's. The count stays shared. Feeding a Hungry Luma (`TicoFat`, `TicoGalaxy`): its two pointer questions, its B test and its gift's start (`giftStarPieceToTarget`) also take Wii Remote 2, through player 2's half (`MpState::feedPlayer2`). Design: [design/starbits.md](design/starbits.md). |
 | `flyin.cpp` | Player 2 flies in beside player 1 at stage start. For 180 frames after it, a player 2 in the air more than 250 units below a standing player 1 is put above player 1 (missed the landing spot). |
 | `interaction.cpp` | Player 2 is "the player" during any message or collision that involves player 2 or the object player 2 is bound to. Refuses a bind to an object the other player holds, and player 2's bind to a whole-stage ride (Star Ball, manta ray: player 1's); when player 1 gets on one, player 2 is parked ("rides along"). No event cameras in player 2's scope when either end is a warp pad (its camera started from the touch was never ended). |
@@ -97,6 +98,11 @@ Debug files, in `src/debug/` (options and what each test does: [testing.md](test
 | `debug_pointer.cpp` | `MP_DEBUG_POINTER`: Wii Remote 1's pointer through each half's camera. |
 | `debug_talk.cpp` | `MP_DEBUG_TALK`: a player talks to a character; `_WHO=3`: each player at their own character. |
 | `debug_memory.cpp` | `MP_DEBUG_MEMORY`: free heap and file requests per stage, the cost of player 2 and of each HUD part. `MP_DEBUG_CIOS_MEM2`: a 2 MB smaller MEM2, a stress test only (not a Wii's layout). |
+| `debug_pods.cpp` | `MP_DEBUG_PODS`: a player uses a sling pod. |
+| `debug_camera.cpp` | `MP_DEBUG_CAMERA_WALL`: player 2's camera clearance beside walls. |
+| `debug_bosses.cpp` | `MP_DEBUG_BOSS_FIGHT`: scripted attacks that drive a boss fight to its end. |
+| `debug_enemies.cpp` | `MP_DEBUG_ENEMIES=VTABLE`: stomp, spin, kick, ground pound, star bit, grab on one enemy. |
+| `debug_menus.cpp` | `MP_DEBUG_MENUS=1..6`: lives to GAME OVER, pause buttons, skipped fly-in, first-person view, purple coins, daredevil comet; helpers to point at a layout's pane and to answer a yes/no. |
 | `debug_starbits.cpp` | `MP_DEBUG_STARBITS`: star bits shot and collected with each Wii Remote in each half. |
 | `debug_gaps.cpp` | `MP_DEBUG_GAPS`: checks from the co-op gaps review (spin permission, pause from Wii Remote 2, power-up music, comet time-up). |
 

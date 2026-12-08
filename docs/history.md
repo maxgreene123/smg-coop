@@ -4,6 +4,34 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 6 (2026-12-07 and 08): what was found
+
+The user asked for every WIP row under "Broken or half done" and every checklist row with a half mark or no mark. Seven agents (one sandbox each, from commit ced4cf8) started on 2026-12-07 and were stopped the same day at the user's request; their status files are in git history (`docs/paused/` in commit 5f517f7) and in `build/agent-results/status-2026-12-07/`. On 2026-12-08 the main session merged all seven one at a time, tested each merge, ran what the agents had written but never run, and finished the rest without agents (the user asked to keep usage down).
+
+- **Luigi's camera clipped into walls; Mario's does not.** Mario's camera is the game's own, placed by hand per stage. Luigi's chase camera kept only its own point out of walls (one line from Luigi to the camera, stopping 40 units before a hit, measured along the line). A wall met at a shallow angle was then a few units from the camera's side, inside the near plane's edge. `keepNearPlaneClear` in `split.cpp` checks four short lines from the near plane's centre and moves the camera clear.
+- **Sling pods read Wii Remote 1's pointer for Luigi.** Same fault as the bubbles had: an object a player holds runs as that player, so buttons are swapped, but star pointer calls name channel 0. New `slingpods.cpp`.
+- **The "P2" star on the split line was the test set-up.** The test Dolphin's Wii Remote 2 pointer sat at the screen centre whenever the mouse was over the window. `scripts/dolphin-test.sh` hides it now. The mouse also moves Wii Remote 1's pointer in test runs.
+- **Wii Remote 2's depth is read late.** On the first frames its pointer is on screen in a half the depth is the cleared picture's ("far"), so a pull star behind the ground could be grabbed. Its pointer now counts after four frames there.
+- **Cannon aim differed per player** because player 2's half kept player 1's field of view; it now narrows to the aim camera's 40 degrees. A missed shot's respawn threw Luigi off the ship (a second death): it ends standing now.
+- **Held and grabbing things went to Mario:** a Koopa shell Luigi touched flew to Mario; Karikari that bit Luigi clung to Mario; a ground pound by Luigi beside a Poihana did nothing (enemy logic asked "is the player ground-pounding" of player 1).
+- **A yes/no in Luigi's talk could not be answered.** The menus work made the talker's Wii Remote the only one that counts, and the game ignores Wii Remote 2's pointer while a yes/no shows. Found in the main folder by the shop test; `input.cpp` asks the pane itself for Wii Remote 2.
+- **First-person view for Luigi never started** in the agent's version: the game asks player 1's camera whether it may. Player 2's own rule answers now (`canShiftToFirstPerson`). The game also refuses it until the player has moved once in a stage.
+- **The agent's daredevil comet rule was dropped.** Making a hit the game's own miss left the stage stuck after Luigi's death (the miss only runs from player 1's death, and killing player 1 too did not restart the stage). Daredevil comets stay as they were.
+- **Debug harness:** the spin grant is permanent (session 5's last finding); a scripted put before about t=1100 is undone by the fly-in landing guard; `scripts/stagedata.py` hides arguments equal to 1; a boss fight run must not use `MP_DEBUG_END` (it replaces the `test done` line).
+
+### Agents of session 6
+
+| Sandbox | What was merged | Tested in the main folder |
+|---|---|---|
+| `pointer2` | Hand cursor for Wii Remote 2, only Wii Remote 2 spins player 2's beam, test options (hide, stroke, kill), the Wii Remote 2 pointer fix in `dolphin-test.sh` | 14 rows (regression, pull stars, bubble, pointer, star bits, pits, hazards), then hide, above, stroke, kill, 30 fps |
+| `hazards` | The lava hop respawn fix (one call in `respawn.cpp`), hazard and area test additions | the same 14 rows |
+| `bosses2` | The boss fight driver (`debug_bosses.cpp`, debug only) | Dino Piranha in the sandbox; the other fights are queued (`agents/bossq`) |
+| `forms` | First transformation leftovers, held objects run as their holder, Red Star and torch tests, Bee flower and leaking pipe checks | 23 rows and `q-redstar`, `q-torch`; the fireball movement hook was dropped as not needed |
+| `enemies` | Koopa shell to the nearer player, Karikari cling to the bitten player, ground-pound and spin reads, Major Burrows' check, the enemy act test | `q-aim-goomba`, `q-goomba`, `q-koopa`, `q-bill`, `q-kari`, `q-poi`, `q-burrows` |
+| `cannon2` | Missed shot end, aim field of view, split while aiming with split "Off", two cannons at once, guidance in a half | `v-*` runs, `p-upcan*`; the landing pointer height is 116 |
+| `menus` | Pointer menus with Wii Remote 2, first-person view, the 1-up health fix, race judge, tests `MP_DEBUG_MENUS=1..6` | 26 rows, `u-menus1` to `u-menus5`, `p-shop`, `p-both`, `p-talk30`; not merged: the daredevil rule |
+| main session | Sling pods, camera clearance, ride-end tests, capsule planets, the pointer depth guard, the yes/no fix | `k-pods*`, `k-wall-on`, `e-*`, `o-*`, `n-*` |
+
 ## Session 5 (2026-12-06, evening): what was found
 
 Nine agents, one sandbox each, started after session 4; all merged or reported the same day (table below). The final reports are in `build/agent-results/reports/` (09 to 17; not in git).

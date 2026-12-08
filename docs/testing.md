@@ -136,6 +136,30 @@ The header of `src/debug/debug.cpp` lists most options, and each `src/debug/debu
 | `MP_DEBUG_AUTO` | Three frames count as slow, t=1300 to 1302. For the Auto split mode: use with `MP_DEBUG_SPLIT=3`. | split.cpp |
 | `MP_DEBUG_WATER_LOOK=N` | From t=T (`MP_DEBUG_WATER_FRAME=T`, default 420): Wii Remote 2's D-pad right for N frames, Wii Remote 1's D-pad right twice. Both cameras turn to water beside the players. Negative N: left. | debug.cpp |
 
+### Added in session 6 (2026-12-07 and 08)
+
+Each is described in the header comment of its file; the commands that passed are in [test-recipes.md](test-recipes.md), "Added on 2026-12-07 and 08".
+
+| Option | File | What it does |
+|---|---|---|
+| `MP_DEBUG_PODS` [`_WHO=1`] [`_X/_Y/_Z`] | `debug_pods.cpp` | A player gets into a sling pod, drags it with their pointer and lets go |
+| `MP_DEBUG_CAMERA_WALL` [`_T=t`] | `debug_camera.cpp` | A made-up camera 10 units from each upright wall near player 1: clearance before and after |
+| `MP_DEBUG_BINDS_ENDMSG=msg`, `_ENDMSG_T=t` | `debug_binds.cpp` | A ride gets its goal's message (Star Ball 0xB3, manta ray 0xEF) |
+| `MP_DEBUG_BINDS_POINT_HIDE=h`, `_STROKE`, `_KILL=t` | `debug_binds.cpp` | Pull star held behind the ground; each pointer stroked across player 2's beam; player 2 killed on the beam |
+| `MP_DEBUG_BINDS_CANNON_B`, `_CANNON_LATE=t`, `_CANNON_P1_X/_Y/_Z` | `debug_binds.cpp` | B instead of A; a late shot; player 1 in a second cannon |
+| `MP_DEBUG_POWERUP_FLY`, `MP_DEBUG_POWERUP_AT=VTABLE` [`_AT_X/_Y/_Z`] | `debug.cpp` | The Red Star's event counts as passed and the taker flies; the taker is put at a target and shakes (a torch) |
+| `MP_DEBUG_AIMING_AHEAD`, `_SCENE_X/_Y/_Z` | `debug_aiming.cpp` | The near player in front of the enemy; the enemy nearest a spot |
+| `MP_DEBUG_ENEMIES=VTABLE`, `_ACTS=digits`, `_KEEP`, `_X/_Y/_Z` | `debug_enemies.cpp` | Acts on one enemy, one digit each (list in the file) |
+| `MP_DEBUG_AREAS=8` [`_X/_Y/_Z`, `_FIND=code`, `_RANGE`, `_FRAMES`] | `debug_areas.cpp` | A player put at a spot or on the nearest floor with a floor code; both players' state every 10 frames |
+| `MP_DEBUG_HAZARD_BOTH` | `debug_hazards.cpp` | Both players held in one hazard |
+| `MP_DEBUG_BOSS_FIGHT` and its sub-options | `debug_bosses.cpp` | Scripted attacks on a boss. Do not add `MP_DEBUG_END`: it replaces the `test done` line |
+| `MP_DEBUG_MENUS=1..6` | `debug_menus.cpp` | Lives, pause buttons, skipped fly-in, first-person view, purple coins, daredevil comet |
+| `MP_DEBUG_TALK_AT_X/_Y/_Z`, `_CHOOSE=1\|2`, `_BITS=n`, `_END=t`, `_BOTH` | `debug_talk.cpp` | The character nearest a spot; the talker answers a yes/no; star bits given; both players press A on the same frames |
+| `MP_DEBUG_STARBITS_FEED_VTABLE=v` | `debug_starbits.cpp` | The feeding test on another Luma class |
+| `MP_DEBUG_POINTER_WATCH` | `debug_pointer.cpp` | Logs each cursor's state when it changes |
+
+A/B switches added: `MP_DEBUG_CAMERA_WALL_OFF`, `MP_DEBUG_BINDS_STROKE_OFF`, `MP_DEBUG_ENEMIES_PULL_OFF`, `MP_DEBUG_ENEMIES_POUND_OFF`.
+
 ### A/B switches (build without one fix, to show the bug)
 | Option | Leaves out | Where |
 |---|---|---|
