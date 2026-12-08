@@ -13,18 +13,19 @@ No game files here. Bring your own disc image.
 - **Solid players.** Mario and Luigi push each other. No walking through.
 - **Enemies see both.** Enemies, bosses and hazards go for the nearer player.
 - **Stage objects react to both.** Switches, collapsing tiles, invisible walls, black holes, power-ups.
-- **Each player rides alone.** Launch stars, sling stars, pipes, poles, swings, vines, ropes, warp pads, bubbles: Mario and Luigi each use them on their own. One player per object at a time. Luigi carries shells and Bob-ombs too.
+- **Each player rides alone.** Launch stars, sling stars, sling pods, pipes, poles, swings, vines, ropes, warp pads, bubbles: Mario and Luigi each use them on their own. One player per object at a time. Luigi carries shells and Bob-ombs too.
 - **Star Ball and manta ray.** Mario rides; Luigi rides along and reappears beside Mario. A fall restarts the stage, as in the game.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt.
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
 - **2D sections.** Luigi's camera views them head-on, like Mario's.
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
-- **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once.
+- **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once. Capsule planets' pull points too.
 - **Star bits for both.** Each player shoots and collects star bits with their own Wii Remote's pointer, in their own half, and feeds Hungry Lumas. The count is shared.
-- **Cannons for both.** Either player, one at a time. Luigi aims with Wii Remote 2 in his own half. When Mario is in a cannon, Luigi goes along and reappears beside Mario.
+- **Cannons for both.** Either player, also both at once in two cannons. Luigi aims with Wii Remote 2 in his own half; B leaves the cannon. With split screen "Off", Mario's cannon takes Luigi along, and the screen splits while Luigi is in one.
 - **Power-ups.** Whoever takes the item gets the form, the Rainbow Star and Life Mushroom included. Luigi's first transformation shows in his half.
-- **Pause and windows from either remote.** Wii Remote 2's + pauses too. A on either Wii Remote closes letters, explanations and result screens.
+- **Pause and windows from either remote.** Wii Remote 2's + pauses too, and its pointer works on the pause menu's buttons. A on either Wii Remote closes letters, explanations and result screens. A yes/no question in a talk is answered by the player who talks.
+- **First-person view for Luigi.** D-pad up on Wii Remote 2, in his half only.
 - **Bosses with two.** Boss fights run in both halves; the boss goes for either player. Luigi can catch Bouldergeist's Bomb Boos, and his ground pound counts against Major Burrows.
 - **Settings page.** In pause menu.
 
@@ -36,6 +37,7 @@ No game files here. Bring your own disc image.
 | Wii Remote 2 + Nunchuk | Luigi |
 | D-pad left/right, Wii Remote 2 | Turn Luigi's camera |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
+| D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
 | Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |
 | Wii Remote 2 pointer and B | Luigi shoots star bits; pointing at loose bits collects them for Luigi |
 | Wii Remote 2 pointer and A, in a cannon | Luigi aims and fires |
@@ -56,7 +58,7 @@ Frame times on a real Wii: build with `python scripts/build.py wbfs -D MP_PROFIL
 
 ## Build
 
-Windows, Git Bash, Python 3.
+Windows (Git Bash) or Linux, Python 3. The steps below name the Windows files; Linux, step by step: [docs/linux.md](docs/linux.md) (written on Windows, not yet run on Linux).
 
 Need:
 1. Super Mario Galaxy USA image (RMGE01). Yours.
@@ -83,16 +85,15 @@ Game ID is RMGEMP. Save is separate from the original game's.
 
 ## Known limits
 
-- Luigi speaks with Mario's voice (the save character's). His own voice does not fit the game's audio memory in most stages.
+- Luigi speaks with Mario's voice (the save character's). His own voice does not fit the game's audio memory in most stages, and it will not be added: the text boxes of his talks are enough.
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
 - Star Ball and manta ray are Mario's: Luigi cannot ride them himself.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
-- Pull stars: Wii Remote 2's cursor never turns into the hand, and Wii Remote 1's pointer over the bubble of Luigi's pull star still spins it. Capsule planets and the 30 fps mode are untested with Luigi's pointer.
-- A Life Mushroom far from Mario does nothing when Luigi stands on it (open).
-- Untested for Luigi: the Red Star, coconuts, springs, sling pods.
+- Untested for Luigi: coconuts and springs. Never run: the rules of races with two players.
+- The scenario select and the galaxy map take Wii Remote 2's pointer too, but that is untested (it needs a save).
 - Lens flares off while split. Screen blur and depth of field off while split. Bloom in Luigi's half follows the area Mario is in (the sea's underwater glow follows each player).
 - Luigi catching a Bomb Boo is tested in Bouldergeist's fight; throwing it at Bouldergeist is not. The bomb timer per half is untested.
-- Bosses tested (the fight starts and runs with both players): Bowser 1, 2 and 3, Bowser Jr.'s airship, Dino Piranha, Fiery Dino Piranha, King Kaliente, Bugaboom, Kamella, Kingfin, Topmaniac, Bouldergeist, Tarantox, Major Burrows, Baron Brrr. No boss has been beaten in a test.
+- Bosses tested (the fight starts and runs with both players): Bowser 1, 2 and 3, Bowser Jr.'s airship, Dino Piranha, Fiery Dino Piranha, King Kaliente, Bugaboom, Kamella, Kingfin, Topmaniac, Bouldergeist, Tarantox, Major Burrows, Baron Brrr. Beaten in a test, with the star taken and the other player celebrating: Dino Piranha, Kamella, Kingfin, Major Burrows, Baron Brrr. No Grand Star has been reached in a test.
 - Nothing has been tested on a real Wii yet: frame rate, memory over a long session, the HOME menu closing.
 
 Status and next steps: [PLAN.md](PLAN.md). What works and how far it is tested: [docs/features.md](docs/features.md). Open work: [docs/WIP.md](docs/WIP.md).
@@ -112,6 +113,8 @@ In the repository:
 | `scripts/window.py` | Puts the test Dolphin's window on the biggest display. Called by `dolphin-test.sh`. |
 | `scripts/frames.py` | Contact sheet of dumped frames. |
 | `scripts/sweep.sh` | Load galaxies one after another. |
+| `scripts/check_hooks.py` | Checks every hook against the untouched `main.dol`. |
+| `tests/round.sh`, `tests/judge.sh` | Run the list of scripted tests (`tests/round.txt`: one build and one Dolphin run each), then judge each by its log lines. |
 | `scripts/sandbox.sh` | Separate workspace for a parallel test agent. |
 | `scripts/agent-watch.sh` | Says when a sandbox has gone quiet. |
 | `scripts/stagedata.py`, `stageobjects.py`, `stagesurvey.py` | Read the game's stage archives: what a galaxy places, where an object appears, counts over all stages. |
@@ -126,6 +129,7 @@ In the repository:
 | `docs/history.md` | Findings per session, user reports, past agents. |
 | `docs/gaps.md` | The co-op gaps review and what became of each gap. |
 | `docs/wii-first-session.md` | What to check, in order, the first time on a real Wii. |
+| `docs/linux.md` | Setting the project up and working on it on Arch Linux. |
 | `docs/design/` | Designs of the larger features (cannon, glow, star bits, talk prompts, voice). |
 | `docs/research/` | Notes per game system. Addresses, risks. Real-Wii memory per galaxy. |
 | `PLAN.md` | Where we are, next steps. |

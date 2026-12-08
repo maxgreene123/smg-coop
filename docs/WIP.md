@@ -45,6 +45,7 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 | 51 | Bee flower and leaking pipe ask the form of the player on them (`powerups.cpp`) | Bee Luigi on a flower with Mario not a Bee; Ice Luigi at a leaking pipe. |
 | 52 | Scenario select and galaxy map with Wii Remote 2's pointer (`input.cpp`) | Need a save. Sling pods with a Toad on them. The cannon's "2P" guidance in a half (frames of run `guide` not looked at). |
 | 53 | Luigi's camera fix beside walls, judged by eye | Play in a tight place (a corridor, Baron Brrr's arena). The function test and the camera rows pass. |
+| 54 | The scripts' Linux side (`scripts/build.py`, `dolphin-test.sh`, `sandbox.sh`, `tests/round.sh`), written on Windows on 2026-12-08 and never run on Linux | Follow "First session" in [linux.md](linux.md): the release build's SHA-1 must equal the Windows one, then one test, then the round. Fix what breaks and update `linux.md` ("Where it may break", "Open points"). |
 
 ## Not started
 
@@ -77,7 +78,8 @@ The first session, in order, with the build and what to write down: [wii-first-s
 
 ## Limits to watch
 
-- Code room, release: 60.3 KB of 64 KB (0xEB80; the build prints the exact size). It was 42.6 KB after the size work of 2026-12-06 morning; the merges of the evening (talk prompts, cannons, glow, star bits and feeding, rides, the audit's fixes, the nine gaps) added the rest. Debug builds have their own, larger room (80 KB: `MP_DEBUG_STATE_ADDR` in `include/mp.hpp`), so a scripted test does not have to fit under the release limit.
+- Code room, release: 59.2 KB of 64 KB (0xE740; the build prints the exact size; 61.2 KB with `MP_PROFILE`). It was 60.3 KB before the release's log lines went behind `mpLog` (2026-12-08). Where the next kilobytes could come from, and why they are not easy: "Looked at and left" in `history.md`.
+- How the code grew: 42.6 KB after the size work of 2026-12-06 morning; the merges of the evening (talk prompts, cannons, glow, star bits and feeding, rides, the audit's fixes, the nine gaps) added the rest. Debug builds have their own, larger room (80 KB: `MP_DEBUG_STATE_ADDR` in `include/mp.hpp`), so a scripted test does not have to fit under the release limit.
 - `MpState`: 4 KB room.
 - Memory per stage (Dolphin = Wii, measured by the audit): player 2 costs about 1 MB of MEM1 scene heap and 41-158 KB of MEM2. Least free: MEM1 in Loopdeeloop 1 (732 KB), Bowser's Galaxy Reactor (846 KB); MEM2 in Good Egg 1, 4, 5 and 6 (687 KB; 728 KB without the mod); file cache in Gusty Garden 1 (790 KB). Free memory does not shrink during play. The second "A" prompt costs 4.3 KB of heap in stages with characters.
 - Bloom at 60 fps split costs about 2-5 ms of GPU time a frame on a Wii (the audit's estimate): bloom stages will likely drop to 30 fps under Auto. If `MP_PROFILE` shows that, skip bloom while both halves are drawn each frame, or make `MP_DEBUG_GLOW_OFF` a setting.

@@ -4,14 +4,22 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. Everything else has its own file: the table at the end.
 
-## Where we are (2026-12-08, session 6)
+## Where we are (2026-12-08, session 6, afternoon)
+
+- **Next session may be on Arch Linux.** Read `docs/linux.md` first there: set-up, the first build and test, what differs, the user's working preferences. The scripts' Linux side is written and not yet run (`docs/WIP.md` row 54).
+- Release code: 59.2 KB of 64 KB (0xE740), source e174d9e, SHA-1 of `build/main.dol` `82329eac6dbc4ad93942df927ab588ff8bcccb48` (the pair a Linux build must reproduce). With `MP_PROFILE`: 61.2 KB (0xEEE0). A release build logs nothing now (`mpLog`; `-D MP_LOG` for a release that logs).
+- The round is in git: `sh tests/round.sh`, then `sh tests/judge.sh` (`tests/round.txt`, 88 tests; logs in `build/round/`). On this code: 88 of 88 pass, 0 error lines. 333 hooks, the 9 known flagged sites.
+- `dolphin-test.sh run` refuses while a Dolphin of the user's runs; `sh scripts/dolphin-test.sh busy` lists them.
+- The WBFS in `out/` (built 2026-12-08 from commit ee197a5, with `MP_PROFILE`) is one step behind: it plays the same, but still has the log lines and is 1.1 KB larger. Rebuild only when the user asks.
+- What was found: "Session 6, afternoon" in `docs/history.md`.
+
+## Earlier on 2026-12-08 (session 6)
 
 - All seven sandboxes of 2026-12-07 are merged, tested and removed. What each brought, what was dropped and what was found: "Session 6" in `docs/history.md`.
 - New since session 5: sling pods, capsule planets, fluffs and jump branches for Luigi; Luigi's camera clear of walls; hand cursor, depth guard and spin for his pull stars; cannons (missed shot, aim field of view, both players at once, B, "Up" cannons); first-person view for Luigi; Wii Remote 2 in pointer menus and the yes/no of his own talks; held objects, Koopa shells and Karikari go to the right player; Red Star; lives to GAME OVER; skipped fly-in.
-- Release code: 60.3 KB of 64 KB (0xEB80). About 5 KB are free: mind the size from here.
+- Release code then: 60.3 KB of 64 KB (0xEB80).
 - Last full round (88 scripted tests, `build/test/fix/list-final2.txt`, judged by `judge.sh`): all pass, 0 error lines. Boss fights with scripted attacks: five go to their defeat, the others are not finished by their scripts (`docs/WIP.md` row 17).
 - Open work: `docs/WIP.md` (rows 44 to 53 are new). Left by the user's decision: Luigi's own voice. Real Wii only: HOME menu closing, Wii Remote 2 connect and disconnect, Auto split, rumble and music.
-- The WBFS in `out/` was rebuilt on 2026-12-08 from commit ee197a5: it holds this code. Rebuild only when the user asks.
 
 ## Before that (2026-12-06, after the fifth session)
 - Merged and pushed: two "A" talk prompts; comet time-up and lost races retry; lives shared at the end; Luigi uses cannons himself, with his own aim view; camera reset on Nunchuk 2's C; bloom per half while split and the split line on ripples clean in both halves at 60 and 30 fps; star bits for player 2, feeding Hungry Lumas with Wii Remote 2 included; Star Ball and manta ray are player 1's (player 2 rides along); bubbles, warp pads, Rainbow Star and Life Mushroom for player 2; the real-Wii audit's fixes (Auto split by default, texture cache, SHA-1 check of the original DOL); nine co-op gaps (pause and windows from Wii Remote 2, counters in each half, player 2's first transformation in his half, no player 2 in the ending, the domes or the Library, Luigi saves, spin, talk names, rumble and music).

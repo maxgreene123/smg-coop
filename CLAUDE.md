@@ -8,9 +8,11 @@ Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md
 
 Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
+On Linux: `docs/linux.md` first (set-up, what differs from Windows, the user's working preferences).
+
 ## Hard rules
 
-1. **Never test while the user plays.** Before every `dolphin-test.sh run` or `sweep.sh`, list `Dolphin.exe` processes. Command line without `dolphin-user`: the user's. Wait. Builds and `--check` builds stay fine.
+1. **Never test while the user plays.** Before every `dolphin-test.sh run` or `sweep.sh`, list `Dolphin.exe` processes (`sh scripts/dolphin-test.sh busy` lists the user's, on Windows and Linux). Command line without `dolphin-user`: the user's. Wait. Builds and `--check` builds stay fine. (`run` also refuses by itself: `stopped: the user's Dolphin is running`.)
 2. **WBFS only when the user asks.** Never while Dolphin has it open.
 3. **Hands off `play/`:** the user's Dolphin profiles, saves and test disc (`play/dolphin-play`, `play/dolphin-testplay`, `play/testplay-disc`). Never change, build into, clean or delete anything there. `build/` holds nothing of the user's.
 4. **Launch Dolphin only through `scripts/dolphin-test.sh`.** Never move, click or focus windows. No computer use.
@@ -30,6 +32,7 @@ Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 | `build/dolphin-user/` | Test Dolphin profile | `sh scripts/dolphin-test.sh setup` |
 | `out/wbfs/` | Wii image | `python scripts/build.py wbfs` (hard rule 2) |
 | `agents/NAME/` | Sandboxes | `sh scripts/sandbox.sh NAME` |
+| `build/round/` | Logs of the last test round | `sh tests/round.sh` |
 | `work/` | Old drafts, all merged into `src/` | Nothing. Not needed |
 
 ## Commands
@@ -42,6 +45,9 @@ UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100   # test run: stop
 FRAMES=1 ...                                              # the same with frame dumps: about 3x slower, only when frames are judged
 python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 1325 2225
 sh scripts/sweep.sh EggStarGalaxy HoneyBeeKingdomGalaxy   # each galaxy to t=2400 (END=N), 150 s at most
+sh tests/round.sh [LIST [NAMES]]                          # every test of tests/round.txt (or those whose name matches NAMES): build, run, log to build/round/
+sh tests/judge.sh                                         # PASS, FAIL or NONE per test of the round, by its log lines
+python -I scripts/check_hooks.py --all                    # every hook against the untouched main.dol (9 known flagged sites)
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
 ```
 
@@ -61,7 +67,8 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB for release. Build prints the size. Release is at 60.3 KB. Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- Code limit 64 KB for release. Build prints the size. Release is at 59.2 KB (0xE740). Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- A log line of the mod itself (not of a test): `mpLog(...)`, not `OSReport`. Release builds compile it to nothing (1 KB saved); `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds log. Inside `#ifdef MP_DEBUG`: `OSReport`.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
 - Player 1 for sure: `mpState()->player1`. `MarioHolder`'s actor is player 2 inside a scope.

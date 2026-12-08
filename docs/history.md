@@ -4,6 +4,21 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 6, afternoon of 2026-12-08: Linux preparation and a clean-up
+
+The user will boot the same PC into Arch Linux and wanted a guide for working there, then a clean-up pass.
+
+- **The scripts were Windows-only in five places**: the tool names in `scripts/build.py` (`.exe`, no wrapper for the compiler), `cygpath` and PowerShell process calls in `scripts/dolphin-test.sh`, junctions in `scripts/sandbox.sh`, the Win32 calls of `scripts/window.py`, and the round runner (`build/test/fix/t.sh`, `judge.sh`: not in git, with the Windows folder written into them). Each now branches on the system, and the round runner is in git as `tests/round.sh`, `tests/judge.sh`, `tests/round.txt` and `tests/keep.txt`. Checked on Windows only: the release build is byte for byte the same as before the script changes, and `tests/judge.sh` gives 88 PASS on the logs of the last round. The Linux side has not run: `docs/linux.md` says so and lists where it may break.
+- **Hard rule 1 is now also in the script.** `dolphin-test.sh run` refuses while a Dolphin of the user's runs, and `dolphin-test.sh busy` lists them, on both systems.
+- **Release log lines cost 1 KB.** Sixteen `OSReport` calls and their texts were in the release build, where nothing reads them on a Wii. They are `mpLog` now: compiled in for `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds only. Checked by disassembly: the release objects differ by those calls alone (and by `powerups.o` and `split.o`, below); the debug build's objects are the same as before except those two.
+- **Smaller:** `otherCharacter` (power-up archive names) uses the game's `strlen`, `strcmp` and `strcpy` (312 to 192 bytes); the three copies of "the way player 1's camera looks" in `updatePlayer2Camera` are one helper. Release code 60.3 KB to 59.2 KB (0xEB80 to 0xE740); with `MP_PROFILE` 62.3 KB to 61.2 KB (0xEEE0).
+- **Looked at and left:**
+  - 2.3 KB of the release are inline functions of Petari's headers that the game has too (`TVec3<f>::setLength`, `squared`, `scale`, `dot`, the copy constructor, `JMathInlineVEC::PSVECSubtract`, `MR::getScreenHeight`...), 1.2 KB of them compiled into more than one object. CodeWarrior puts all of an object's code in one section and Kamek links whole objects, so neither the copies nor the game's own versions can be chosen at link time. `TVec3<f32>` is a class of its own, not a template instance, so declaring the members without defining them is not possible either. A single-file build would remove the 1.2 KB of copies, but hooks are named by source line (`include/kamek.h`), and it changes how the compiler inlines everywhere: not done.
+  - Unused `#include` lines: 43 can go without changing an object, but most of those headers are used through a member or a function the check could not see (`Spine.hpp` for `mSpine->`, `os.h` for `OSReport`). No gain in size; left.
+  - A full build takes 7 s: no caching needed.
+  - `updatePlayer2Camera` (2 KB) writes its vector maths out per component; helper functions would save about 200 bytes at the risk of changing Luigi's camera. Left.
+- **`README.md` was a session behind** ("Known limits" still listed the pull star hand, the far Life Mushroom, the Red Star and sling pods as open; cannons "one at a time"). Brought up to date.
+
 ## Session 6 (2026-12-07 and 08): what was found
 
 The user asked for every WIP row under "Broken or half done" and every checklist row with a half mark or no mark. Seven agents (one sandbox each, from commit ced4cf8) started on 2026-12-07 and were stopped the same day at the user's request; their status files are in git history (`docs/paused/` in commit 5f517f7) and in `build/agent-results/status-2026-12-07/`. On 2026-12-08 the main session merged all seven one at a time, tested each merge, ran what the agents had written but never run, and finished the rest without agents (the user asked to keep usage down).

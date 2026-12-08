@@ -15,6 +15,7 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | 7 | [history.md](history.md) | Findings per session, the user's bug reports and their causes, past agents, old notes. | To learn why something is the way it is. |
 | 8 | [gaps.md](gaps.md) | The co-op gaps review (what a full two-player game still lacked) and later findings: one row per gap, its status, where it was fixed, its test. | To know whether a co-op gap is known, fixed or left as is. |
 | 9 | [wii-first-session.md](wii-first-session.md) | The first session on a real Wii, in order: the build, the loader settings, what to check and write down. | Before the user tries the mod on the Wii. |
+| 10 | [linux.md](linux.md) | Working on the user's Arch Linux system: what to install and copy, the first build and test run, what differs from Windows, the user's working preferences, where it may break. Not yet run on Linux. | First, in a session on Linux. |
 
 ## Reference
 
@@ -34,6 +35,8 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 | The real-Wii checklist changes | `wii-first-session.md` (the first session) and `WIP.md`, "Real Wii checks" |
 | A task is found, finished or dropped | `WIP.md` |
 | A checklist row is tested | `checklist.md` (mark and note), `test-recipes.md` (the command and its pass lines) |
+| A test joins the round | `tests/round.txt` (its line), `tests/judge.sh` (its pass lines), `tests/keep.txt` (frames to keep, if pictures are judged) |
+| Something about the Linux set-up is learnt | `linux.md` |
 | A debug option is added or changed | The header of `src/debug/debug.cpp` or of its `src/debug/debug_*.cpp`, and the option table in `testing.md` |
 | A session ends | `PLAN.md` ("Where we are"), `history.md` (a section with what was found) |
 | The user reports a bug | `history.md` ("Reported by the user"), and `WIP.md` while it is open |

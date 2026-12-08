@@ -11,6 +11,8 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Test run in the test Dolphin | `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (stops at the test's end marker; 100 is only the upper limit in seconds; `FRAMES=1` dumps frames) |
 | Contact sheet of dumped frames | `python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png COUNT FIRST LAST` |
 | Load galaxies one after another | `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` (each stops at t=2400 or END; SECONDS is the limit, default 150; results in `build/sweep/GALAXY/`) |
+| The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 88 tests; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
+| Is a Dolphin of the user's running? | `sh scripts/dolphin-test.sh busy` (lists them; exit status 1 when there is one). `run` refuses by itself then |
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
 | Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. Nine release hooks are flagged and known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/research/wii.md`) |
@@ -175,6 +177,7 @@ A/B switches added: `MP_DEBUG_CAMERA_WALL_OFF`, `MP_DEBUG_BINDS_STROKE_OFF`, `MP
 |---|---|
 | `MP_WARP` | Test build for the user's own session: a Warp row in the pause menu's Multiplayer page, and button 1 teleports to the partner. See "Testing in the user's session". |
 | `MP_PROFILE` | Frame times in the pause menu, for a real Wii (`src/profile.cpp`). The only option `wbfs` accepts. |
+| `MP_LOG` | A release build that logs: the mod's own `[mp]` lines (`mpLog` in `include/mp.hpp`) are compiled in. A plain release build has none of them (1 KB less code); `MP_DEBUG` and `MP_WARP` builds always log. |
 
 ## Timeline of a debug test run
 - The game boots (debug builds skip the Wii strap screen) and shows the title. 60 frames after the title's stage is set up, once the title scene runs, the debug build jumps to `MP_DEBUG_STAGE`.
@@ -185,6 +188,7 @@ A/B switches added: `MP_DEBUG_CAMERA_WALL_OFF`, `MP_DEBUG_BINDS_STROKE_OFF`, `MP
 - A stage with no player 2 (the ending, the domes, the Library, the file select) never counts `t`: a run there has no `test done` line and stops at its time limit.
 
 ## Log lines (`build/dolphin-user/Logs/dolphin.log`, OSReport lines start with `[mp]`)
+- A release build logs nothing (since 2026-12-08): the lines below come from `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds.
 - `[mp] multiplayer mod loaded`: the mod is running (first frame).
 - `[mp] debug: loading EggStarGalaxy scenario 1`: the debug stage jump.
 - `[mp] player 2 0x8114d098 created next to player 1 0x810d11fc in EggStarGalaxy`: a stage started (it appears again after a stage restart).
@@ -234,6 +238,11 @@ The failing sample, in the order it happened:
 3. `player 2 sits out the miss` appears.
 4. A second `player 2 ... created` line: the stage restarted.
 5. Its error count is still 0, so a run can fail without any error line. Judge by the expected lines.
+
+## The round
+`tests/round.txt` lists the scripted tests that make up a full check of the mod, one per line: `name limit frames options...` (the limit in seconds, 1 or 0 for frame dumps, then `scripts/build.py` options on top of `-D MP_DEBUG`). `sh tests/round.sh` builds and runs each one after another and writes `build/round/NAME.txt` (the `[mp]` lines), `NAME.build.txt` and `round.txt` (one summary line per test: error lines, stage starts, last `t`, why the run stopped). `sh tests/judge.sh` then prints PASS or FAIL per test from the log lines each test must or must not have (NONE: not run in this round), the runs with error lines or without `test done`, and the totals. A second argument runs part of the list: `sh tests/round.sh tests/round.txt '^s-|^r1'`.
+
+A new test gets a line in `tests/round.txt` and one in `tests/judge.sh`; frames to keep as pictures go in `tests/keep.txt` (`name frame...`). The round skips a test while a Dolphin of the user's runs. It builds into `build/smg1` and uses `build/dolphin-user`: nothing else may build or run in the main folder meanwhile (`--check DIR` builds are fine).
 
 ## Galaxy sweep
 `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` makes a debug build per galaxy (jumping there from the title, with `-D MP_DEBUG_END=${END:-2400}`), runs it with `UNTIL='test done'` and frames, and stops it at t=2400 (about 1400 frames after player 2 joins) or after SECONDS (default 150) when the stage does not get that far. It writes to `build/sweep/GALAXY/`: `build.txt`, `run.txt` (the test script's output, with its `stopped:` line), `mp.txt` (the `[mp]` lines without the diagnostics), `errors.txt`, `sheet.png` (a contact sheet from dumped frame 1680 on, about t=1500). It prints one line per galaxy: error count, `player 2 joins` count, frame count, why it stopped. Results so far: [checklist.md](checklist.md).
