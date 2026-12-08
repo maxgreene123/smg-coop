@@ -55,10 +55,11 @@
  * So both players use pull stars on their own, also at the same time. The
  * game's camera asks about the stage's own beam only (player 1's), and a
  * beam starts no event camera.
- * Cannons: either player, one at a time (a player is not let into a cannon
- * while the partner is in one). Player 2's cannon aims with Wii Remote 2's
- * pointer through player 2's own aim view (cannon.cpp). Its camera resets
- * and shakes are dropped like its event cameras. Player 2 rides along,
+ * Cannons: either player, both at once while split (split screen "Off":
+ * one at a time, a player is not let into a cannon while the partner is in
+ * one). Player 2's cannon aims with Wii Remote 2's pointer through player
+ * 2's own aim view (cannon.cpp). Its camera resets and shakes are dropped
+ * like its event cameras. With split screen "Off" player 2 rides along,
  * parked, in player 1's cannon (player2.cpp).
  * Not for player 2: the stage intro's flight (flyin.cpp binds player 2
  * itself).
@@ -162,8 +163,8 @@ void mpDropBind(MarioActor* actor) {
 // Replaces MarioActor::addRushSensor, which lists the objects a player can
 // bind to (every way of binding picks from that list): the same, without
 // the ones that are not for player 2, with each pull star beam for its own
-// player only, and with cannons for one player at a time (a cannon's sight,
-// pointer mode and cameras are the game's one each; cannon.cpp).
+// player only, and with split screen "Off" cannons for one player at a time
+// (one picture; cannon.cpp).
 static void addRushSensor(MarioActor* actor, HitSensor* sensor, bool flag) {
     const MpState* state = mpState();
     bool isPlayer2 = actor == state->player2;
@@ -184,8 +185,7 @@ static void addRushSensor(MarioActor* actor, HitSensor* sensor, bool flag) {
         }
         break;
     case ATYPE_MARIO_LAUNCHER_BIND:
-        if (partner != nullptr && partner->_934 && partner->_924 != nullptr &&
-            partner->_924->isType(ATYPE_MARIO_LAUNCHER_BIND)) {
+        if (state->settings.splitScreen == SPLIT_OFF && mpInCannon(partner)) {
             return;
         }
         break;

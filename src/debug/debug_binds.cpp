@@ -61,7 +61,17 @@
  *                half shows the cannon's aim view while aiming. With
  *                MP_DEBUG_BINDS_CANNON_CANCEL as well: "Player 2: Off"
  *                t=1400-1429 (player 2 lets go while aiming; the cannon
- *                goes back to waiting, its sight and frame off), then on
+ *                goes back to waiting, its sight and frame off), then on.
+ *                Wii Remote 1's raw pointer (what turns player 1's aim
+ *                camera) is put at the same spot as its star pointer.
+ *                With MP_DEBUG_BINDS_CANNON_LATE=T: the pointer is off the
+ *                screen t=1260 to T-1, on it from T (the pointer guidance).
+ *                With MP_DEBUG_BINDS_CANNON_B: B at t=1400 instead of A at
+ *                t=1500 (out of the cannon: Reject, standing beside it).
+ *                With MP_DEBUG_BINDS_CANNON_P1_X/_Y/_Z: player 1 is held at
+ *                that spot (another cannon) t=1200-1259 as well, both
+ *                pointers are scripted and both press A (two cannons at
+ *                once)
  *   t=1205-1700  that player's Wii Remote is shaken every 40 frames (launch
  *                and sling stars fire on a shake); not with WALK, CANNON
  *   t=1500       ... and its A is pressed (poles, swings, vines: jump off)
@@ -112,6 +122,9 @@ void mpDebugBindsInput() {
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
+#endif
+#ifdef MP_DEBUG_BINDS_CANNON
+#include "Game/System/WPadPointer.hpp"
 #endif
 #include <revolution/os.h>
 
@@ -431,6 +444,12 @@ void mpDebugBindsFrame(MpState* state) {
             OSReport("[mp] bind t=%u: player %d put on the target\n", debug->stageFrames, MP_DEBUG_BINDS_WHO);
         }
     }
+#ifdef MP_DEBUG_BINDS_CANNON_P1_X
+    // Both players in two cannons: player 1 held at the other one.
+    if (t >= 1200 && t < 1260 && !p1->_934) {
+        mpWarpPlayer(p1, TVec3f(MP_DEBUG_BINDS_CANNON_P1_X, MP_DEBUG_BINDS_CANNON_P1_Y, MP_DEBUG_BINDS_CANNON_P1_Z));
+    }
+#endif
     if (t >= 1160 && t <= 2400 && t % 20 == 0) {
         t = debug->stageFrames;
         OSReport("[mp] bind t=%u p1 (%d %d %d) bound %d cam %d | p2 (%d %d %d) bound %d hidden %d parked %d | nrv %p, rush list %u %u, scopes %u, target (%d %d %d), %d from p1, %d from p2, dead %d\n", t,
@@ -687,16 +706,45 @@ void mpDebugBindsInput() {
     // picture (their half; the whole screen while not split) moved
     // MP_DEBUG_BINDS_CANNON_X/Y units, t=1260-1699; A at t=1500 (below)
     // fires.
+#ifdef MP_DEBUG_BINDS_CANNON_P1_X
+    // Both players in two cannons: Wii Remote 1's pointer too.
+    for (s32 ch = 0; ch < 2; ch++) {
+        pad = MR::getWPad(ch);
+#else
+    {
+        s32 ch = channel;
+#endif
+#ifdef MP_DEBUG_BINDS_CANNON_LATE
+    // The pointer off the screen until then (the guidance shows).
+    if (t >= 1260 && t < MP_DEBUG_BINDS_CANNON_LATE) {
+        StarPointerFunction::getStarPointerDirector()->mControllers[ch].mInfo.mInScreen = false;
+    }
+    if (t >= MP_DEBUG_BINDS_CANNON_LATE && t < 1700) {
+#else
     if (t >= 1260 && t < 1700) {
-        StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[channel];
+#endif
+        StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[ch];
         f32 x = MR::getScreenWidth() * 0.5f;
 
         if (state->split.active) {
-            x *= channel == 1 ? 1.5f : 0.5f;
+            x *= ch == 1 ? 1.5f : 0.5f;
         }
         controller->mInfo.mPos.x = x + MP_DEBUG_BINDS_CANNON_X;
         controller->mInfo.mPos.y = MR::getScreenHeight() * 0.5f + MP_DEBUG_BINDS_CANNON_Y;
         controller->mInfo.mInScreen = true;
+        // Wii Remote 1's raw pointer (-1..1 across the screen: what turns
+        // player 1's aim camera) at the same spot; else Dolphin's emulated
+        // pointer (wherever the mouse is) turns it.
+        if (ch == 0) {
+            WPadPointer* raw = pad->mPointer;
+            if (raw->mEnablePastCount < 1) {
+                raw->mEnablePastCount = 1;
+            }
+            raw->mIsPointInScreen = true;
+            raw->mPointingPosArray[raw->mEnablePastCount - 1].set(controller->mInfo.mPos.x / MR::getScreenWidth() * 2.0f - 1.0f,
+                                                                  controller->mInfo.mPos.y / MR::getScreenHeight() * 2.0f - 1.0f);
+        }
+    }
     }
 #elif defined(MP_DEBUG_BINDS_HOLD)
     // Held things (shells): picked up by the touch at t=1200, carried, then
@@ -711,16 +759,25 @@ void mpDebugBindsInput() {
         pad->mCorePadSwing->mIsTriggerSwing = t % 40 == 0;
     }
 #endif
-#ifndef MP_DEBUG_BINDS_STROKE
-    if (t >= 1500 && t < 1506) {
+#ifdef MP_DEBUG_BINDS_CANNON_B
+#define PRESS_FRAME 1400
+#define PRESS_BUTTON 0x0400  // B: out of the cannon
 #else
-    if (false) {  // (no A: it would catch the pull star again)
+#define PRESS_FRAME 1500
+#define PRESS_BUTTON KPAD_A
 #endif
-        buttons[1] |= KPAD_A;
-        if (t == 1500) {
-            buttons[2] |= KPAD_A;
+#ifndef MP_DEBUG_BINDS_STROKE  // (no A there: it would catch the pull star again)
+    for (s32 ch = channel; ch >= 0 && t >= PRESS_FRAME && t < PRESS_FRAME + 6; ch--) {
+        buttons = mpPadButtons(ch);
+        buttons[1] |= PRESS_BUTTON;
+        if (t == PRESS_FRAME) {
+            buttons[2] |= PRESS_BUTTON;
         }
+#ifndef MP_DEBUG_BINDS_CANNON_P1_X
+        break;  // that player's only
+#endif
     }
+#endif
 }
 #endif
 #endif

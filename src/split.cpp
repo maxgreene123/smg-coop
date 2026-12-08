@@ -176,6 +176,19 @@ static inline void setView(CameraContext* context, f32 m[3][4]) {
 
 /* --- view swapping ------------------------------------------------------- */
 
+// The CameraContext's field of view becomes fovy[set] (0: player 2's, 1:
+// player 1's), the one it had kept in fovy[1] when setting player 2's; the
+// projection follows. (Usually both are the same: nothing to do.)
+static void setFovy(CameraContext* context, f32* fovy, s32 set) {
+    if (set == 0) {
+        fovy[1] = context->mFovy;
+    }
+    if (fovy[set] > 1.0f && fovy[set] != context->mFovy) {
+        context->mFovy = fovy[set];
+        context->updateProjectionMtx();
+    }
+}
+
 void mpUsePlayer2View() {
     MpSplit* split = &mpState()->split;
     CameraContext* context;
@@ -190,6 +203,8 @@ void mpUsePlayer2View() {
     memcpy(split->p1View, &context->mView, sizeof(split->p1View));
     setView(context, split->p2View);
     split->p2ViewSet = true;
+    // ... and player 2's field of view (cannon.cpp: a cannon's aim).
+    setFovy(context, mpState()->cannonFovy, 0);
 }
 
 void mpUsePlayer1View() {
@@ -202,6 +217,7 @@ void mpUsePlayer1View() {
     context = cameraContext();
     if (context != nullptr) {
         setView(context, split->p1View);
+        setFovy(context, mpState()->cannonFovy, 1);
     }
     split->p2ViewSet = false;
 }
@@ -622,16 +638,18 @@ void mpSplitBeforeCalcAnim() {
     // (Not CameraDirector::isEventCameraActive: bosses fight under event
     // cameras, and player 2 must keep their half there.)
     // Full screen in cutscenes (not player 2's conversations: talk.cpp) and
-    // for the star-get, whoever took the star.
-    split->active = state->settings.splitScreen != SPLIT_OFF && player2 != nullptr && context != nullptr &&
-                    (!MR::isDemoActive() || mpSplitInCutscene()) && !GameSceneFunction::isExecStageClearDemo();
+    // for the star-get, whoever took the star. Setting "Off": split while
+    // player 2 is in a cannon (cannon.cpp: the aim view, the flight), as Auto.
+    split->active = (state->settings.splitScreen != SPLIT_OFF || mpInCannon(player2)) && player2 != nullptr &&
+                    context != nullptr && (!MR::isDemoActive() || mpSplitInCutscene()) &&
+                    !GameSceneFunction::isExecStageClearDemo();
     if (!wasActive) {
         // SPLIT_AUTO: count from now, not from before the cutscene or load
         // (that gap is not a slow frame).
         split->lastRetrace = VIGetRetraceCount();
     }
     split->everyFrame = split->active && (state->settings.splitScreen == SPLIT_EVERY_FRAME ||
-                                          (state->settings.splitScreen == SPLIT_AUTO && autoEveryFrame(split)));
+                                          (state->settings.splitScreen != SPLIT_ALTERNATE && autoEveryFrame(split)));
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
     }

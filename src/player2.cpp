@@ -53,10 +53,11 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon, or on a ride a whole stage is built around and
-// has only one of (the Star Ball, the manta ray): player 2 goes along,
-// parked until player 1 stands again. In a cannon the pair arrives together
-// (player 2 uses a cannon alone otherwise: cannon.cpp). The stage rides are
+// Player 1 is in a cannon with split screen "Off", or on a ride a whole
+// stage is built around and has only one of (the Star Ball, the manta ray):
+// player 2 goes along, parked until player 1 stands again. In a cannon the
+// pair arrives together (player 2 uses a cannon alone otherwise, and plays
+// on beside player 1's while split: cannon.cpp). The stage rides are
 // told by the class of the object player 1 is bound to (US vtables): their
 // bind sensors share a type with vines and ropes. (Not on a pull star:
 // player 2 has their own beam, binds.cpp. Not in a bubble: every player
@@ -68,7 +69,9 @@ static bool isTravelling(const MarioActor* player) {
         return false;
     }
     if (player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND)) {
-        return true;
+        // A cannon: only with split screen "Off" (one picture, player 1's:
+        // player 2 would be left behind). Split, player 2 plays on.
+        return mpState()->settings.splitScreen == SPLIT_OFF;
     }
     vtable = *reinterpret_cast< const u32* >(player->_924->mHost);
     return vtable == 0x805BC798 ||  // Tamakoro (Star Ball)

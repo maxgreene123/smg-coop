@@ -323,6 +323,10 @@ struct MpState {
     u8 pointer2Frames;      // screenpos.cpp: frames Wii Remote 2's pointer has been on screen in one half (its depth is read with a delay)...
     s8 pointer2Half;        // ... that half
     bool clingPlayer2;      // interaction.cpp: the Karikari that cling (if any) cling to player 2
+    // cannon.cpp: the field of view of player 2's half (player 1's, or the
+    // cannon aim camera's while player 2 aims); and player 1's, kept while
+    // split.cpp has player 2's view (and field of view) in the CameraContext.
+    f32 cannonFovy[2];
 };
 
 inline MpState* mpState() {
@@ -399,6 +403,7 @@ bool mpGlowAllowed(const ImageEffectDirector* director, const ImageEffectState* 
 void mpUsePlayer1View();       // split.cpp: the CameraContext shows player 1's / 2's view
 void mpUsePlayer2View();
 void mpCannonView(MpSplit* split, const MarioActor* player2);  // cannon.cpp: player 2 aims a cannon: its view (split.cpp, after the chase camera)
+bool mpInCannon(const MarioActor* player);  // cannon.cpp: the player (may be null) is bound to a cannon
 void mpHudFrame();            // hud.cpp, every frame before calcAnim
 void mpLivesFrame();           // lives.cpp, from mpHudFrame
 void mpLivesStageStart();      // lives.cpp, when a stage creates player 2

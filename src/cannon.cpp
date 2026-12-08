@@ -20,9 +20,23 @@
  *     Wii Remote 2 points in player 2's half, smoothed the same way);
  *   - the cannon's telescope frame (a full-screen layout that darkens the
  *     screen's edges while aiming) is drawn in player 2's half only,
- *     centred there.
- * Player 1 in a cannon: as before, player 2 goes along, parked
- * (player2.cpp).
+ *     centred there;
+ *   - player 2's half narrows to the aim camera's field of view (40
+ *     degrees, eased as CameraDPD does; split.cpp swaps it in with player
+ *     2's view), so a pointer spot aims as it does for player 1;
+ *   - Wii Remote 2 off the screen while aiming: the game's "2P" pointer
+ *     notice (StarPointerGuidance's second frame), in player 2's half.
+ * Player 1 in a cannon while the screen is split: player 2 plays on
+ * (player2.cpp); player 1's telescope frame is drawn in player 1's half,
+ * the aim camera follows Wii Remote 1's pointer in that half, and player
+ * 2's half keeps its own field of view. Both players may be in two cannons
+ * at once. With split screen "Off", player 1's cannon carries player 2
+ * along (parked), one player is let into a cannon at a time (binds.cpp),
+ * and the screen splits while player 2 is in a cannon (split.cpp): the
+ * aim view and the flight in player 2's half, player 1 plays on in theirs.
+ * A shot that hits nothing kills its player after 360 frames (the game's
+ * rule); the respawn lets go of the cannon standing (no landing jump: it
+ * threw the respawned player off a ledge).
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -32,8 +46,11 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerGuidance.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/CameraUtil.hpp"
+#include "Game/Util/GamePadUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
@@ -45,7 +62,8 @@
 
 extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f32* target);
 
-#define AIM_NERVE 0x806A0A58  // NrvMarioLauncher::MarioLauncherNrvAim::sInstance
+#define AIM_NERVE 0x806A0A58   // NrvMarioLauncher::MarioLauncherNrvAim::sInstance
+#define KILL_NERVE 0x806A0A60  // ... MarioLauncherNrvKill (the shot hit nothing: its player is killed)
 // The cannon's aim camera (MR::declareLauncherCamera, MarioLauncher::doAim,
 // CameraDPD::calc).
 #define AIM_EYE_HEIGHT 120.0f      // the eye above the camera target
@@ -57,6 +75,14 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define AIM_POINT_FOLLOW 0.1f      // the pointer's smoothing
 #define AIM_BLEND_SPEED 0.05f      // ... and blending
 #define AIM_BLEND_FRICTION 0.99f
+#define AIM_FOVY_KEEP 0.05f        // the field of view: this much of the last one kept...
+#define AIM_FOVY_ADD 38.0f         // ... plus this each frame (towards 40 degrees)
+#define GUIDANCE_SCALE 0.75f       // the pointer guidance in a half: its text box (64% of the screen wide) fits
+
+bool mpInCannon(const MarioActor* player) {
+    return player != nullptr && player->_934 && player->_924 != nullptr &&
+           player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND);
+}
 
 /* --- the cannon's pointer and camera calls ------------------------------- */
 
@@ -73,9 +99,16 @@ kmCall(0x801FAA98, pointerChannel);  // MarioLauncher::doEject: MR::isStarPointe
 kmCall(0x801FAAE0, pointerChannel);  // ... MR::getStarPointerScreenPosition's (the shot)
 
 // Replaces the cannon's calls of MR::requestMarioLauncherGuidance (Wii
-// Remote 1 is asked to point at the screen): not for player 2.
+// Remote 1 is asked to point at the screen, "aim with the pointer" shows):
+// for player 2, the guidance's request for Wii Remote 2 instead (its "2P"
+// frame shows while Wii Remote 2 points off the screen; drawn in player 2's
+// half: drawGuidance).
 static bool requestGuidance() {
-    return !mpState()->p2Context && MR::requestMarioLauncherGuidance();
+    if (mpState()->p2Context) {
+        StarPointerFunction::getStarPointerDirector()->mGuidance->mIsActiveRequest2P = true;
+        return false;
+    }
+    return MR::requestMarioLauncherGuidance();
 }
 
 kmCall(0x801F9F14, requestGuidance);  // MarioLauncher::exeAim, pointer on screen
@@ -107,10 +140,15 @@ static bool shotDirection(TVec3f* direction, const TVec2f& screenPos) {
     result = MR::calcWorldRayDirectionFromScreen(direction, screenPos);
     if (player2) {
         mpUsePlayer1View();
-#ifdef MP_DEBUG
-        OSReport("[mp] player 2 fires a cannon at (%d %d)\n", (int)screenPos.x, (int)screenPos.y);
-#endif
     }
+#ifdef MP_DEBUG
+    {
+        f32 scale = 1000.0f / direction->length();
+        OSReport("[mp] player %d fires a cannon at (%d %d), direction (%d %d %d) per 1000\n", state->p2Context ? 2 : 1,
+                 (int)screenPos.x, (int)screenPos.y, (int)(direction->x * scale), (int)(direction->y * scale),
+                 (int)(direction->z * scale));
+    }
+#endif
     return result;
 }
 
@@ -149,11 +187,17 @@ void mpCannonView(MpSplit* split, const MarioActor* player2) {
     f32 elevation = AIM_ELEVATION_FRONT;
     s32 i;
 
-    if (!player2->_934 || bind == nullptr || !bind->isType(ATYPE_MARIO_LAUNCHER_BIND) ||
-        bind->mHost->mSpine->mCurrNerve != reinterpret_cast< const Nerve* >(AIM_NERVE)) {
+    if (!mpInCannon(player2) || bind->mHost->mSpine->mCurrNerve != reinterpret_cast< const Nerve* >(AIM_NERVE)) {
         state->cannonAiming = false;
+        // Player 2's field of view: player 1's (the game's camera), but not
+        // the aim camera's narrowing while player 1 is in a cannon.
+        if (!mpInCannon(state->player1)) {
+            state->cannonFovy[0] = MR::getFovy();
+        }
         return;
     }
+    // The aim camera's field of view, eased (CameraDPD::calc).
+    state->cannonFovy[0] = state->cannonFovy[0] * AIM_FOVY_KEEP + AIM_FOVY_ADD;
     cannon = static_cast< const MarioLauncher* >(bind->mHost);
     if (!state->cannonAiming) {
         state->cannonAiming = true;
@@ -210,36 +254,63 @@ void mpCannonView(MpSplit* split, const MarioActor* player2) {
 
 /* --- the telescope frame --------------------------------------------------- */
 
-// MarioLauncherLayout's vtable entry for draw (LayoutActor's; every frame,
-// shown or not). While player 2 aims with the screen split: moved to the
-// centre of player 2's half (layout units: the screen is
-// LAYOUT_HALF_WIDTH * 2 wide) and kept inside it by the scissor. In the
-// 30 fps split mode not on the frames that draw player 1's half (the frame
-// is already in player 2's half: it would darken twice).
-static void drawTelescope(const LayoutActor* layout) {
+// A full-screen layout drawn in one half only (0 player 1's, 1 player 2's):
+// scaled around the screen's centre, moved to the centre of that half
+// (layout units: the screen is LAYOUT_HALF_WIDTH * 2 wide) and kept inside
+// it by the scissor. In the 30 fps split mode not on the frames that draw
+// the other half (the layout is already in this half: a frame would darken
+// twice).
+static void drawInHalf(const LayoutActor* layout, s32 half, f32 scale) {
     const MpSplit* split = &mpState()->split;
     LayoutManager* manager = layout->mLayoutManager;
-    nw4r::lyt::DrawInfo* info = &manager->mDrawInfo;
+    f32(*view)[4] = manager->mDrawInfo.mViewMtx.m;
     u32 left, top, width, height;
 
-    if (!split->active || !mpState()->cannonAiming) {
-        layout->LayoutActor::draw();
-        return;
-    }
-    if (split->drawHalf == 0) {
+    if (split->drawHalf == (half ^ 1)) {
         return;
     }
     GXGetScissor(&left, &top, &width, &height);
-    mpSetScissorUnclipped(split->fbWidth / 2, top, split->fbWidth / 2, height);
-    info->mViewMtx.m[0][3] = LAYOUT_HALF_WIDTH * 0.5f;
-    manager->mLayout->CalculateMtx(*info);
+    mpSetScissorUnclipped(half * (split->fbWidth / 2), top, split->fbWidth / 2, height);
+    view[0][0] = view[1][1] = scale;
+    view[0][3] = half ? LAYOUT_HALF_WIDTH * 0.5f : LAYOUT_HALF_WIDTH * -0.5f;
+    manager->mLayout->CalculateMtx(manager->mDrawInfo);
     layout->LayoutActor::draw();
-    info->mViewMtx.m[0][3] = 0.0f;
-    manager->mLayout->CalculateMtx(*info);
+    view[0][0] = view[1][1] = 1.0f;
+    view[0][3] = 0.0f;
+    manager->mLayout->CalculateMtx(manager->mDrawInfo);
     mpSetScissorUnclipped(left, top, width, height);
 }
 
+// MarioLauncherLayout's vtable entry for draw (LayoutActor's; every frame,
+// shown or not). Shown while the screen is split: in the half of the
+// player whose cannon it is.
+static void drawTelescope(const MarioLauncherLayout* layout) {
+    const MarioActor* player2 = mpState()->player2;
+
+    if (!mpState()->split.active || layout->mFlag.mIsDead) {
+        layout->LayoutActor::draw();
+        return;
+    }
+    drawInHalf(layout, mpInCannon(player2) && static_cast< const MarioLauncher* >(player2->_924->mHost)->mLayout == layout, 1.0f);
+}
+
 kmWritePointer(0x805847D8, drawTelescope);
+
+// StarPointerGuidance's vtable entry for draw (LayoutActor's): the pointer
+// guidance ("Aim with the pointer...", "point at the screen" frames) is
+// Wii Remote 1's, centred on the screen, across the split line. While
+// split: in player 1's half; only Wii Remote 2's "2P" frame (player 2's
+// cannon) in player 2's half.
+static void drawGuidance(StarPointerGuidance* guidance) {
+    if (!mpState()->split.active || !guidance->isExistGuidanceOrFrame()) {
+        guidance->LayoutActor::draw();
+        return;
+    }
+    drawInHalf(guidance, guidance->isExistFrame2P() && !guidance->isExistFrame1P() && !guidance->isExistGuidance(),
+               GUIDANCE_SCALE);
+}
+
+kmWritePointer(0x805C5450, drawGuidance);
 
 /* --- letting go while aiming ----------------------------------------------- */
 
@@ -256,3 +327,32 @@ static bool cancelRide(MarioLauncher* cannon, s32 msg) {
 }
 
 kmCall(0x801FA664, cancelRide);
+
+// Replaces MarioLauncher::doLanding's call of MR::endBindAndPlayerJump (the
+// player lets go with a jump along the shell's last movement). After a
+// shot that hit nothing (nerve Kill: the game killed its player, the
+// respawn lets go and puts them above the partner's last safe spot): let
+// go standing, without the jump (it carried the respawned player off the
+// ledge). Either player.
+static void landJump(LiveActor* cannon, const TVec3f& jump, u32 flags) {
+    if (cannon->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(KILL_NERVE)) {
+        MR::endBindAndPlayerWait(cannon);
+        return;
+    }
+    MR::endBindAndPlayerJump(cannon, jump, flags);
+}
+
+kmCall(0x801FAF9C, landJump);
+
+// Replaces CameraDPD::calc's call of MR::getCorePadPointingPos (Wii Remote
+// 1's pointer, -1..1 across the screen, turns player 1's aim camera): while
+// split, across player 1's half (the left one), as the sight and the shot
+// see it.
+static void aimPointingPos(TVec2f* pos, s32 channel) {
+    MR::getCorePadPointingPos(pos, channel);
+    if (mpState()->split.active) {
+        pos->x = pos->x * 2.0f + 1.0f;
+    }
+}
+
+kmCall(0x8009836C, aimPointingPos);
