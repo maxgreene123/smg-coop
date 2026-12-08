@@ -10,7 +10,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - Release code: 59.2 KB of 64 KB (0xE740), source e174d9e, SHA-1 of `build/main.dol` `82329eac6dbc4ad93942df927ab588ff8bcccb48` (the pair a Linux build must reproduce). With `MP_PROFILE`: 61.2 KB (0xEEE0). A release build logs nothing now (`mpLog`; `-D MP_LOG` for a release that logs).
 - The round is in git: `sh tests/round.sh`, then `sh tests/judge.sh` (`tests/round.txt`, 88 tests; logs in `build/round/`). On this code: 88 of 88 pass, 0 error lines. 333 hooks, the 9 known flagged sites.
 - `dolphin-test.sh run` refuses while a Dolphin of the user's runs; `sh scripts/dolphin-test.sh busy` lists them.
-- The WBFS in `out/` (built 2026-12-08 from commit ee197a5, with `MP_PROFILE`) is one step behind: it plays the same, but still has the log lines and is 1.1 KB larger. Rebuild only when the user asks.
+- The WBFS in `out/` was rebuilt on 2026-12-08 from commit ea91770 with `-D MP_PROFILE` (61.2 KB of code, 0xEEE0; `wit verify` OK): it holds this code. Not yet run on a Wii or in Dolphin. Rebuild only when the user asks.
 - What was found: "Session 6, afternoon" in `docs/history.md`.
 
 ## Earlier on 2026-12-08 (session 6)
@@ -28,7 +28,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - Last full round (65 scripted tests, `build/test/fix/list-final.txt`): all pass, 0 error lines; all 264 hooks pass `python -I scripts/check_hooks.py --all`. The debug sources are in `src/debug/`.
 - Release code: 54.0 KB of 64 KB (0xD300; the build prints the size). Debug builds have 80 KB.
 - Default split mode is Auto. Tests that need a 60 fps start pass `-D MP_DEBUG_SPLIT=2` (the pause test). The regression takes about 12 s (`UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100`). `t=0` is about dumped frame 175.
-- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` was built on 2026-12-08 from commit ee197a5 with `-D MP_PROFILE` (the build `docs/wii-first-session.md` uses; frame times in the pause menu; 62.3 KB of code, 0xF340 of 0x10000). Rebuild it (`python scripts/build.py wbfs -D MP_PROFILE`, or without the option for a plain release build) only when the user asks.
+- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` is built with `-D MP_PROFILE` (the build `docs/wii-first-session.md` uses; frame times in the pause menu); which commit it holds: "Where we are" above. Rebuild it (`python scripts/build.py wbfs -D MP_PROFILE`, or without the option for a plain release build) only when the user asks.
 - Start with `CLAUDE.md`, then this file, then `docs/WIP.md`. Map of the docs: `docs/README.md`. What was found this session: "Session 5" in `docs/history.md`. The gaps review: `docs/gaps.md`.
 - The user's Dolphin play profile is `play/dolphin-play`; their test session uses `play/testplay-disc` and `play/dolphin-testplay`. Hands off all three.
 
