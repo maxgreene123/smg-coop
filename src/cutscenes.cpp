@@ -54,10 +54,13 @@
 #include "Game/Player/MarioState.hpp"
 #include "Game/Scene/GameSceneFunction.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Screen/ReplaceTagProcessor.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/EffectUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
+#include "Game/Util/ScreenUtil.hpp"
 #include <revolution/os.h>
 #include <cstring>
 
@@ -119,6 +122,72 @@ static bool requestExplanation(LiveActor* observer, const char* name, const Nerv
 }
 
 kmCall(0x80365B88, requestExplanation);
+
+// Replaces InformationObserver::exeDisp's MR::appearInformationMessage (the
+// explanation window's text, with tags): player 2's explanation names
+// player 2's character. The text's player name tag ("You transformed into
+// Bee <name>!") is filled in each time the window is drawn, from
+// MR::isPlayerLuigi, the save's character; for player 2's window the tags
+// are filled in here once, as player 2 (talk.cpp answers MR::isPlayerLuigi
+// with player 2's character inside player 2's context), and the window
+// gets the plain text (the text box keeps a copy).
+#define EXPLANATION_TEXT_MAX 256  // the longest explanation is about 130 characters
+
+static void appearExplanation(const wchar_t* message, bool button, const LiveActor* observer) {
+    MpState* state = mpState();
+    wchar_t text[EXPLANATION_TEXT_MAX];
+    bool context = state->p2Context;
+
+    if (observer == state->explainPlayer2) {
+        state->p2Context = true;
+        ReplaceTagProcessor::Replace(text, message);
+        state->p2Context = context;
+        message = text;
+    }
+#ifdef MP_DEBUG
+    OSReport("[mp] explanation window: player %d's\n", observer == state->explainPlayer2 ? 2 : 1);
+#endif
+    MR::appearInformationMessage(message, button);
+}
+
+// The observer is in r30 at both calls.
+static asm void appearExplanationFromDisp(register const wchar_t*, register bool) {
+    nofralloc
+    mr r5, r30
+    b appearExplanation
+}
+
+kmCall(0x80365C04, appearExplanationFromDisp);  // InformationObserver::exeDisp: MR::appearInformationMessage (the Life Mushroom's, Luigi save)
+kmCall(0x80365C24, appearExplanationFromDisp);  // ... (every other explanation)
+
+// Replace MarioActor::calcAnimInMovement's MR::zoomInTargetGameCamera and
+// MR::zoomOutTargetGameCamera (a first transformation's camera: the game's
+// camera, player 1's) when player 2's update runs it: player 2's
+// transformation leaves player 1's camera alone (its event camera is
+// dropped the same way, binds.cpp; player 2's chase camera keeps its
+// distance).
+static void zoomInTransformation() {
+#ifdef MP_DEBUG
+    OSReport("[mp] transformation camera zoom in: player %d's%s\n", mpState()->p2Context ? 2 : 1,
+             mpState()->p2Context ? ", dropped" : "");
+#endif
+    if (!mpState()->p2Context) {
+        MR::zoomInTargetGameCamera();
+    }
+}
+
+static void zoomOutTransformation() {
+#ifdef MP_DEBUG
+    OSReport("[mp] transformation camera zoom out: player %d's%s\n", mpState()->p2Context ? 2 : 1,
+             mpState()->p2Context ? ", dropped" : "");
+#endif
+    if (!mpState()->p2Context) {
+        MR::zoomOutTargetGameCamera();
+    }
+}
+
+kmCall(0x802B2780, zoomInTransformation);   // MarioActor::calcAnimInMovement: MR::zoomInTargetGameCamera
+kmCall(0x802B2934, zoomOutTransformation);  // ... MR::zoomOutTargetGameCamera
 
 // split.cpp: the screen stays split through player 2's conversations and
 // the cutscenes player 2 started (their transformation: they watch it in

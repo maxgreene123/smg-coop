@@ -190,6 +190,7 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
     }
     state->respawnPending[index] = false;
     mpDropBind(actor);  // off the pole or ride they went down on
+    mpLetGoClinging(index);  // interaction.cpp: the Karikari biting them let go
     actor->getMario()->closeStatus(nullptr);  // out of damage/falling states
     actor->getMario()->stopJump();  // and out of the jump (a lava hop's carried the respawned player 1000 up)
     actor->mHealth = actor->mMaxHealth;

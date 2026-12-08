@@ -16,6 +16,11 @@
  * aimed at player 1 / player 2 since the last line, player reads answered
  * with player 2 (all actors), both players' life.
  * MP_DEBUG_AIMING_OFF leaves aiming.cpp's choke point out (A/B tests).
+ * MP_DEBUG_AIMING_AHEAD: the near player is put in front of the target (its
+ * front vector) instead of on its side away from the other player (enemies
+ * that see the player in a fan in front of them: Goombas, Koopas).
+ * MP_DEBUG_AIMING_SCENE_X/_Y/_Z: the target is the actor with the vtable
+ * nearest that spot instead of player 1 (enemies far from the start).
  * MP_DEBUG_AIMING_FRONT=d (Bullet Bills, Torpedo Teds: HomingKiller): no
  * phases at fixed times; the target is looked for until t=2399 (a shot is
  * dead between shots), and each time a shot comes out of its launcher
@@ -60,9 +65,15 @@ static LiveActor* findTarget(const MarioActor* player1) {
     LiveActor* best = nullptr;
     f32 bestDistance = 0.0f;
 
+#ifdef MP_DEBUG_AIMING_SCENE_X
+    TVec3f from(MP_DEBUG_AIMING_SCENE_X, MP_DEBUG_AIMING_SCENE_Y, MP_DEBUG_AIMING_SCENE_Z);
+#else
+    const TVec3f& from = player1->mPosition;
+#endif
+
     for (s32 i = 0; i < group->getObjNum(); i++) {
         LiveActor* actor = group->getActor(i);
-        f32 distance = actor->mPosition.squared(player1->mPosition);
+        f32 distance = actor->mPosition.squared(from);
         if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_AIMING && !MR::isDead(actor) &&
             (best == nullptr || distance < bestDistance)) {
             best = actor;
@@ -80,6 +91,14 @@ static void putBeside(MarioActor* player, const LiveActor* target, const MarioAc
     TVec3f side = target->mPosition - other->mPosition;
     TVec3f pos = target->mPosition;
 
+#ifdef MP_DEBUG_AIMING_AHEAD
+    // In front of it instead (enemies that look for the player in a fan in
+    // front of them: Goombas): its front, the other player's side for the
+    // far spot.
+    if (distance > 0.0f) {
+        MR::calcFrontVec(&side, target);
+    }
+#endif
     side -= up * side.dot(up);  // across "up"
     if (side.squared() < 0.01f) {
         side.set(up.y, -up.x, 0.0f);

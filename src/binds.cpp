@@ -90,15 +90,35 @@ bool mpPlayer2TakesStar() {
     return player2 != nullptr && player2->_934 && player2->_924 != nullptr && player2->_924->isType(ATYPE_POWER_STAR_BIND);
 }
 
-// For the logic of the object player 2 is bound to, of player 2's pull star
-// beam, or of a Bomb Boo player 2 swings (LiveActor::movement's nerve and
-// control, aiming.cpp): player 2 is "the player".
+// The player holds the actor or is picking it up (a shell, a Bob-omb):
+// MarioActor::_428[0.._468-1] are the held objects' sensors
+// (MarioActor::memorizeSensorThrow), _424 the one being taken.
+static bool isHeldBy(const MarioActor* player, const LiveActor* actor) {
+    u32 i;
+
+    if (player->_424 != nullptr && player->_424->mHost == actor) {
+        return true;
+    }
+    for (i = 0; i < player->_468 && i < 4; i++) {
+        if (player->_428[i] != nullptr && player->_428[i]->mHost == actor) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// For the logic of the object player 2 is bound to, of the object player 2
+// holds (isHeldBy: a shell picks its swim or carry look and bubbles by
+// "the player's" water state, JetTurtle::exeThrowWait), of player
+// 2's pull star beam, or of a Bomb Boo player 2 swings (LiveActor::movement's
+// nerve and control, aiming.cpp): player 2 is "the player".
 bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved) {
     MpState* state = mpState();
     MarioActor* player2 = mpActivePlayer2();
 
     if (player2 == nullptr ||
-        !mpIsBindHost(player2, actor) && actor != state->pullBeam2 &&
+        !mpIsBindHost(player2, actor) && !isHeldBy(player2, actor) &&
+            actor != state->pullBeam2 &&
             !(state->player2BooCount != 0 && mpIsPlayer2Boo(actor))) {
         return false;
     }

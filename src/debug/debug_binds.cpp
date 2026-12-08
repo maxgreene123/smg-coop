@@ -94,6 +94,7 @@ void mpDebugBindsInput() {
 }
 #else
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/LiveActor/Spine.hpp"
 #include "Game/Player/Mario.hpp"
@@ -439,6 +440,15 @@ void mpDebugBindsFrame(MpState* state) {
                  (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z,
                  (int)target->mPosition.distance(p1->mPosition), (int)target->mPosition.distance(p2->mPosition), MR::isDead(target));
         debug->bindScopes = 0;
+#ifdef MP_DEBUG_BINDS_HOLD
+        // Who holds it (MarioActor::_428[0], the held object's sensor), each player's
+        // water state, and the shell's look (JetTurtle::exeThrowWait: swim
+        // or carry, by "the player's" water state).
+        OSReport("[mp] hold t=%u: held by p1 %d p2 %d | swimming p1 %d p2 %d | swim look %d carry look %d\n", t,
+                 p1->_468 != 0 && p1->_428[0]->mHost == target, p2->_468 != 0 && p2->_428[0]->mHost == target,
+                 p1->getMario()->isSwimming(), p2->getMario()->isSwimming(), MR::isBckPlaying(target, "SwimFlutterboard"),
+                 MR::isBckPlaying(target, "CarryWait"));
+#endif
     }
 }
 

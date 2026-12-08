@@ -18,12 +18,17 @@
  *     game helper built on them: isNearPlayer(pos), isPlayerExistUp...);
  *   - the state an enemy checks before going for its target: dead, hidden,
  *     damaged (blinking), power-up form (Boo, Bee, invincible: Boos and
- *     Mandibugs react to those), squatting, swimming, on the ground;
+ *     Mandibugs react to those), squatting, swimming, on the ground, a
+ *     ground pound falling or landing and a spin (Poihana is shocked by a
+ *     ground pound near it and woken by a spin, Wigglers and Monty Moles
+ *     react to one);
  *   - the momentary pushes such logic gives "the player" (jump, forced jump,
  *     forced flight, push): they go to the same player, as interaction.cpp's
  *     scope does for messages.
  * Everything else (binds, cutscenes, animations, hiding, warps) still means
- * player 1, as do ground-pound events (bosses.cpp checks both players').
+ * player 1 (Major Burrows checks both players' ground pounds: bosses.cpp).
+ * A shell a Koopa turns into when touched goes into the hands of the
+ * player nearer it (MR::tryPlayerPullActor, below).
  *
  * Rides (poles, swings, vines, ropes: Game/Ride) are in too: free, they
  * keep their grab point beside "the player" (a swing's sensor at the
@@ -145,7 +150,7 @@ inline bool isNothingToAim(const LiveActor* actor) {
     if (player2 == nullptr || state->player2Parked) {
         return true;
     }
-    if (player2->_934 || state->player2BooCount != 0 || actor == state->pullBeam2) {
+    if (player2->_934 || player2->_468 != 0 || player2->_424 != nullptr || state->player2BooCount != 0 || actor == state->pullBeam2) {
         return false;
     }
     page = AIM_PAGE((*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT]);
@@ -290,6 +295,19 @@ kmCall(0x8030286C, aimedHolderActor);  // MarioAccess::isSwimming (MR::isPlayerS
 kmCall(0x80302508, aimedHolderActor);  // MarioAccess::isOnGround (MR::isOnGroundPlayer), 3 reads
 kmCall(0x8030251C, aimedHolderActor);
 kmCall(0x80302534, aimedHolderActor);
+// A ground pound or a spin near it (Poihana's shock and waking, Wigglers,
+// Monty Moles, Karikari...).
+#ifndef MP_DEBUG_ENEMIES_POUND_OFF  // A/B tests: player 1's ground pounds and spins only
+kmCall(0x80302564, aimedHolderActor);  // MarioAccess::isHipDropFalling (MR::isPlayerHipDropFalling), 4 reads
+kmCall(0x8030257C, aimedHolderActor);
+kmCall(0x80302594, aimedHolderActor);
+kmCall(0x803025AC, aimedHolderActor);
+kmCall(0x803025E8, aimedHolderActor);  // MarioAccess::isHipDropLand (MR::isPlayerHipDropLand)
+kmCall(0x80302618, aimedHolderActor);  // MarioAccess::isSwingAction (MR::isPlayerSwingAction), 3 reads
+kmCall(0x80302634, aimedHolderActor);
+kmCall(0x80302654, aimedHolderActor);
+kmCall(0x80303EF4, aimedHolderActor);  // MarioAccess::calcSpinPullVelocity (a spun Boo or Li'l Cinder drifts with the spin)
+#endif
 
 /* --- momentary pushes ---------------------------------------------------- */
 
@@ -348,6 +366,32 @@ static void pushPlayer(const TVec3f& velocity) {
     }
 }
 
+// Replaces MR::tryPlayerPullActor (a JetTurtle shell that appears ready to
+// be taken: a Koopa (NokonokoLand) turning into its shell when touched, a
+// Magikoopa's Koopa, a shell taken out of its holder): the player nearer the
+// shell pulls it into their hands, as the touch was theirs. (The touch
+// only sets the Koopa's nerve; the shell comes from its own logic a frame
+// later, where "the player" was player 1, however far.)
+static void tryPlayerPullActor(HitSensor* sensor) {
+    MpState* state = mpState();
+    MarioActor* player2 = mpActivePlayer2();
+    MpPlayerScope saved;
+    bool entered = false;
+
+    if (player2 != nullptr && !state->p2Context && state->player1 != nullptr &&
+        sensor->mPosition.squared(player2->mPosition) < sensor->mPosition.squared(state->player1->mPosition)) {
+        mpEnterPlayer2(&saved);
+        entered = true;
+    }
+    MarioAccess::getPlayerActor()->tryTornadoPull(sensor);
+    if (entered) {
+        mpLeavePlayer2(&saved);
+    }
+}
+
+#ifndef MP_DEBUG_ENEMIES_PULL_OFF  // A/B tests: the game's own pull
+kmBranch(0x803F2FC4, tryPlayerPullActor);
+#endif
 kmBranch(0x803F2404, jumpPlayer);
 kmBranch(0x803F240C, forceJumpPlayer);
 kmBranch(0x803F2414, forceFlyPlayer);

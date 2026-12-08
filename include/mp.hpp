@@ -246,6 +246,12 @@ struct MpDebug {
     u8 fightHow;                       // ... the last attack's kind (1 spin, 2 ground pound, 3 message)
     s8 fightChannel;                   // ... and its attacker's Wii Remote
     u32 fightStep2;                    // ... MP_DEBUG_BOSS_KOOPA: tries at his spinning body
+    LiveActor* powerupTarget;          // MP_DEBUG_POWERUP_AT: what the new form is used on (debug.cpp)
+    LiveActor* enemyTarget;            // MP_DEBUG_ENEMIES: the enemy the current act is with (debug_enemies.cpp)...
+    f32 enemySpot[3];                  // ... where enemies are looked for (player 1 at t=1199)
+    f32 enemyPointer[2];               // ... the star bit act: the pointer's place on screen...
+    bool enemyPointerSet;              // ... when set
+    LiveActor* enemyHeld;              // ... the last thing a player was seen holding (a Koopa's shell)
 };
 #endif
 
@@ -316,6 +322,7 @@ struct MpState {
     bool feedPlayer2;       // starbits.cpp: the Hungry Luma running now is pointed at by Wii Remote 2 alone
     u8 pointer2Frames;      // screenpos.cpp: frames Wii Remote 2's pointer has been on screen in one half (its depth is read with a delay)...
     s8 pointer2Half;        // ... that half
+    bool clingPlayer2;      // interaction.cpp: the Karikari that cling (if any) cling to player 2
 };
 
 inline MpState* mpState() {
@@ -371,6 +378,7 @@ s32 mpPointerHalf(s32 channel);  // screenpos.cpp: the half a Wii Remote's point
 s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength, bool touch = true);
 bool mpIsPlayer2Boo(const LiveActor* actor);  // bosses.cpp: a Bomb Boo on player 2's tongue catch (swung by player 2)
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
+void mpLetGoClinging(s32 index);  // interaction.cpp: the Karikari clinging to player index+1 (if any) let go
 void mpRememberSafeSpot(MarioActor* actor, s32 index);  // respawn.cpp, before each player's update
 // hazards.cpp: whether a hazard's sensor (radius) follows player 2 this
 // frame, from each player's squared distance to where it would put it.
@@ -423,6 +431,8 @@ void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_W
 void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
 void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
 void mpDebugBossesInput();
+void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise
+void mpDebugEnemiesInput();
 void mpDebugMemoryNow();  // debug_memory.cpp (MP_DEBUG_MEMORY): log the scene heaps now
 void mpDebugMemoryMark(u32* mark);  // ... the scene heaps' free sizes (2 words)...
 void mpDebugMemoryCost(const char* what, const u32* mark);  // ... and log what was taken since

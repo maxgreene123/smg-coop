@@ -21,6 +21,9 @@
 #include "Game/NameObj/NameObjArchiveListCollector.hpp"
 #include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioHolder.hpp"
+#include "Game/System/WPad.hpp"
+#include "Game/System/WPadHolder.hpp"
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SoundUtil.hpp"
@@ -120,18 +123,48 @@ kmBranch(0x803F223C, setPlayerSwingPermission);
  * update and already rumbles Wii Remote 2). Each MarioActor has its own
  * three (MarioActor::_B54).
  */
+static bool isPlayer2Ball(const void* ball) {
+    const MarioActor* player2 = mpState()->player2;
+
+    return player2 != nullptr && (ball == (const void*)player2->_B54[0] || ball == (const void*)player2->_B54[1] ||
+                                  ball == (const void*)player2->_B54[2]);
+}
+
 static bool rumbleFireBallHit(const void* ball, s32) {
     MpState* state = mpState();
-    const MarioActor* player2 = state->player2;
-    bool player2Ball = player2 != nullptr &&
-                       (ball == (const void*)player2->_B54[0] || ball == (const void*)player2->_B54[1] ||
-                        ball == (const void*)player2->_B54[2]);
+    s32 channel = isPlayer2Ball(ball) != state->p2Context;
 
+#ifdef MP_DEBUG
     // (MR::getWPad swaps the remotes inside player 2's scope.)
-    return MR::tryRumblePadMiddle(ball, player2Ball != state->p2Context);
+    OSReport("[mp] fireball hit: player %d's ball rumbles Wii Remote %d\n", isPlayer2Ball(ball) ? 2 : 1,
+             MR::getWPad(channel)->mChannel + 1);
+#endif
+    return MR::tryRumblePadMiddle(ball, channel);
 }
 
 kmCall(0x802A3B08, rumbleFireBallHit);
+
+/* A fireball's own logic (FireMarioBall::exeThrow, tryToKill) asks for "the
+ * player": it vanishes more than 3000 units from player 1
+ * (MR::isNearPlayer), so Fire Luigi's fireballs died at once with player 1
+ * far away. Player 2's balls run as player 2.
+ */
+static void moveFireBall(LiveActor* ball) {
+    MpPlayerScope saved;
+
+    if (!isPlayer2Ball(ball) || mpActivePlayer2() == nullptr) {
+        ball->LiveActor::movement();
+        return;
+    }
+    mpEnterPlayer2(&saved);
+    ball->LiveActor::movement();
+    mpLeavePlayer2(&saved);
+}
+
+#ifndef MP_DEBUG_FIREBALL_OFF  // A/B tests: the game's own fireball logic
+kmWritePointer(0x805A282C, moveFireBall);  // __vt__13FireMarioBall: movement (LiveActor::movement)
+#endif
+
 
 /* Power-up music is one track for both players: the Rainbow, Fire and Ice
  * forms play theirs as the sub BGM, the Red Star's flight as the stage BGM,
@@ -182,3 +215,72 @@ kmCall(0x802C44A4, stopPowerUpMusic);  // setPlayerMode: leaving Fire
 kmCall(0x802C4534, stopPowerUpMusic);  // ... Ice
 kmCall(0x802C4550, stopPowerUpMusic);  // ... Rainbow
 kmCall(0x802C4560, endFlightMusic);    // ... the Red Star's flight
+
+/* Objects whose own logic asks whether the player standing on them is in a
+ * form (their nerve: no player touches anything then, so the game's answer
+ * is player 1's form, MR::isPlayerElementMode*):
+ *   - a Bee flower (BeeFlowerHover::exeSoftTouchWait) gives way under a
+ *     player who is not a Bee: it gave way under Bee Luigi while Mario was
+ *     no Bee;
+ *   - the ice a leaking pipe's water turns to (WaterLeakPipe::exeFreeze)
+ *     stays while an Ice player stands on it.
+ * Here the answer is for the players standing on them.
+ */
+#define MODE_BEE 4
+
+// The player stands on the actor (MarioAccess::isOnActor, which reads
+// MarioHolder's player).
+static bool standsOn(MarioActor* player, const LiveActor* actor) {
+    MarioHolder* holder = MR::getMarioHolder();
+    MarioActor* saved = holder->mActor;
+    bool on;
+
+    if (player == nullptr) {
+        return false;
+    }
+    holder->mActor = player;
+    on = MarioAccess::isOnActor(actor);
+    holder->mActor = saved;
+    return on;
+}
+
+// BeeFlowerHover::exeSoftTouchWait: the flower holds while everyone on it
+// is a Bee (nobody on it: a Bee just left).
+static bool flowerHolds(const LiveActor* flower) {
+    MpState* state = mpState();
+    MarioActor* player2 = mpActivePlayer2();
+    bool on1 = standsOn(state->player1, flower);
+    bool on2 = standsOn(player2, flower);
+    bool bee1 = state->player1->mPlayerMode == MODE_BEE;
+    bool bee2 = player2 != nullptr && player2->mPlayerMode == MODE_BEE;
+
+    if (on1 && !bee1 || on2 && !bee2) {
+        return false;
+    }
+    return on1 || on2 || bee1 || bee2;
+}
+
+// WaterLeakPipe::exeFreeze: an Ice player stands on the ice.
+static bool iceHolds(const LiveActor* ice) {
+    MpState* state = mpState();
+    MarioActor* player2 = mpActivePlayer2();
+
+    return state->player1->mPlayerMode == MODE_ICE && standsOn(state->player1, ice) ||
+           player2 != nullptr && player2->mPlayerMode == MODE_ICE && standsOn(player2, ice);
+}
+
+// The flower is in r31; the pipe in r30, its ice (WaterLeakPipe::mIceStep) at 0x8C.
+static asm void flowerHoldsFromWait() {
+    nofralloc
+    mr r3, r31
+    b flowerHolds
+}
+
+static asm void iceHoldsFromFreeze() {
+    nofralloc
+    lwz r3, 0x8C(r30)
+    b iceHolds
+}
+
+kmCall(0x801B2B7C, flowerHoldsFromWait);  // BeeFlowerHover::exeSoftTouchWait: MR::isPlayerElementModeBee
+kmCall(0x80252DF4, iceHoldsFromFreeze);   // WaterLeakPipe::exeFreeze: MR::isPlayerElementModeIce

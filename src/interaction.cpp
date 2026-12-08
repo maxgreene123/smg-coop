@@ -22,6 +22,8 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Enemy/KarikariDirector.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
 #include <revolution/os.h>
 
 MarioActor* mpActivePlayer2() {
@@ -221,3 +223,106 @@ static void attackSensorQuick(LiveActor* host, HitSensor* own, HitSensor* other)
 }
 
 kmCall(0x80163CDC, attackSensorQuick);
+
+/* --- Karikari (the small biters that cling to the player) ----------------- */
+
+/* One scene object (KarikariDirector) keeps the Karikari that cling, on
+ * "the player's" joints, and lets them go when the player spins, gets an
+ * electric shock or grabs something. The game's player is player 1: a
+ * Karikari that bit player 2 hung on player 1's joints, player 2's spin
+ * did not shake it off (player 1's did), and both players were slowed and
+ * player 1's camera shook. Here the Karikari cling to one player at a time,
+ * the one the first bit (MpState::clingPlayer2):
+ *   - another player's touch bites no more while some cling;
+ *   - the director runs as that player (joints, spin, shock, grab);
+ *   - "how many cling" and "shake them all off" (Mario's own code: slowed
+ *     walk and jump, a ground pound, damage, an invincible form; player 1's
+ *     camera) answer or act only for that player;
+ *   - they let go of a player who respawns or sits out.
+ * Which player asks is told by p2Context (player 2's update and scopes).
+ */
+static KarikariDirector* clingDirector() {
+    if (!MR::isExistSceneObj(SceneObj_KarikariDirector)) {
+        return nullptr;
+    }
+    return MR::getSceneObj< KarikariDirector >(SceneObj_KarikariDirector);
+}
+
+static bool isClingPlayer() {
+    const MpState* state = mpState();
+
+    return state->p2Context == state->clingPlayer2;
+}
+
+// Replaces MR::getKarikariClingNum.
+static s32 getKarikariClingNum() {
+    KarikariDirector* director = clingDirector();
+
+    return director != nullptr && isClingPlayer() ? director->mClingNum : 0;
+}
+
+// Replaces MR::removeAllClingingKarikari.
+static void removeAllClingingKarikari() {
+    KarikariDirector* director = clingDirector();
+
+    if (director != nullptr && isClingPlayer()) {
+        director->removeAllClingingKarikari();
+    }
+}
+
+// Replaces Karikari::attackSensor's call of KarikariDirector::registCling
+// (a Karikari bites the player it touches; player 2's touch runs in
+// player 2's scope, attackSensor above).
+static bool registCling(KarikariDirector* director, Karikari* karikari) {
+    MpState* state = mpState();
+
+    if (director->mClingNum != 0 && !isClingPlayer()) {
+        return false;
+    }
+    if (director->mClingNum == 0) {
+        state->clingPlayer2 = state->p2Context;
+    }
+    return director->registCling(karikari);
+}
+
+// A player respawns (respawn.cpp): the Karikari on them let go (they are
+// shaken off as by a ground pound, near where the player went down).
+void mpLetGoClinging(s32 index) {
+    KarikariDirector* director = clingDirector();
+    MpPlayerScope saved;
+
+    if (director == nullptr || director->mClingNum == 0 || mpState()->clingPlayer2 != (index == 1)) {
+        return;
+    }
+    if (index == 1) {
+        mpEnterPlayer2(&saved);  // shaken off away from player 2
+    }
+    director->removeAllClingingKarikari();
+    if (index == 1) {
+        mpLeavePlayer2(&saved);
+    }
+}
+
+// Replaces KarikariDirector's vtable entry for movement.
+static void moveClingDirector(KarikariDirector* director) {
+    MpState* state = mpState();
+    MpPlayerScope saved;
+
+    if (director->mClingNum == 0 || state->player2 == nullptr || !state->clingPlayer2) {
+        director->KarikariDirector::movement();
+        return;
+    }
+    mpEnterPlayer2(&saved);
+    if (state->player2Parked) {
+        director->removeAllClingingKarikari();  // player 2 sits out (hidden)
+    }
+    director->KarikariDirector::movement();
+    mpLeavePlayer2(&saved);
+}
+
+#ifndef MP_DEBUG_ENEMIES_CLING_OFF  // A/B tests: the game's own clinging
+kmBranch(0x8010E078, getKarikariClingNum);
+kmBranch(0x8010E100, removeAllClingingKarikari);
+kmCall(0x8010D140, registCling);
+kmWritePointer(0x8056B2F8, moveClingDirector);
+#endif

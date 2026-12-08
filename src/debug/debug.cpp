@@ -418,6 +418,8 @@ static void debugPowerUp(MpState* state) {
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/System/WPadHVSwing.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/CameraUtil.hpp"
+#include "Game/Player/Mario.hpp"
 
 // MP_DEBUG_POWERUP_ITEM=VTABLE: player 2 takes the stage's item with that
 // vtable (nearest MP_DEBUG_POWERUP_X/Y/Z, else player 1).
@@ -507,10 +509,93 @@ static void debugPowerUpItem(MpState* state) {
             }
         }
     }
+#ifdef MP_DEBUG_POWERUP_FLY
+#define FOO_STATUS 0x18  // MarioState.hpp: MarioStatus_Foo (the Red Star's flight)
+    // Red Star: once player 2 flies (mode 7), put 600 up at t=1640; Wii
+    // Remote 2 is shaken from t=1650 (debugInput: a spin in the air starts
+    // the flight, Mario::trySpinJump), its stick held forward t=1660-1760.
+    if (t == 1640 && p2->mPlayerMode == 7) {
+        mpWarpPlayer(p2, p2->mPosition - p2->getAirGravityVec() * 600.0f);
+        p2->getMario()->invalidateRelativePosition();
+        OSReport("[mp] debug: player 2 put 600 up, shakes\n");
+    }
+    if (t >= 1630 && t <= 1800 && t % 10 == 0) {
+        OSReport("[mp] fly t=%u: p2 mode %u flying %d (%d %d %d) | p1 mode %u flying %d (%d %d %d) | event camera %d\n", t,
+                 p2->mPlayerMode, p2->getMario()->isStatusActive(FOO_STATUS), (int)p2->mPosition.x,
+                 (int)p2->mPosition.y, (int)p2->mPosition.z, p1->mPlayerMode,
+                 p1->getMario()->isStatusActive(FOO_STATUS), (int)p1->mPosition.x, (int)p1->mPosition.y,
+                 (int)p1->mPosition.z, MR::isEventCameraActive());
+    }
+#endif
+#ifdef MP_DEBUG_POWERUP_AT
+#ifndef MP_DEBUG_POWERUP_AT_D
+#define MP_DEBUG_POWERUP_AT_D 400.0f
+#endif
+#if defined(MP_DEBUG_POWERUP_WHO) && MP_DEBUG_POWERUP_WHO == 1
+#define MP_DEBUG_POWERUP_WHO_PAD 0
+#else
+#define MP_DEBUG_POWERUP_WHO_PAD 1
+#endif
+    // The new form at work: t=1610 the live actor with vtable
+    // MP_DEBUG_POWERUP_AT nearest MP_DEBUG_POWERUP_AT_X/Y/Z is the target;
+    // t=1620, 1660, 1700 the taker is put MP_DEBUG_POWERUP_AT_D units beside
+    // it, facing it, and shakes 10 frames later (debugInput: Fire throws a
+    // fireball). "at" lines: the target's nerve.
+    {
+#if defined(MP_DEBUG_POWERUP_WHO) && MP_DEBUG_POWERUP_WHO == 1
+        MarioActor* user = p1;
+#else
+        MarioActor* user = p2;
+#endif
+        LiveActor* target = state->debug.powerupTarget;
+        if (t == 1610) {
+            AllLiveActorGroup* all = MR::getAllLiveActorGroup();
+            TVec3f atSpot(MP_DEBUG_POWERUP_AT_X, MP_DEBUG_POWERUP_AT_Y, MP_DEBUG_POWERUP_AT_Z);
+            f32 nearest = 0.0f;
+            for (s32 i = 0; i < all->getObjNum(); i++) {
+                LiveActor* actor = all->getActor(i);
+                if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_POWERUP_AT && !MR::isDead(actor) &&
+                    (target == nullptr || actor->mPosition.squared(atSpot) < nearest)) {
+                    target = actor;
+                    nearest = actor->mPosition.squared(atSpot);
+                }
+            }
+            state->debug.powerupTarget = target;
+            OSReport("[mp] at: target %p (vtable %08x)\n", target, MP_DEBUG_POWERUP_AT);
+        }
+        if (target != nullptr && (t == 1620 || t == 1660 || t == 1700)) {
+            TVec3f side(-target->mGravity.y, target->mGravity.x, 0.0f);
+            if (side.squared() < 0.01f) {
+                side.set(0.0f, -target->mGravity.z, target->mGravity.y);
+            }
+            side.setLength(MP_DEBUG_POWERUP_AT_D);
+            mpWarpPlayer(user, target->mPosition + side - target->mGravity * 50.0f);
+            user->getMario()->invalidateRelativePosition();
+            user->getMario()->setFrontVecKeepUp(-side);
+        }
+        if (target != nullptr && t >= 1610 && t <= 1800 && t % 10 == 0) {
+            OSReport("[mp] at t=%u: target (%d %d %d) nrv %p dead %d | user mode %u (%d %d %d) %d from it\n", t,
+                     (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z,
+                     target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, MR::isDead(target),
+                     user->mPlayerMode, (int)user->mPosition.x, (int)user->mPosition.y, (int)user->mPosition.z,
+                     (int)user->mPosition.distance(target->mPosition));
+        }
+    }
+#endif
     if (t == (item != nullptr ? 1801 : 1151)) {
         mpDebugTestDone("powerup item");
     }
 }
+#endif
+#ifdef MP_DEBUG_POWERUP_FLY
+// Debug runs have no save: the Observatory's Red Star (MorphItemObjNeo
+// with Obj_arg7 1) waits for the Red Star galaxy's event. Replaces
+// MR::isOnGameEventFlagRedDriver: on.
+static bool isOnRedDriver() {
+    return true;
+}
+
+kmBranch(0x803CD994, isOnRedDriver);
 #endif
 #if defined(MP_DEBUG_TRAVEL) || defined(MP_DEBUG_APART)
 #include "Game/MapObj/SuperSpinDriver.hpp"
@@ -1071,6 +1156,7 @@ void mpDebugSceneEnd() {
     debug->fightStarFrame = 0;
     debug->fightStep = 0;
     debug->fightStepFrame = 0;
+    debug->powerupTarget = nullptr;
 }
 
 void mpDebugFrame() {
@@ -1149,6 +1235,7 @@ void mpDebugFrame() {
     mpDebugStarbitsFrame(state);  // debug_starbits.cpp (MP_DEBUG_STARBITS)
     mpDebugPodsFrame(state);  // debug_pods.cpp (MP_DEBUG_PODS)
     mpDebugCameraFrame(state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL)
+    mpDebugEnemiesFrame(state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES)
 #ifdef MP_DEBUG_SCREEN
     debugScreen(state);
 #endif
@@ -1227,6 +1314,7 @@ static void debugInput() {
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif
     mpDebugBossesInput();  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
+    mpDebugEnemiesInput();  // debug_enemies.cpp (MP_DEBUG_ENEMIES)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state
@@ -1266,6 +1354,33 @@ static void debugInput() {
         spinPad->mCorePadSwing->mIsSwing = true;
         spinPad->mCorePadSwing->mIsTriggerSwing = mpState()->debug.stageFrames % 20 == 0;
     }
+#ifdef MP_DEBUG_POWERUP_AT
+    // The new form at work: a shake 10 frames after each put beside the
+    // target (Fire: a fireball).
+    if (mpState()->player2 != nullptr) {
+        u32 at = mpState()->debug.stageFrames;
+        if ((at == 1630 || at == 1670 || at == 1710) || (at > 1630 && at < 1633) || (at > 1670 && at < 1673) ||
+            (at > 1710 && at < 1713)) {
+            WPad* atPad = MR::getWPad(MP_DEBUG_POWERUP_WHO_PAD);
+            atPad->mCorePadSwing->mIsSwing = true;
+            atPad->mCorePadSwing->mIsTriggerSwing = at % 10 == 0;
+        }
+    }
+#endif
+#ifdef MP_DEBUG_POWERUP_FLY
+    // The Red Star's flight: shakes in the air, then the stick forward.
+    if (mpState()->player2 != nullptr) {
+        u32 ft = mpState()->debug.stageFrames;
+        if (ft >= 1650 && ft < 1760 && ft % 15 < 3) {
+            MR::getWPad(1)->mCorePadSwing->mIsSwing = true;
+            MR::getWPad(1)->mCorePadSwing->mIsTriggerSwing = ft % 15 == 0;
+        }
+        if (ft >= 1660 && ft < 1760) {
+            MR::getWPad(1)->mStick->mStick.y = 1.0f;
+            MR::getWPad(1)->mStick->mSpeed = 1.0f;
+        }
+    }
+#endif
 #endif
 #ifdef MP_DEBUG_POWERUP
     // A Bee player 2 flies: A on Wii Remote 2 to jump, kept held (Bee

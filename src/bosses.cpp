@@ -32,14 +32,16 @@
 // ground pound, then player 2's (as "the player").
 static void checkHipDrops(Dodoryu* boss) {
     MpPlayerScope saved;
+    MarioActor* aim = mpState()->aimPlayer;  // aiming.cpp: each check reads its own player's ground pound
 
+    mpState()->aimPlayer = nullptr;
     boss->checkHipDrop();
-    if (mpActivePlayer2() == nullptr) {
-        return;
+    if (mpActivePlayer2() != nullptr) {
+        mpEnterPlayer2(&saved);
+        boss->checkHipDrop();
+        mpLeavePlayer2(&saved);
     }
-    mpEnterPlayer2(&saved);
-    boss->checkHipDrop();
-    mpLeavePlayer2(&saved);
+    mpState()->aimPlayer = aim;
 }
 
 kmCall(0x8004ED3C, checkHipDrops);
