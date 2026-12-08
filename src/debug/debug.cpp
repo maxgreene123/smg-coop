@@ -16,6 +16,10 @@
  *       should stay put)
  *   MP_DEBUG_PAUSE
  *       scripted pause menu: open the settings page and change settings
+ *       (starts in the 60 fps split mode itself unless MP_DEBUG_SPLIT is given)
+ *   MP_DEBUG_MENUS=N
+ *       debug_menus.cpp: lives, pause menu buttons, skipped fly-in, first-
+ *       person view, purple coins, daredevil comet (see its header)
  *   MP_DEBUG_FEATURES
  *       player 2 walks off and teleports back (button 1), loses a life
  *       point (meter), dies (respawns at player 1); then player 1 dies
@@ -1177,10 +1181,15 @@ void mpDebugFrame() {
         MR::onGameEventFlagTamakoroTutorialAtFirst();
         MR::onGameEventFlagSurfingTutorialAtFirst();
 #endif
+#if defined(MP_DEBUG_MENUS) && MP_DEBUG_MENUS == 3
+        // debug_menus.cpp: a stage already visited (its intro can be skipped).
+        GameDataFunction::onGalaxyScenarioFlagAlreadyVisited(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
+#endif
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
     }
 #endif
     mpDebugBossesFrame(state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
+    mpDebugMenusFrame(state);  // debug_menus.cpp (MP_DEBUG_MENUS)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1195,6 +1204,13 @@ void mpDebugFrame() {
         return;
     }
     state->debug.stageFrames++;
+#if defined(MP_DEBUG_PAUSE) && !defined(MP_DEBUG_SPLIT)
+    // The pause test's lines start from 60 fps (right twice: Auto, Off; then
+    // 30 fps): it starts there itself, whatever the build's default mode.
+    if (state->debug.stageFrames == 1) {
+        state->settings.splitScreen = SPLIT_EVERY_FRAME;
+    }
+#endif
     if (state->debug.stageFrames >= 10) {
         // Debug runs have no save: give both players the spin (story-locked).
         // Every frame: without the save's spin event the game takes it away
@@ -1315,6 +1331,7 @@ static void debugInput() {
 #endif
     mpDebugBossesInput();  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
     mpDebugEnemiesInput();  // debug_enemies.cpp (MP_DEBUG_ENEMIES)
+    mpDebugMenusInput();  // debug_menus.cpp (MP_DEBUG_MENUS)
 #ifdef MP_DEBUG_BOSS_X
     // Bosses talk in their cutscenes (Bowser's "Bwahahaha"): Wii Remote 1's
     // A moves the talk on (pressed, then held a few frames: the talk state

@@ -52,6 +52,7 @@
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioState.hpp"
 #include "Game/Scene/GameScene.hpp"
 #include "Game/Scene/SceneFunction.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
@@ -62,7 +63,9 @@
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/DrawUtil.hpp"
+#include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/MapUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
@@ -369,6 +372,110 @@ static void player1CameraOffset(f32* back, f32* height, const CameraContext* con
     *height = clamp(h, P2_CAMERA_HEIGHT_MIN, P2_CAMERA_HEIGHT_MAX);
 }
 
+/* Player 2's first-person view. Wii Remote 2's D-pad up puts player 2 in
+ * the game's own first-person state (MarioFpView: they stand still and
+ * look; D-pad down or A leaves it, by the state's own rule, read from Wii
+ * Remote 2 in player 2's update). The state's subjective camera is the
+ * game's camera, player 1's: it is not started for player 2 (below). Player
+ * 2's half looks from their head instead, turned by Nunchuk 2's stick as
+ * CameraSubjective turns player 1's: a dead zone of 0.3, a turning speed
+ * that eases (x0.9 a frame), up to 45 degrees up, 80 down and 80 to each
+ * side of the way player 2 faced.
+ */
+#define FP_HEIGHT 120.0f  // CameraSubjective: the eye above the feet
+#define FP_DEAD 0.3f
+
+static f32 lookStick(f32 x) {
+    if (x > FP_DEAD) {
+        return (x - FP_DEAD) * (1.0f / (1.0f - FP_DEAD));
+    }
+    if (x < -FP_DEAD) {
+        return (x + FP_DEAD) * (1.0f / (1.0f - FP_DEAD));
+    }
+    return 0.0f;
+}
+
+static void firstPersonView(MpSplit* split, const MarioActor* player2, const f32* up) {
+    MpState* state = mpState();
+    f32* angle = state->p2LookAngle;
+    f32* speed = state->p2LookSpeed;
+    f32 side[3], eye[3], target[3];
+    f32 cosUp, sinUp, cosLeft, sinLeft;
+
+    if (!state->p2FirstPerson) {
+        // Looking the way player 2 faces (the chase camera comes back from
+        // behind player 2 afterwards).
+        state->p2FirstPerson = true;
+        copy(split->p2Forward, &player2->getMario()->mFrontVec.x);
+        levelForward(split->p2Forward, up);
+        angle[0] = angle[1] = speed[0] = speed[1] = 0.0f;
+    }
+    // (The speeds stay within 1 degree a frame: eased by 0.9, pushed by at
+    // most 0.1.)
+    angle[0] = clamp(angle[0] + speed[0] * 3.0f, -80.0f, 45.0f);
+    angle[1] = clamp(angle[1] + speed[1] * 3.0f, -80.0f, 80.0f);
+    speed[0] = speed[0] * 0.9f + lookStick(MR::getSubPadStickY(1)) * 0.1f;
+    speed[1] = speed[1] * 0.9f - lookStick(MR::getSubPadStickX(1)) * 0.1f;
+    cross(side, up, split->p2Forward);  // player 2's left
+    cosUp = MR::cosDegree(angle[0]) * 200.0f;
+    sinUp = MR::sinDegree(angle[0]) * 200.0f;
+    cosLeft = MR::cosDegree(angle[1]) * cosUp;
+    sinLeft = MR::sinDegree(angle[1]) * cosUp;
+    for (s32 i = 0; i < 3; i++) {
+        eye[i] = (&player2->mPosition.x)[i] + up[i] * FP_HEIGHT;
+        target[i] = eye[i] + split->p2Forward[i] * cosLeft + side[i] * sinLeft + up[i] * sinUp;
+    }
+    split->p2CameraValid = true;
+    C_MTXLookAt(split->p2View, eye, up, target);
+}
+
+// MarioFpView's calls of MR::startSubjectiveCamera / endSubjectiveCamera
+// (the state is in r31): the game's camera follows player 1's first-person
+// view only.
+static void startSubjectiveCamera(s32 frames, const MarioModule* view) {
+    if (view->getActor() != mpState()->player2) {
+        MR::startSubjectiveCamera(frames);
+    }
+}
+
+static void endSubjectiveCamera(s32 frames, const MarioModule* view) {
+    if (view->getActor() != mpState()->player2) {
+        MR::endSubjectiveCamera(frames);
+    }
+}
+
+static asm void startSubjectiveCameraFromState(register s32) {
+    nofralloc
+    mr r4, r31
+    b startSubjectiveCamera
+}
+
+static asm void endSubjectiveCameraFromState(register s32) {
+    nofralloc
+    mr r4, r31
+    b endSubjectiveCamera
+}
+
+kmCall(0x8031181C, startSubjectiveCameraFromState);  // MarioFpView::start's MR::startSubjectiveCamera
+kmCall(0x80311904, endSubjectiveCameraFromState);    // MarioFpView::update's MR::endSubjectiveCamera (D-pad down, A)
+
+// Replaces Mario::mainMove's call of MR::isPossibleToShiftToFirstPersonCamera
+// (D-pad up: may the first-person view start?). The game asks its camera
+// (player 1's): for player 2 that says no. Player 2's own camera can always
+// do it outside cutscenes, 2D sections and a cannon's aim view.
+static bool canShiftToFirstPerson() {
+    const MpState* state = mpState();
+
+    if (!state->p2Context) {
+        return MR::isPossibleToShiftToFirstPersonCamera();
+    }
+    return state->split.active && !state->split.p2Plane && !state->cannonAiming && !MR::isDemoActive();
+}
+
+kmCall(0x802AD10C, canShiftToFirstPerson);
+kmCall(0x80311978, endSubjectiveCameraFromState);    // MarioFpView::close's
+kmCall(0x803119C8, endSubjectiveCameraFromState);    // MarioFpView::forceClose's
+
 static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const CameraContext* context) {
     const f32 position[3] = { player2->mPosition.x, player2->mPosition.y, player2->mPosition.z };
     f32 up[3], target[3], goal[3], eye[3];
@@ -452,6 +559,11 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     }
     split->p2Plane = plane;
     levelForward(split->p2Forward, up);
+    if (mario->isStatusActive(MarioStatus_FpView)) {
+        firstPersonView(split, player2, up);
+        return;
+    }
+    mpState()->p2FirstPerson = false;
 
     // Wii Remote 2's D-pad left/right turns the camera around player 2.
     if (!plane && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {

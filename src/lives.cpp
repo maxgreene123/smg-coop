@@ -271,6 +271,9 @@ void mpLivesFrame() {
         if (state->player2Lives > LIVES_MAX) {
             state->player2Lives = LIVES_MAX;
         }
+        if (state->player2Out && state->player2 != nullptr) {
+            state->player2->mHealth = state->player2->mMaxHealth;  // went down with none left: back with full health
+        }
         state->player2Out = false;  // a player 2 who sat out with no lives plays again
     }
     state->lastGameLives = gameLives;

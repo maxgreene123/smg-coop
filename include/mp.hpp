@@ -252,6 +252,13 @@ struct MpDebug {
     f32 enemyPointer[2];               // ... the star bit act: the pointer's place on screen...
     bool enemyPointerSet;              // ... when set
     LiveActor* enemyHeld;              // ... the last thing a player was seen holding (a Koopa's shell)
+    u32 menusStage;                    // debug_menus.cpp: the stage name last logged (hash)...
+    u8 menusStep;                      // ... the test's step
+    u32 menusFrame;                    // ... when it began
+    void* menusPause;                  // ... the pause menu (settings.cpp)
+    bool menusYesNo;                   // ... a yes/no choice showed last frame
+    bool menusDecided;                 // ... and was decided (logged once)
+    const LayoutActor* menusLayout;    // ... the last layout whose pane was asked about (input.cpp)
 };
 #endif
 
@@ -327,6 +334,12 @@ struct MpState {
     // cannon aim camera's while player 2 aims); and player 1's, kept while
     // split.cpp has player 2's view (and field of view) in the CameraContext.
     f32 cannonFovy[2];
+    // split.cpp: player 2's first-person view (D-pad up), made as the game's
+    // CameraSubjective makes player 1's: in it last frame, its look angles
+    // (degrees: [0] up, [1] left) and their speeds.
+    bool p2FirstPerson;
+    f32 p2LookAngle[2];
+    f32 p2LookSpeed[2];
 };
 
 inline MpState* mpState() {
@@ -438,6 +451,11 @@ void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIG
 void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise
 void mpDebugEnemiesInput();
+void mpDebugMenusFrame(MpState* state);  // debug_menus.cpp (MP_DEBUG_MENUS): every frame, with or without player 2
+void mpDebugMenusInput();                // ... and after the Wii Remotes are read
+bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane
+bool mpDebugChooseYesNo(s32 channel, bool yes, u32 t);  // ... a talk's yes/no with that Wii Remote (true while it shows)
+void mpDebugTalkEvents(MpState* state, u32 t);  // ... what a talk did (debug_talk.cpp)
 void mpDebugMemoryNow();  // debug_memory.cpp (MP_DEBUG_MEMORY): log the scene heaps now
 void mpDebugMemoryMark(u32* mark);  // ... the scene heaps' free sizes (2 words)...
 void mpDebugMemoryCost(const char* what, const u32* mark);  // ... and log what was taken since

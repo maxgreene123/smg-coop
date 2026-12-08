@@ -85,3 +85,90 @@ bool mpPadConnected(s32 channel) {
     WPad* pad = MR::getWPad(channel);
     return pad != nullptr && pad->mIsConnected;
 }
+
+/* Pointer menus: the pause menu's buttons, a talk's yes/no choice, the
+ * scenario select's stars, the galaxy map. The game asks for Wii Remote 1's
+ * pointer (channel 0) and its A. With player 2 on and Wii Remote 2
+ * connected, either pointer picks and either A decides; in a conversation
+ * (its yes/no choice) only the talker's Wii Remote. Bit 0: Wii Remote 1,
+ * bit 1: Wii Remote 2.
+ */
+static u32 menuRemotes() {
+    MpState* state = mpState();
+
+    if (!state->settings.player2 || !mpPadConnected(1)) {
+        return 1;
+    }
+    if (state->talkBusy) {
+        return state->talkPlayer2 ? 2 : 1;
+    }
+    return 3;
+}
+
+static asm bool pointingPaneOriginal(register const LayoutActor*, register const char*, register s32, register bool,
+                                     register const char*) {
+    nofralloc
+    stwu r1, -32(r1)
+    lis r12, 0x803F
+    ori r12, r12, 0xA9F0  // MR::isStarPointerPointingPane + 4
+    mtctr r12
+    bctr
+}
+
+static asm bool pointingTargetOriginal(register const LayoutActor*, register const char*, register s32, register bool,
+                                       register const char*) {
+    nofralloc
+    stwu r1, -64(r1)
+    lis r12, 0x803F
+    ori r12, r12, 0xABD8  // MR::isStarPointerPointingTarget + 4
+    mtctr r12
+    bctr
+}
+
+typedef bool (*PanePointing)(const LayoutActor*, const char*, s32, bool, const char*);
+
+// Wii Remote 1's pointer on a layout's pane (channel 0): the menu's remotes.
+static bool menuPointing(PanePointing original, const LayoutActor* layout, const char* pane, s32 channel, bool touch,
+                         const char* strength) {
+    u32 remotes = channel == 0 ? menuRemotes() : 1 << channel;
+
+#ifdef MP_DEBUG_MENUS
+    mpState()->debug.menusLayout = layout;  // debug_menus.cpp: the menu to point at
+#endif
+    return ((remotes & 1) && original(layout, pane, 0, touch, strength)) ||
+           ((remotes & 2) && original(layout, pane, 1, touch, strength));
+}
+
+static bool pointingPane(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
+    return menuPointing(pointingPaneOriginal, layout, pane, channel, touch, strength);
+}
+
+static bool pointingTarget(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
+    return menuPointing(pointingTargetOriginal, layout, pane, channel, touch, strength);
+}
+
+// A on the menu's remotes (menus run outside player 2's update: not swapped).
+static bool menuDecide() {
+    u32 remotes = menuRemotes();
+    u32 pressed = 0;
+
+    if (remotes & 1) {
+        pressed = mpPadTrigger(0);
+    }
+    if (remotes & 2) {
+        pressed |= mpPadTrigger(1);
+    }
+    return (pressed & KPAD_A) != 0;
+}
+
+static bool menuDecideA(s32) {
+    return menuDecide();
+}
+
+kmBranch(0x803FA9EC, pointingPane);    // MR::isStarPointerPointingPane: buttons (pause menu, yes/no), galaxy map icons
+kmBranch(0x803FABD4, pointingTarget);  // MR::isStarPointerPointingTarget: the scenario select's stars
+kmBranch(0x803D2B6C, menuDecide);      // MR::testDPDMenuPadDecideTrigger: a pointed button's A
+kmCall(0x8035A6F0, menuDecideA);       // GalaxyMap::tryFocusIn's MR::testCorePadTriggerA(0): a galaxy icon
+kmCall(0x8035C5D8, menuDecideA);       // GalaxyMapController::tryChangeMode's MR::testCorePadTriggerA(0)
+kmCall(0x8035C73C, menuDecideA);       // GalaxyMapController::tryDisplayAndKeyWait's MR::testCorePadTriggerA(0)
+kmCall(0x8035DBCC, menuDecideA);       // GalaxyMapGalaxyDetail::exeDisplay's MR::testCorePadTriggerA(0)

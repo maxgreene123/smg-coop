@@ -42,6 +42,21 @@
  * character L's", then busy 0; "starts: player W with character W's", then
  * busy 0. With FRAMES=1, frames around t=1240: an "A" prompt above each
  * player, in their own half.
+ *
+ * Talks that do something (sandbox "menus"), with the single-player mode:
+ *   MP_DEBUG_TALK_AT_X/_Y/_Z  the character nearest that spot (not player
+ *                             1): a shop Luma, a race's host, Polari, a sign
+ *   MP_DEBUG_TALK_CHOOSE=1|2  a yes/no choice: while it shows, the talker's
+ *                             pointer is put on Yes (1) or No (2) and their
+ *                             A pressed (no A press for the pages then)
+ *   MP_DEBUG_TALK_BITS=N      N star bits at t=1150 (a shop's price)
+ *   MP_DEBUG_TALK_END=T       the test ends at t=T (default 2201), and the
+ *                             logs (every 20 frames) go on until then
+ *   MP_DEBUG_TALK_BOTH        the other player at the same character too,
+ *                             both pressing A on the same frames: one talk,
+ *                             one talker (p2talk says whose)
+ * Logged too: "talk t=N: yes/no shows", "pointer P on Yes (x y)", "yes/no
+ * decided: yes Y", star bits, lives, health and the galaxy map.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -91,8 +106,12 @@ void mpDebugTalkInput() {
 #define TALK_AT1 MP_DEBUG_TALK_AT1_X, MP_DEBUG_TALK_AT1_Y, MP_DEBUG_TALK_AT1_Z
 #define TALK_AT2 MP_DEBUG_TALK_AT2_X, MP_DEBUG_TALK_AT2_Y, MP_DEBUG_TALK_AT2_Z
 
-// The live character nearest player 1.
-static LiveActor* findCharacter(const MarioActor* player1) {
+#ifndef MP_DEBUG_TALK_END
+#define MP_DEBUG_TALK_END 2201
+#endif
+
+// The live character nearest a spot (player 1, or MP_DEBUG_TALK_AT_X/_Y/_Z).
+static LiveActor* findCharacter(const TVec3f& spot) {
     AllLiveActorGroup* group = MR::getAllLiveActorGroup();
     LiveActor* best = nullptr;
     f32 bestDistance = 0.0f;
@@ -100,7 +119,7 @@ static LiveActor* findCharacter(const MarioActor* player1) {
     for (s32 i = 0; i < group->getObjNum(); i++) {
         LiveActor* actor = group->getActor(i);
         u32 init = (*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT];
-        f32 distance = actor->mPosition.squared(player1->mPosition);
+        f32 distance = actor->mPosition.squared(spot);
         if (init >= NPC_TEXT_START && init < NPC_TEXT_END && !MR::isDead(actor) &&
             (best == nullptr || distance < bestDistance)) {
             best = actor;
@@ -282,7 +301,14 @@ void mpDebugTalkFrame(MpState* state) {
     return;
 #endif
     if (t == 1150) {
-        debug->bindTarget = findCharacter(p1);
+#ifdef MP_DEBUG_TALK_AT_X
+        debug->bindTarget = findCharacter(TVec3f(MP_DEBUG_TALK_AT_X, MP_DEBUG_TALK_AT_Y, MP_DEBUG_TALK_AT_Z));
+#else
+        debug->bindTarget = findCharacter(p1->mPosition);
+#endif
+#ifdef MP_DEBUG_TALK_BITS
+        MR::addStarPiece(MP_DEBUG_TALK_BITS);
+#endif
         target = debug->bindTarget;
         OSReport("[mp] talk: character %p", target);
         if (target != nullptr) {
@@ -292,18 +318,27 @@ void mpDebugTalkFrame(MpState* state) {
         OSReport("\n");
     }
     // Over after the last log line (t=2200); at once with no character.
-    if (t == (debug->bindTarget != nullptr ? 2201 : 1200)) {
+    if (t == (debug->bindTarget != nullptr ? MP_DEBUG_TALK_END : 1200)) {
         mpDebugTestDone("talk");
     }
     target = debug->bindTarget;
-    if (target == nullptr || state->player2Parked) {
+    if (target == nullptr) {
+        return;
+    }
+    mpDebugTalkEvents(state, t);  // debug_menus.cpp: yes/no, star bits, lives, health
+    if (state->player2Parked) {
         return;
     }
     if (t == 1200) {
         putBeside(who, target, other->mPosition);
         OSReport("[mp] talk t=%u: player %d put beside the character\n", t, MP_DEBUG_TALK_WHO);
+#ifdef MP_DEBUG_TALK_BOTH
+        // The other player at the same character, on the other side: both
+        // press A on the same frames (debugInput).
+        putBeside(other, target, who->mPosition);
+#endif
     }
-    if (t >= 1160 && t <= 2200 && t % 20 == 0) {
+    if (t >= 1160 && t < MP_DEBUG_TALK_END && t % 20 == 0) {
         OSReport("[mp] talk t=%u busy %d p2talk %d | p2 pose %d (%d %d %d) | p1 pose %d listening %d (%d %d %d) | demo %d split %d d1 %d d2 %d\n",
                  t, state->talkBusy, state->talkPlayer2, p2->getMario()->isStatusActive(MarioStatus_Talk), (int)p2->mPosition.x,
                  (int)p2->mPosition.y, (int)p2->mPosition.z, p1->getMario()->isStatusActive(MarioStatus_Talk),
@@ -334,13 +369,27 @@ void mpDebugTalkInput() {
     buttons = mpPadButtons(channel);
     if (buttons != nullptr && (t - from) % 50 < 6) {
 #else
+#ifdef MP_DEBUG_TALK_CHOOSE
+    // A yes/no choice shows: the talker's pointer on the answer, their A
+    // (instead of the page presses).
+    if (mpDebugChooseYesNo(channel, MP_DEBUG_TALK_CHOOSE == 1, t)) {
+        return;
+    }
+#endif
     buttons = mpPadButtons(channel);
-    if (buttons != nullptr && t >= 1260 && t < 2000 && (t - 1260) % 50 < 6 && (t < 1266 || t >= 1310)) {
+    if (buttons != nullptr && t >= 1260 && t < MP_DEBUG_TALK_END - 200 && (t - 1260) % 50 < 6 && (t < 1266 || t >= 1310)) {
 #endif
         buttons[1] |= KPAD_A;
         if ((t - from) % 50 == 0) {
             buttons[2] |= KPAD_A;
         }
+#ifdef MP_DEBUG_TALK_BOTH
+        buttons = mpPadButtons(channel ^ 1);
+        buttons[1] |= KPAD_A;
+        if ((t - from) % 50 == 0) {
+            buttons[2] |= KPAD_A;
+        }
+#endif
     }
 }
 #endif

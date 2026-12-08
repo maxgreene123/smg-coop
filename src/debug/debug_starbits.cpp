@@ -151,7 +151,13 @@ static void logShot(MpDebug* debug, u32 t) {
 #ifndef MP_DEBUG_STARBITS_FEED_WHO
 #define MP_DEBUG_STARBITS_FEED_WHO 2
 #endif
+// The Luma's class: TicoFat (0x805A076C), or another with
+// MP_DEBUG_STARBITS_FEED_VTABLE (the Comet Observatory's TicoGalaxy: 0x805A09A4).
+#ifdef MP_DEBUG_STARBITS_FEED_VTABLE
+#define TICO_FAT_VTABLE MP_DEBUG_STARBITS_FEED_VTABLE
+#else
 #define TICO_FAT_VTABLE 0x805A076C
+#endif
 
 static void feedFrame(MpState* state) {
     MpDebug* debug = &state->debug;

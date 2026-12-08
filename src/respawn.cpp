@@ -24,6 +24,8 @@
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
+#include "Game/Util/EventUtil.hpp"
+#include "Game/Util/RailUtil.hpp"
 #include <revolution/os.h>
 
 #define RESPAWN_HEIGHT 250.0f  // above the partner's safe spot
@@ -154,6 +156,37 @@ static void forceKill(MarioActor* actor, u32 type) {
 }
 
 kmBranch(0x802B8834, forceKill);
+
+/* Races along a rail (the penguins' swim, the Boo races): the race's judge
+ * (PlayerRacer, on the race's rail) follows "the player": the one further
+ * along the rail now, so either player's finish wins the race. (Cosmic
+ * Mario's race ends at its Power Star, which either player can take.)
+ */
+static asm bool updateRacerOriginal(register LiveActor*, register const void*) {
+    nofralloc
+    stwu r1, -96(r1)
+    lis r12, 0x8019
+    ori r12, r12, 0x8240  // PlayerRacer::updateRacer + 4
+    mtctr r12
+    bctr
+}
+
+static bool updateRacer(LiveActor* racer, const void* manager) {
+    MarioActor* player2 = mpActivePlayer2();
+    MpPlayerScope saved;
+    bool goal;
+
+    if (player2 == nullptr ||
+        MR::calcNearestRailCoord(racer, player2->mPosition) <= MR::calcNearestRailCoord(racer, mpState()->player1->mPosition)) {
+        return updateRacerOriginal(racer, manager);
+    }
+    mpEnterPlayer2(&saved);
+    goal = updateRacerOriginal(racer, manager);
+    mpLeavePlayer2(&saved);
+    return goal;
+}
+
+kmBranch(0x8019823C, updateRacer);  // PlayerRacer::updateRacer
 
 // Before each player's update: remember where they stand (on the ground,
 // free, alive) and which way is up there.
