@@ -11,7 +11,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - Release code: 60.3 KB of 64 KB (0xEB80). About 5 KB are free: mind the size from here.
 - Last full round (88 scripted tests, `build/test/fix/list-final2.txt`, judged by `judge.sh`): all pass, 0 error lines. Boss fights with scripted attacks: five go to their defeat, the others are not finished by their scripts (`docs/WIP.md` row 17).
 - Open work: `docs/WIP.md` (rows 44 to 53 are new). Left by the user's decision: Luigi's own voice. Real Wii only: HOME menu closing, Wii Remote 2 connect and disconnect, Auto split, rumble and music.
-- The WBFS in `out/` is from commit 07fbb97 (2026-12-06): older than this code. Rebuild only when the user asks.
+- The WBFS in `out/` was rebuilt on 2026-12-08 from commit ee197a5: it holds this code. Rebuild only when the user asks.
 
 ## Before that (2026-12-06, after the fifth session)
 - Merged and pushed: two "A" talk prompts; comet time-up and lost races retry; lives shared at the end; Luigi uses cannons himself, with his own aim view; camera reset on Nunchuk 2's C; bloom per half while split and the split line on ripples clean in both halves at 60 and 30 fps; star bits for player 2, feeding Hungry Lumas with Wii Remote 2 included; Star Ball and manta ray are player 1's (player 2 rides along); bubbles, warp pads, Rainbow Star and Life Mushroom for player 2; the real-Wii audit's fixes (Auto split by default, texture cache, SHA-1 check of the original DOL); nine co-op gaps (pause and windows from Wii Remote 2, counters in each half, player 2's first transformation in his half, no player 2 in the ending, the domes or the Library, Luigi saves, spin, talk names, rumble and music).
@@ -20,7 +20,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - Last full round (65 scripted tests, `build/test/fix/list-final.txt`): all pass, 0 error lines; all 264 hooks pass `python -I scripts/check_hooks.py --all`. The debug sources are in `src/debug/`.
 - Release code: 54.0 KB of 64 KB (0xD300; the build prints the size). Debug builds have 80 KB.
 - Default split mode is Auto. Tests that need a 60 fps start pass `-D MP_DEBUG_SPLIT=2` (the pause test). The regression takes about 12 s (`UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100`). `t=0` is about dumped frame 175.
-- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` was built on 2026-12-06 from commit 07fbb97 with `-D MP_PROFILE` (the build `docs/wii-first-session.md` uses; frame times in the pause menu; 56.0 KB of code). Rebuild it (`python scripts/build.py wbfs`, a release build) only when the user asks.
+- `build/smg1` holds the last build, whatever it was: a debug build after a test run. The WBFS in `out/` was built on 2026-12-08 from commit ee197a5 with `-D MP_PROFILE` (the build `docs/wii-first-session.md` uses; frame times in the pause menu; 62.3 KB of code, 0xF340 of 0x10000). Rebuild it (`python scripts/build.py wbfs -D MP_PROFILE`, or without the option for a plain release build) only when the user asks.
 - Start with `CLAUDE.md`, then this file, then `docs/WIP.md`. Map of the docs: `docs/README.md`. What was found this session: "Session 5" in `docs/history.md`. The gaps review: `docs/gaps.md`.
 - The user's Dolphin play profile is `play/dolphin-play`; their test session uses `play/testplay-disc` and `play/dolphin-testplay`. Hands off all three.
 
