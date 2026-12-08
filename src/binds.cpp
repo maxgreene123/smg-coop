@@ -374,6 +374,35 @@ kmCall(0x801E1F60, isPointing);  // GCaptureTarget::exeHitPointer
 kmCall(0x801B8FA8, isPointing);  // BlueStarCupsulePlanet::exePointable
 kmCall(0x801B90C4, isPointing);  // BlueStarCupsulePlanet::exeHitPointer
 
+// BlueStarCupsulePlanet::isPointable's first instruction (overwritten
+// below), then the rest of it.
+static asm bool isCapsulePointableOriginal(register const LiveActor*) {
+    nofralloc
+    stwu r1, -80(r1)
+    lis r12, 0x801B
+    ori r12, r12, 0x9284  // BlueStarCupsulePlanet::isPointable + 4
+    mtctr r12
+    bctr
+}
+
+// Replaces BlueStarCupsulePlanet::isPointable (a capsule planet's pull
+// point may be pointed at: "the player" is near enough and so on): for
+// either player. (It read player 1 only: player 2 alone at one could not
+// use it.)
+static bool isCapsulePointable(const LiveActor* planet) {
+    MpPlayerScope saved;
+    bool pointable = isCapsulePointableOriginal(planet);
+
+    if (!pointable && mpState()->pullBeam2 != nullptr && mpActivePlayer2() != nullptr) {
+        mpEnterPlayer2(&saved);
+        pointable = isCapsulePointableOriginal(planet);
+        mpLeavePlayer2(&saved);
+    }
+    return pointable;
+}
+
+kmBranch(0x801B9280, isCapsulePointable);
+
 // Replaces MR::requestGCaptureTarget (a pointed pull star asks the beam to
 // take it; the beam keeps the one nearest the pointer, unless A is held):
 // the beam of each player who points. Player 2's as player 2 (Wii Remote
