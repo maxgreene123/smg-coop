@@ -19,6 +19,7 @@ No game files here. Bring your own disc image.
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt.
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
 - **2D sections.** Luigi's camera views them head-on, like Mario's.
+- **Fixed camera directions.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way (and cannot be turned there).
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
 - **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once. Capsule planets' pull points too.
 - **Star bits for both.** Each player shoots and collects star bits with their own Wii Remote's pointer, in their own half, and feeds Hungry Lumas. The count is shared.
@@ -35,7 +36,7 @@ No game files here. Bring your own disc image.
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi |
-| D-pad left/right, Wii Remote 2 | Turn Luigi's camera |
+| D-pad left/right, Wii Remote 2 | Turn Luigi's camera (not where the stage fixes its direction) |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
 | D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
 | Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |

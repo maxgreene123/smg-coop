@@ -46,7 +46,14 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/AreaObj/CubeCamera.hpp"
+#include "Game/Camera/CameraCalc.hpp"
 #include "Game/Camera/CameraContext.hpp"
+#include "Game/Camera/CameraDirector.hpp"
+#include "Game/Camera/CameraParamChunk.hpp"
+#include "Game/Camera/CameraParamChunkHolder.hpp"
+#include "Game/Camera/CameraParamChunkID.hpp"
+#include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Scene/GameSceneFunction.hpp"
 #include "Game/LiveActor/MirrorCamera.hpp"
 #include "Game/Player/MarioHolder.hpp"
@@ -68,6 +75,7 @@
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
+#include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/SystemUtil.hpp"
 #include <JSystem/J3DGraphAnimator/J3DJoint.hpp>
 #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
@@ -82,6 +90,7 @@
 #include <revolution/mtx.h>
 #include <revolution/os.h>
 #include <revolution/vi.h>
+#include <cstdio>
 #include <cstring>
 
 extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f32* target);
@@ -355,6 +364,58 @@ static void player1Forward(f32* forward, const CameraContext* context) {
     forward[2] = -context->mViewInv.mMtx[2][2];
 }
 
+// A camera area (CubeCamera) at that spot whose camera looks one fixed way
+// (CAM_TYPE_XZ_PARA, CameraParallel: the most common camera of the areas):
+// the way it looks, from the camera to the player, goes in forward. The
+// areas for walking (category Normal), whatever the game's camera follows
+// now for player 1 (under water: Swim). CameraManGame::setCubeChunk finds
+// the area's camera so: chunk "c:%04x" of its ID in its zone.
+static bool cameraAreaForward(f32* forward, const TVec3f& position) {
+    s32 category = CubeCameraArea::sCubeCategory;
+    CubeCameraArea* area;
+    CameraParamChunk* chunk;
+    // A CameraParamChunkID as getChunk reads it (its zone and name only).
+    struct {
+        void* vtable;
+        s8 zone;
+        const char* name;
+    } id;
+    char name[8];
+
+    CubeCameraArea::sCubeCategory = 1 << CubeCameraArea::ECategory_Normal;
+    area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", position));
+    CubeCameraArea::sCubeCategory = category;
+    if (area == nullptr) {
+        return false;
+    }
+    sprintf(name, "c:%04x", static_cast< u16 >(area->mObjArg0));
+    id.zone = area->mZoneID;
+    id.name = name;
+    chunk = MR::getCameraDirector()->mChunkHolder->getChunk(reinterpret_cast< const CameraParamChunkID& >(id));
+    // (Type 0: CAM_TYPE_XZ_PARA, the first of CameraHolder's table.)
+    if (chunk == nullptr || chunk->mCameraTypeIndex != 0) {
+        return false;
+    }
+    // CamTranslatorParallel::setParam and CameraParallel::calcIdealPose:
+    // the camera is at polarToCross(angleB, angleA - 90 degrees) from the
+    // player, turned by its zone's placement.
+    {
+        const CameraGeneralParam* param = chunk->mGeneralParam;
+        TVec3f look;
+
+        MR::polarToCross(reinterpret_cast< const TVec3f& >(gZeroVec), &look, -1.0f, param->mAngleB, param->mAngleA - HALF_PI);
+        PSMTXMultVecSR(MR::getZonePlacementMtx(area->mZoneID)->mMtx, &look, reinterpret_cast< Vec* >(forward));
+    }
+    return true;
+}
+
+#ifdef MP_DEBUG
+// debug_camera.cpp (MP_DEBUG_CAMERA_AREA): the same for any spot.
+bool mpDebugCameraAreaForward(f32* forward, const TVec3f& position) {
+    return cameraAreaForward(forward, position);
+}
+#endif
+
 // How far behind and how high above player 1 (the point the camera looks
 // at) player 1's camera is: the CameraContext holds player 1's view here.
 static void player1CameraOffset(f32* back, f32* height, const CameraContext* context) {
@@ -498,8 +559,19 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     bool plane = mario->mMovementStates._37;
     f32 normal[3] = { mario->_6A0.x, mario->_6A0.y, mario->_6A0.z };  // the plane's (either way round)
     bool sameView = false;  // ... and player 1's camera views that plane head-on too
+    bool fixed = plane;
 
     gravityUp(up, split, player2);
+    // A camera area whose camera looks one fixed way (cameraAreaForward;
+    // not in the first-person view, which looks where player 2 turns): the
+    // camera turns to its heading, as the game's does for player 1 there
+    // (the way in normal: unused outside a 2D section; levelled, so that a
+    // camera looking steeply down turns this one as fast). In both, the
+    // D-pad and C do not turn it.
+    if (!fixed && !mpState()->p2FirstPerson && cameraAreaForward(normal, player2->mPosition)) {
+        fixed = true;
+        levelForward(normal, up);
+    }
     if (plane) {
         // From the side player 1's camera is on, with its "up", if that
         // looks along the normal too (the game's 2D camera: the two
@@ -556,8 +628,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         }
     }
     copy(up, split->p2Up);
-    if (plane) {
-        ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal
+    if (fixed) {
+        ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal (the area's way)
     } else if (split->p2Blocked >= P2_BLOCKED_FRAMES) {
         // Held close by a wall for a while: turn towards the way player
         // 1's camera looks (the game's camera has a clear view from its
@@ -575,7 +647,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     mpState()->p2FirstPerson = false;
 
     // Wii Remote 2's D-pad left/right turns the camera around player 2.
-    if (!plane && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {
+    if (!fixed && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {
         f32 side[3];
         f32 s = (buttons & KPAD_LEFT) ? P2_TURN_SIN : -P2_TURN_SIN;
         cross(side, up, split->p2Forward);
@@ -586,7 +658,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     }
     // Nunchuk 2's C puts the camera behind player 2, as C does for the
     // game's camera (which only reads Wii Remote 1).
-    if (!plane && (mpPadTrigger(1) & KPAD_C)) {
+    if (!fixed && (mpPadTrigger(1) & KPAD_C)) {
         split->p2Forward[0] = mario->mFrontVec.x;
         split->p2Forward[1] = mario->mFrontVec.y;
         split->p2Forward[2] = mario->mFrontVec.z;

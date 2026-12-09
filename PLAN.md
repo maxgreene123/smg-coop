@@ -4,9 +4,21 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. Everything else has its own file: the table at the end.
 
-## Where we are (2026-12-08, session 6, afternoon)
+## Where we are (2026-12-09, session 7, on Linux)
 
-- **Next session may be on Linux** (the user's Arch system). Read `docs/linux.md` first there: set-up from a fresh clone in its own folder (nothing copied from the Windows folder), the first build and test, what differs, the user's standing instructions. The scripts' Linux side is written and not yet run (`docs/WIP.md` row 54).
+- **Work is on Linux now** (the user's Arch system, Hyprland). Set up from a fresh clone as `docs/linux.md` says; everything in it has run there except the Wii image. Test windows open on Hyprland workspace 12 (`build/dolphin-user/Config/workspace`), without taking the focus.
+- Release code: 59.8 KB of 64 KB (0xE9A0), SHA-1 of `build/main.dol` `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` (the working tree of 2026-12-09; not committed when this was written). With `MP_PROFILE`: 61.8 KB (0xF160). 335 hooks, the 9 known flagged sites.
+- The round: 89 tests (`y-camarea` is new), all pass, 0 error lines, on this code on Linux (`sh tests/round.sh`, then `sh tests/judge.sh`; about 45 minutes).
+- New since session 6: the talk balloon's beak points at the speaker in Luigi's half in Luigi's talks; Luigi's camera takes the heading of camera areas that fix the camera's direction; the test harness works under Hyprland (window on a workspace of its own; a stopped Dolphin is waited for).
+- Closed without a change: WIP row 46 (the lava prominence hits Luigi as it hits Mario; the "no damage" was the test's order).
+- Open: `docs/WIP.md`. "Broken or half done" holds rows 44 (daredevil comets) and 45 (GAME OVER's save window: play it once). New rows 55 and 56 list what the two new features leave untested.
+- The WBFS in `out/` does not exist on this machine. The one on the Windows machine holds commit ea91770 with `MP_PROFILE`, without the two new features. Rebuild only when the user asks (`python scripts/build.py wbfs -D MP_PROFILE`).
+- Not installed here: Pillow (`sudo pacman -S --needed python-pillow`), so `scripts/frames.py` (contact sheets) does not run; single dumped frames can be looked at as they are.
+- What was found: "Session 7" in `docs/history.md`. The agents' status files that older WIP rows name (`build/agent-results/`) are on the Windows machine.
+
+## Session 6, afternoon (2026-12-08)
+
+- The next session was expected on Linux: `docs/linux.md` was written for it, on Windows.
 - Release code: 59.2 KB of 64 KB (0xE740), source e174d9e, SHA-1 of `build/main.dol` `82329eac6dbc4ad93942df927ab588ff8bcccb48` (the pair a Linux build must reproduce). With `MP_PROFILE`: 61.2 KB (0xEEE0). A release build logs nothing now (`mpLog`; `-D MP_LOG` for a release that logs).
 - The round is in git: `sh tests/round.sh`, then `sh tests/judge.sh` (`tests/round.txt`, 88 tests; logs in `build/round/`). On this code: 88 of 88 pass, 0 error lines. 333 hooks, the 9 known flagged sites.
 - `dolphin-test.sh run` refuses while a Dolphin of the user's runs; `sh scripts/dolphin-test.sh busy` lists them.
@@ -45,7 +57,7 @@ Each task in detail, with how to test it: `docs/WIP.md`.
 ## Agents
 Rules, sandbox commands and merge steps: `CLAUDE.md`, "Parallel agents". How a sandbox is built: `docs/testing.md`. Past agents and what they merged: `docs/history.md` (session 4: docs, harness, tests-a, tests-b, bosses, pullstar, optimize; session 5: cannon, prompts, glow, rides, gaps, wii, pointer, voice, gapfix).
 
-No agent is running and no sandbox is left. Final reports and status files of past agents: `build/agent-results/` (not in git).
+No agent is running and no sandbox is left. Final reports and status files of past agents: `build/agent-results/` (not in git; on the Windows machine only). Session 7: `camarea` (`docs/history.md`).
 
 ## Where things are
 | Question | File |

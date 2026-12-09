@@ -11,13 +11,196 @@
  * A pass: every "after" is 75 or more (the clearance kept), every "before"
  * about 10. No such line: the stage has no upright face near player 1.
  * Ends 20 frames later with "test done: camera wall".
+ *
+ * MP_DEBUG_CAMERA_AREA [MP_DEBUG_CAMERA_AREA_X/Y/Z] (debug builds): player
+ * 2's camera in a camera area whose camera looks one fixed way
+ * (CAM_TYPE_XZ_PARA; split.cpp, cameraAreaForward). The spot must be in
+ * such an area, on the ground; default: Good Egg's pirate ship (Mario's
+ * start 15 of OceanTwinPiratesZone, area c:0451, looking along +X).
+ *   t=1100-1135  outside (both players at the start): Wii Remote 2's D-pad
+ *                left, the camera turns about 90 degrees
+ *   t=1150       player 2 put at the spot: the area is found, the camera
+ *                looks its way at once (a cut)
+ *   t=1260-1295  D-pad left again: the camera stays
+ *   t=1310       the camera is turned 90 degrees away (as if player 2 had
+ *                walked in looking elsewhere): it turns back, eased
+ *   t=1400       player 2 put beside player 1 (no area); t=1420-1455 D-pad
+ *                left: the camera turns again
+ *   t=1480       player 1 put at the spot (player 2 stays out): the game's
+ *                own camera there, to compare with the direction worked out
+ * Lines "camera area t=N ...: p2 area A ... dot D": D is the cosine
+ * (x1000) between player 2's camera's direction and the area's, both
+ * levelled; "p1 camera ... dot" the same for player 1's camera. Ends at
+ * t=1700 with "test done: camera area".
  */
 #include "kamek.h"
 #include "mp.hpp"
 
 #ifdef MP_DEBUG
-#ifndef MP_DEBUG_CAMERA_WALL
+#if !defined(MP_DEBUG_CAMERA_WALL) && !defined(MP_DEBUG_CAMERA_AREA)
 void mpDebugCameraFrame(MpState*) {
+}
+
+void mpDebugCameraInput() {
+}
+#elif defined(MP_DEBUG_CAMERA_AREA)
+#include "Game/AreaObj/CubeCamera.hpp"
+#include "Game/Camera/CameraContext.hpp"
+#include "Game/Camera/CameraDirector.hpp"
+#include "Game/Camera/CameraParamChunk.hpp"
+#include "Game/Camera/CameraParamChunkHolder.hpp"
+#include "Game/Camera/CameraParamChunkID.hpp"
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/AreaObjUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
+#include <revolution/os.h>
+#include <cstdio>
+#include <cstring>
+
+#ifndef MP_DEBUG_CAMERA_AREA_X
+#define MP_DEBUG_CAMERA_AREA_X 22894.0f
+#define MP_DEBUG_CAMERA_AREA_Y 9300.0f
+#define MP_DEBUG_CAMERA_AREA_Z (-36325.0f)
+#endif
+
+static void levelled(TVec3f* v, const TVec3f& up) {
+    *v -= up * v->dot(up);
+    MR::normalize(v);
+}
+
+// The area at a spot (category Normal, as split.cpp looks), its camera's
+// type, and the direction split.cpp works out (levelled against up): the
+// cosine (x1000) between that and forward, or -9999 with no such area.
+static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, char* text) {
+    s32 category = CubeCameraArea::sCubeCategory;
+    CubeCameraArea* area;
+    f32 dir[3];
+    TVec3f look;
+    TVec3f flat = forward;
+    s32 type = -1;
+
+    CubeCameraArea::sCubeCategory = 1;
+    area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", pos));
+    CubeCameraArea::sCubeCategory = category;
+    if (area == nullptr) {
+        sprintf(text, "none");
+    } else {
+        // (A CameraParamChunkID as getChunk reads it: zone and name.)
+        struct {
+            void* vtable;
+            s8 zone;
+            const char* name;
+        } id;
+        char name[8];
+        CameraParamChunk* chunk;
+
+        sprintf(name, "c:%04x", static_cast< u16 >(area->mObjArg0));
+        id.zone = area->mZoneID;
+        id.name = name;
+        chunk = MR::getCameraDirector()->mChunkHolder->getChunk(reinterpret_cast< const CameraParamChunkID& >(id));
+        if (chunk != nullptr) {
+            type = chunk->mCameraTypeIndex;
+        }
+        sprintf(text, "%s zone %ld type %ld", name, (s32)area->mZoneID, type);
+    }
+    if (!mpDebugCameraAreaForward(dir, pos)) {
+        return -9999;
+    }
+    look.set(dir[0], dir[1], dir[2]);
+    sprintf(text + strlen(text), " dir (%d %d %d)/1000", (int)(look.x * 1000.0f), (int)(look.y * 1000.0f),
+            (int)(look.z * 1000.0f));
+    levelled(&look, up);
+    levelled(&flat, up);
+    return (s32)(look.dot(flat) * 1000.0f);
+}
+
+static void logPlayer2(MpState* state, const char* what) {
+    MarioActor* p2 = state->player2;
+    TVec3f up(state->split.p2Up[0], state->split.p2Up[1], state->split.p2Up[2]);
+    TVec3f forward(state->split.p2Forward[0], state->split.p2Forward[1], state->split.p2Forward[2]);
+    char text[96];
+    s32 dot = areaDot(p2->mPosition, up, forward, text);
+
+    OSReport("[mp] camera area t=%u %s: p2 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld\n",
+             state->debug.stageFrames, what, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z, text,
+             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot);
+}
+
+// Player 1's camera (the game's): its direction from the view matrix
+// (player 1's view, also while player 2's is set).
+static void logPlayer1(MpState* state) {
+    MarioActor* p1 = state->player1;
+    CameraContext* context = MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
+    const f32(*view)[4] = state->split.p2ViewSet ? state->split.p1View : context->mView.mMtx;
+    TVec3f up = -p1->getAirGravityVec();
+    TVec3f forward(-view[2][0], -view[2][1], -view[2][2]);
+    char text[96];
+    s32 dot;
+
+    MR::normalize(&up);
+    dot = areaDot(p1->mPosition, up, forward, text);
+    OSReport("[mp] camera area t=%u p1 camera: p1 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld\n",
+             state->debug.stageFrames, (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, text,
+             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot);
+}
+
+void mpDebugCameraFrame(MpState* state) {
+    u32 t = state->debug.stageFrames;
+    MarioActor* p1 = state->player1;
+    MarioActor* p2 = state->player2;
+    TVec3f spot(MP_DEBUG_CAMERA_AREA_X, MP_DEBUG_CAMERA_AREA_Y, MP_DEBUG_CAMERA_AREA_Z);
+
+    if (p1 == nullptr || p2 == nullptr || t < 1090 || t > 1700) {
+        return;
+    }
+    if (t == 1150) {
+        mpWarpPlayer(p2, spot);
+        OSReport("[mp] camera area t=%u: player 2 put at the spot\n", t);
+    }
+    if (t == 1310) {
+        // 90 degrees away, about "up": as if walked in looking elsewhere.
+        f32* f = state->split.p2Forward;
+        const f32* u = state->split.p2Up;
+        f32 side[3] = { u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0] };
+        f[0] = side[0];
+        f[1] = side[1];
+        f[2] = side[2];
+        OSReport("[mp] camera area t=%u: player 2's camera turned 90 degrees away\n", t);
+    }
+    if (t == 1400) {
+        mpWarpBeside(p2, p1);
+        OSReport("[mp] camera area t=%u: player 2 put beside player 1\n", t);
+    }
+    if (t == 1480) {
+        mpWarpPlayer(p1, spot);
+        OSReport("[mp] camera area t=%u: player 1 put at the spot\n", t);
+    }
+    if (t == 1100 || t == 1140 || (t >= 1150 && t <= 1250 && t % 10 == 0) || t == 1260 || t == 1300 ||
+        (t >= 1310 && t <= 1370 && t % 5 == 0) || t == 1410 || t == 1420 || t == 1460) {
+        logPlayer2(state, t < 1150 || t >= 1400 ? "outside" : "inside");
+    }
+    if (t >= 1480 && t % 20 == 0) {
+        logPlayer2(state, "p2 outside");
+        logPlayer1(state);
+    }
+    if (t == 1700) {
+        mpDebugTestDone("camera area");
+    }
+}
+
+// After the Wii Remotes are read: Wii Remote 2's D-pad left.
+void mpDebugCameraInput() {
+    MpState* state = mpState();
+    u32 t = state->debug.stageFrames;
+    u32* buttons = mpPadButtons(1);  // [1] held, [2] just pressed
+
+    if (state->player2 == nullptr || buttons == nullptr) {
+        return;
+    }
+    if ((t >= 1100 && t < 1136) || (t >= 1260 && t < 1296) || (t >= 1420 && t < 1456)) {
+        buttons[1] |= KPAD_LEFT;
+    }
 }
 #else
 #include "Game/Map/HitInfo.hpp"
@@ -99,6 +282,9 @@ void mpDebugCameraFrame(MpState* state) {
             }
         }
     }
+}
+
+void mpDebugCameraInput() {
 }
 #endif
 #endif

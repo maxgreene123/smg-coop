@@ -50,7 +50,7 @@ f=m-gaps.txt;                      ok gaps all "has $f 't=1160: pause menu close
 f=m-first.txt;                     ok first all "[ \$(count $f 'first bee: demo 1 .*split 1') -ge 8 ]" "hasnot $f 'first bee: demo 1 .*split 0'" "has $f 'fly 55'"
 f=m-bee.txt;                       ok bee all "has $f 'fly 55'" "has $f 'test done: powerup'"
 f=m-pause.txt;                     ok pause all "has $f 't=1491 p2 .*split 0'" "has $f 't=1761 p2 .*split 1'" "has $f 'test done: pause'"
-f=m-talk2.txt;                     ok talk-p2 all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 .*split 1'" "[ \$(count $f 'the player is Luigi') -ge 50 ]"
+f=m-talk2.txt;                     ok talk-p2 all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 .*split 1'" "[ \$(count $f 'the player is Luigi') -ge 50 ]" "has $f 'balloon t=1300: player 2.s 1, speaker at \([4-8][0-9][0-9] '"
 f=m-talk1.txt;                     ok talk-p1 all "has $f 'busy 1 p2talk 0 .*split 0'" "hasnot $f 'the player is Luigi'" "has $f 'test done: talk'"
 f=m-story3.txt;                    ok star-p1 all "has $f 'player 2 celebrates the star too'" "has $f 'test done: story 3'"
 for n in hud60 hud30 timer purple astro luigisave prologue; do f=m-$n.txt; ok $n all "has $f 'test done'" "has $f 'player 2 joins|created next'"; done
@@ -94,6 +94,8 @@ f=u-menus5.txt;    ok purple100 all "has $f '0 left, 100 collected'"
 f=p-shop.txt;      ok shop all "has $f 'yes/no decided: yes 1'" "has $f 'star bits [0-9][0-9] '"
 f=p-both.txt;      ok talk-both all "has $f 'player 2 talks'" "has $f 'test done: talk'"
 f=p-upcan2.txt;    ok upcan2 all "has $f 'player 2 fires a cannon'"
+# (Tests added on 2026-12-09.)
+f=y-camarea.txt;   ok camera-area all "has $f 't=1160 inside: .*c:0451 zone 10 type 0 .*dot 999'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1350 inside: .*dot 99[0-9]'" "has $f 't=1460 outside: .*camera \(-?[0-9]+ 0 -9[0-9][0-9]\)/1000 dot -9999'" "has $f 't=1700 p1 camera: .*dot 999'" "has $f 'test done: camera area'"
 } > judge.txt
 cat judge.txt
 echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done'" round.txt

@@ -4,6 +4,27 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 7 (2026-12-08, night, to 2026-12-09): first session on Linux
+
+The user rebooted into Arch Linux and asked to go on with what was broken or half done. A fresh clone; the set-up followed [linux.md](linux.md).
+
+- **The build side worked as written.** wit, Kamek (release 2026-10-26) and Petari (commit f7ada3c) downloaded and built without a change to `scripts/build.py`; the release build was byte-identical to the Windows one (SHA-1 `82329eac...`, 333 hooks, 9 flagged). `check_hooks.py` prints its summary to the error stream: the guide's `| tail -1` showed a hook line, not the summary.
+- **Hyprland has a Lua configuration now (0.57)**: `hyprctl dispatch exec '[workspace N silent] ...'` fails there with a Lua syntax error; the call is `hyprctl eval 'hl.exec_cmd(command, { workspace = "N silent", ... })'`. The test window opens on the user's workspace 12 that way, with `no_initial_focus` and `suppress_event = "activate activatefocus"`: without the second the user saw the side display switch to that workspace. The first run of the session, before this was written, opened its window on the workspace the user was working on.
+- **A dying Dolphin looked like the user's.** Started through Hyprland, Dolphin is not the script's child: after `kill -9` the script went on at once, and the next test's `busy` check found the process still there with an empty command line (no `dolphin-user` in it). The round skipped 17 of its first 43 tests as "the user's Dolphin is running", every other one at first. `stop_harness_dolphin` now waits until the process is gone and `busy` ignores processes without a command line. After that no test was skipped (the rest of that round, the 17 again, and the round after the merges).
+- **Speed.** The regression takes 8 to 23 s (12 s on Windows), a frame-dump run about 50 s; three Dolphins at once (the round and two sandboxes) still kept every test inside its Windows time limit. A window on a workspace that is not shown runs at full speed.
+- **The first Linux round: 88 of 88 pass, 0 error lines** (71 in the first go, the 17 skipped ones in a second). `m-epilogue` stops at its time limit by design (no player 2 in the ending, so no test script runs).
+- **Row 46 was not a bug.** LavaProminenceTriple (with its sensor only in Melty Molten scenario 3) hits Luigi on the first touch, exactly as it hits Mario held the same way: `touched 607 frames, hit 1` for either. The "touched 290 frames, hit 0" of 2026-12-08 came from the test's order: the geyser's turn is first, its last hit lands 113 frames before the prominence's turn, and Luigi arrives burning with life 1. A player held in the air inside the fire takes one hit and stays in the burn, Mario too.
+- **The talk balloon's beak is small**: a 48 by 48 tail under the middle of the big balloon, whose texture turns up to 50 degrees towards the speaker (`anim/beak.brlan` of `TalkBalloonEvent.arc`); most of it lies under the balloon's window. It was missed on the first look at the frames. The balloon layouts update outside the talk director's movement, so they used Mario's view in Luigi's talks even though the director runs under Luigi's: the beak was hidden (the speaker's place from Mario's camera lay right of Mario's half) or turned by Mario's view. `splitfx.cpp` now works the place out through Luigi's view for the balloon of Luigi's running talk (256 bytes). A first version with a third hook for the test's left edge cost 416 bytes; the left edge was left as the game's.
+- **Luigi's camera in camera areas (agent `camarea`, Opus 5.5).** 970 of the game's camera areas for walking set a camera that looks one fixed way (`CAM_TYPE_XZ_PARA`, entry 0 of CameraHolder's table); Luigi's camera now takes that heading there (352 bytes, no hook, no state). The area's camera is found as the game finds it (chunk `c:%04x` of the area's ID in its zone). The game's own camera at the test spot settles on the direction the mod works out, to a thousandth. Other kinds, by number of areas: towers 165, follow 141, fixed eye points 125, planets 117.
+- **The agents' status files of 2026-12-07 (`build/agent-results/`) are on the Windows machine.** The sketches WIP rows 47 and 48 pointed to were worked out again.
+
+### Agents of session 7
+
+| Agent | Where | Task | Merged, and the test that passed |
+|---|---|---|---|
+| (main session) | sandbox `lava`, removed | Rows 46 and 47: the lava prominence runs, the talk balloon's beak | `splitfx.cpp`; `m-talk2` with the new judge line, a frame before and after |
+| `camarea` (Opus 5.5) | sandbox `camarea`, removed | Row 48: Luigi's camera in camera areas | `split.cpp`, `debug_camera.cpp`, `scripts/camareas.py`; `y-camarea` (new in the round), the regression, a second run in CocoonExGalaxy (an area looking 89 degrees down) |
+
 ## Session 6, afternoon of 2026-12-08: Linux preparation and a clean-up
 
 The user will boot the same PC into Arch Linux and wanted a guide for working there, then a clean-up pass.
@@ -200,6 +221,10 @@ Both reports are fixed since: the Bowser fight row in the table below.
 ## Old notes
 
 Text that was replaced when the docs were restructured on 2026-12-06. Kept so that no statement is lost; each is out of date.
+
+- **`docs/WIP.md`**, rows that left on 2026-12-09: 46 "LavaProminenceTriple touches Luigi but does no damage (...) Hazard test: touched 290 frames, hit 0. Cause unknown." (the test's order: "Session 7" above); 47 "The talk balloon's beak follows the speaker's place in Mario's half during Luigi's talks (...) Fix sketch in `build/agent-results/status-2026-12-07/hazards.md`" (fixed in `splitfx.cpp`); 48 "Camera areas: Luigi's chase camera ignores them (...) Looks wrong where a stage fixes the camera's direction. A sketch (take a fixed-direction area's direction for player 2 too, 300-400 bytes) is in the hazards status file." (done for the fixed-direction kind: 352 bytes); 54 "The scripts' Linux side (...), written on Windows on 2026-12-08 and never run on Linux" (run; two faults found and fixed).
+- **`docs/linux.md`** of 2026-12-08: "**Nothing here has run on Linux yet** (written on 2026-12-08, on Windows)."; step 6 ended in `python -I scripts/check_hooks.py --all | tail -1`; "Open points" 1: "Where test windows open. (...) Not done: it depends on the desktop in use."; the table row "The window manager places it: `window.py` does nothing on Linux."
+- **`docs/checklist.md`**, long hazards row: "Open: LavaProminenceTriple does no damage to Luigi (WIP 46), BeamGoRound."
 
 - `PLAN.md`, feature table, air meter row ended: "The Bee meter is untested. Luigi's half has no underwater tint yet (work/pending/splitfx.cpp)". Now: the Bee meter shows in the `MP_DEBUG_POWERUP` test (its running down is untested), and the tint is in `src/splitfx.cpp`.
 - `PLAN.md`, feature table, areas row ended: "Flip panels: untested (the test dropped Luigi beside the panel)". Now: `MP_DEBUG_AREAS=4` logs `flip panel ... p2 on it 1, nerve changed 1` (`build/test/areas4.txt`, `build/test/all-flip.txt`).

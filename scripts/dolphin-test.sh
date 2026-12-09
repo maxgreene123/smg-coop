@@ -3,10 +3,13 @@
 # so the normal Dolphin settings, saves and controller config are untouched.
 # Test runs open the Dolphin window on the biggest display (the 4K monitor,
 # not the 1080p one): scripts/window.py writes the place into the profile.
+# Under Hyprland (Linux) they open on the workspace TEST_WORKSPACE names,
+# without taking the focus (docs/linux.md, "Where test windows open").
 #
 #   scripts/dolphin-test.sh setup
 #       Create build/dolphin-user: copies the Super Mario Galaxy save from the normal Dolphin
 #       NAND, mutes audio, sets up Wii Remotes 1 and 2, logs OSReport to a file.
+#       Hyprland: TEST_WORKSPACE=N stores the workspace for test windows in the profile.
 #   scripts/dolphin-test.sh run SECONDS
 #       Boot the extracted game in build/smg1, which holds the current mod
 #       build (python scripts/build.py), for SECONDS, then stop. Debug builds
@@ -59,8 +62,27 @@ win() {
 # DOLPHIN_NAME for another name (an AppImage's).
 linux_dolphins() {
 	for p in $(pgrep -x "${DOLPHIN_NAME:-dolphin-emu}" 2> /dev/null); do
-		printf '%s %s\n' "$p" "$(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null)"
+		# (No command line: a process on its way out, a stopped test run's.)
+		line=$(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null)
+		[ -z "$line" ] || printf '%s %s\n' "$p" "$line"
 	done
+}
+
+# A word in single quotes, for a shell command line.
+quote() {
+	printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# Hyprland only: the workspace test windows open on, away from the user's
+# work. TEST_WORKSPACE, or what "setup" stored in the profile (a sandbox
+# copies it with the profile). Empty: the compositor places the window.
+test_workspace() {
+	[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] && command -v hyprctl > /dev/null || return 0
+	if [ -n "$TEST_WORKSPACE" ]; then
+		echo "$TEST_WORKSPACE"
+	else
+		cat "$user/Config/workspace" 2> /dev/null || true
+	fi
 }
 
 # The user's Dolphin processes: every Dolphin that does not run a test
@@ -83,6 +105,12 @@ stop_harness_dolphin() {
 		n=0
 		for p in $(linux_dolphins | grep -F -- "$user " | cut -d' ' -f1); do
 			kill -9 "$p" 2> /dev/null && n=$((n + 1))
+			# Until it is gone (5 s at most): started through Hyprland it is
+			# no child of this script, so "wait" does not wait for it.
+			for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+				[ -e "/proc/$p" ] || break
+				sleep 0.2
+			done
 		done
 		echo "$n"
 		return
@@ -192,6 +220,8 @@ setup() {
 	# some keys above stay unbound there; scripted tests need none of them).
 	if [ "$windows" != 1 ]; then
 		sed -i 's|^Device = .*|Device = XInput2/0/Virtual core pointer|' "$user/Config/WiimoteNew.ini"
+		# Hyprland: the workspace for test windows (test_workspace above).
+		[ -z "$TEST_WORKSPACE" ] || echo "$TEST_WORKSPACE" > "$user/Config/workspace"
 	fi
 	echo "created $user"
 }
@@ -245,12 +275,37 @@ run)
 	done
 	set -- "$@" -e "$(win "$game_dir_dol")"
 	# Lowest CPU priority, so a test never slows down a game being played.
+	pid=
 	if [ "$windows" = 1 ]; then
 		"$dolphin" "$@" &
-	else
+	elif workspace=$(test_workspace) && [ -n "$workspace" ]; then
+		# Hyprland: the compositor starts Dolphin, with a rule for its
+		# window (that workspace, and no focus change). The command goes
+		# through a launcher script, so its words need no second quoting.
+		launcher="$user/launch.sh"
+		{
+			printf '#!/bin/sh\nexec nice -n 19'
+			for word in "$dolphin" "$@"; do
+				printf ' %s' "$(quote "$word")"
+			done
+			printf ' > /dev/null 2>&1\n'
+		} > "$launcher"
+		# Hyprland with a Lua configuration (0.5x), else the older rule syntax.
+		if [ "$(hyprctl eval "hl.exec_cmd([==[sh $(quote "$launcher")]==], { workspace = \"$workspace silent\", no_initial_focus = true, suppress_event = \"activate activatefocus\" })" 2> /dev/null)" = ok ] ||
+			[ "$(hyprctl dispatch exec "[workspace $workspace silent; noinitialfocus; suppressevent activate activatefocus] sh $(quote "$launcher")" 2> /dev/null)" = ok ]; then
+			# Dolphin is no child of this script: its process, by the profile.
+			for try in 1 2 3 4 5 6 7 8 9 10; do
+				pid=$(linux_dolphins | grep -F -- "$user " | cut -d' ' -f1 | head -n 1)
+				[ -z "$pid" ] || break
+				sleep 0.5
+			done
+			echo "window: Hyprland workspace $workspace"
+		fi
+	fi
+	if [ "$windows" != 1 ] && [ -z "$pid" ]; then
 		nice -n 19 "$dolphin" "$@" > /dev/null 2>&1 &
 	fi
-	pid=$!
+	[ -n "$pid" ] || pid=$!
 	sleep 2
 	[ "$windows" != 1 ] || powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
 		Where-Object { \$_.CommandLine -like '*$(win "$user")*' } |
@@ -280,7 +335,7 @@ run)
 	echo "stopped: $stopped"
 	;;
 *)
-	sed -n '2,29p' "$0"
+	sed -n '2,32p' "$0"
 	exit 1
 	;;
 esac

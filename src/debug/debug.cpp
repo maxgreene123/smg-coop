@@ -63,6 +63,10 @@
  *       character and presses A: that player should talk (talk.cpp)
  *   MP_DEBUG_CAMERA
  *       logs player 2's chase camera once a second (split.cpp)
+ *   MP_DEBUG_CAMERA_AREA [MP_DEBUG_CAMERA_AREA_X/Y/Z]
+ *       debug_camera.cpp: player 2 in a camera area that fixes the camera's
+ *       direction (Good Egg's pirate ship): player 2's camera looks that
+ *       way and the D-pad does not turn it; outside it does
  *   MP_DEBUG_WARP (with MP_WARP)
  *       scripted pause menu: the Warp row's next destination (Good Egg 1)
  *   MP_DEBUG_TURN
@@ -1326,6 +1330,7 @@ static void debugInput() {
     mpDebugGapsInput();  // debug_gaps.cpp (MP_DEBUG_GAPS)
     mpDebugStarbitsInput();  // debug_starbits.cpp (MP_DEBUG_STARBITS)
     mpDebugPodsInput();  // debug_pods.cpp (MP_DEBUG_PODS)
+    mpDebugCameraInput();  // debug_camera.cpp (MP_DEBUG_CAMERA_AREA)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

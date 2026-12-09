@@ -455,8 +455,10 @@ void mpDebugStarbitsFrame(MpState* state);  // debug_starbits.cpp (MP_DEBUG_STAR
 void mpDebugStarbitsInput();
 void mpDebugPodsFrame(MpState* state);  // debug_pods.cpp (MP_DEBUG_PODS), likewise
 void mpDebugPodsInput();
-void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL), likewise
+void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL, MP_DEBUG_CAMERA_AREA), likewise
+void mpDebugCameraInput();
 void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
+bool mpDebugCameraAreaForward(f32* forward, const TVec3f& position);  // split.cpp: a camera area's fixed direction there
 void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
 void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise

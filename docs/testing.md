@@ -11,10 +11,11 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Test run in the test Dolphin | `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (stops at the test's end marker; 100 is only the upper limit in seconds; `FRAMES=1` dumps frames) |
 | Contact sheet of dumped frames | `python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png COUNT FIRST LAST` |
 | Load galaxies one after another | `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` (each stops at t=2400 or END; SECONDS is the limit, default 150; results in `build/sweep/GALAXY/`) |
-| The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 88 tests; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
+| The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 89 tests; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
 | Is a Dolphin of the user's running? | `sh scripts/dolphin-test.sh busy` (lists them; exit status 1 when there is one). `run` refuses by itself then |
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
+| The camera areas of a galaxy, with each one's camera (kind, angles, the direction it looks) | `python -I scripts/camareas.py` (`--help` for its options; `--count`: how many areas use each kind of camera) |
 | Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. Nine release hooks are flagged and known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/research/wii.md`) |
 | Wii image (only when the user asks, and no Dolphin has it open) | `python scripts/build.py wbfs` |
 
@@ -146,6 +147,7 @@ Each is described in the header comment of its file; the commands that passed ar
 |---|---|---|
 | `MP_DEBUG_PODS` [`_WHO=1`] [`_X/_Y/_Z`] | `debug_pods.cpp` | A player gets into a sling pod, drags it with their pointer and lets go |
 | `MP_DEBUG_CAMERA_WALL` [`_T=t`] | `debug_camera.cpp` | A made-up camera 10 units from each upright wall near player 1: clearance before and after |
+| `MP_DEBUG_CAMERA_AREA` [`_X/_Y/_Z`] | `debug_camera.cpp` | Player 2 put into a camera area that fixes the camera's direction (default: Good Egg's pirate ship) and out again, the D-pad held in and out, then player 1 put there to compare the game's camera |
 | `MP_DEBUG_BINDS_ENDMSG=msg`, `_ENDMSG_T=t` | `debug_binds.cpp` | A ride gets its goal's message (Star Ball 0xB3, manta ray 0xEF) |
 | `MP_DEBUG_BINDS_POINT_HIDE=h`, `_STROKE`, `_KILL=t` | `debug_binds.cpp` | Pull star held behind the ground; each pointer stroked across player 2's beam; player 2 killed on the beam |
 | `MP_DEBUG_BINDS_CANNON_B`, `_CANNON_LATE=t`, `_CANNON_P1_X/_Y/_Z` | `debug_binds.cpp` | B instead of A; a late shot; player 1 in a second cannon |
@@ -168,6 +170,7 @@ A/B switches added: `MP_DEBUG_CAMERA_WALL_OFF`, `MP_DEBUG_BINDS_STROKE_OFF`, `MP
 | `MP_DEBUG_AIMING_OFF` | aiming.cpp's choke point (enemies see player 1 only) | aiming.cpp |
 | `MP_DEBUG_WATER_OFF` | the per-half mapping of screen-mapped texture matrices, indirect particles and second-pass mirrors | split.cpp |
 | `MP_DEBUG_WATER_OLD` | player 2's own underwater tint and "camera under water" answer (the game's, from player 1's camera) | splitfx.cpp |
+| `MP_DEBUG_BEAK_OLD` | the talk balloon's place through player 2's camera in player 2's talks (player 1's camera, as before 2026-12-09) | splitfx.cpp |
 | `MP_DEBUG_BAND_OFF` | the patch of the capture texture across the split line, in both halves and the underwater filter (the band is back) | splitfx.cpp |
 | `MP_DEBUG_GLOW_OFF` | bloom per half: every image effect off while split, as before 2026-12-06 evening | glow.cpp |
 | `MP_DEBUG_RIDE_ALONG_BUBBLE` | (adds, not leaves out) the whole-stage ride rule for bubbles too: player 2 rides along in player 1's bubble. Not used in the release | interaction.cpp |

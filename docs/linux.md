@@ -2,7 +2,7 @@
 
 How to set this project up on a Linux system and work on it there. The set-up stands on its own: a fresh clone in its own folder, tools downloaded for Linux, the game extracted from your own disc image. Nothing is taken from a Windows copy of the project.
 
-**Nothing here has run on Linux yet** (written on 2026-12-08, on Windows). The scripts got their Linux side by reading, and were checked on Windows only, where they work as before. The first Linux session follows "Set-up" below, fixes what breaks, and updates this file. "Where it may break" lists the likely spots.
+**All of it ran on Arch Linux on 2026-12-08 and 09** (a fresh clone, Python 3.14, ninja 1.13, Dolphin 2609, Hyprland), except step 8 (the Wii image). The tools download and unpack as written, Petari builds, and the release build gives the same `build/main.dol` as on Windows, byte for byte (the SHA-1 of step 6), with `333 hooks, 9 flagged`; nothing had to be changed in `scripts/build.py`. The round passed, 88 of 88 with 0 error lines, after two faults in `scripts/dolphin-test.sh` were fixed (both about Hyprland: "Where test windows open"). What that first session found: "Session 7" in `history.md`. Still open: "Open points" at the end.
 
 ## What you need
 
@@ -102,8 +102,10 @@ chmod +x tools/kamek/Kamek
 ```sh
 python scripts/build.py
 sha1sum build/main.dol
-python -I scripts/check_hooks.py --all | tail -1
+python -I scripts/check_hooks.py --all > /dev/null
 ```
+
+(`check_hooks.py` prints one line per hook, and its summary line to the error stream: with the list sent to `/dev/null` only the summary shows.)
 
 The build prints `mod code: 0x806c0000-0x... (N of 0x10000 bytes)`. The same source gives the same file on every system (same compiler, same linker input). Reference, release build with no options:
 
@@ -111,7 +113,7 @@ The build prints `mod code: 0x806c0000-0x... (N of 0x10000 bytes)`. The same sou
 |---|---|---|
 | e174d9e | `0xe740 of 0x10000 bytes` | `82329eac6dbc4ad93942df927ab588ff8bcccb48` |
 
-`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py` ends with `333 hooks, 9 flagged`: the nine are known and safe (`docs/research/wii.md`).
+`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py` ends with `333 hooks, 9 flagged` for that source (335 hooks from the source of 2026-12-09 on): the nine are known and safe (`docs/research/wii.md`).
 
 ### 7. Test profile and a first test
 
@@ -123,13 +125,15 @@ sh tests/round.sh tests/round.txt '^s-features$' && sh tests/judge.sh | grep -v 
 
 `setup` copies a Super Mario Galaxy save from your own Dolphin's folder (`~/.local/share/dolphin-emu`) if there is one, or from the folder `SMG1_SAVE` names; without a save the game starts with no files. The scripted tests need none. Your own Dolphin profile is only read.
 
-A pass prints `s-features: errors 0, ... 'test done' after N s` and `PASS features`. Then the whole round (88 tests, one build and one run each) to see that this system judges like the one the tests were made on:
+**Hyprland:** `TEST_WORKSPACE=12 sh scripts/dolphin-test.sh setup` (any workspace number) makes every test window open on that workspace, without a change of focus and without switching a display to it. See "Where test windows open".
+
+A pass prints `s-features: errors 0, ... 'test done' after N s` and `PASS features`. Then the whole round (89 tests, one build and one run each; about 45 minutes) to see that this system judges like the one the tests were made on:
 
 ```sh
 sh tests/round.sh && sh tests/judge.sh
 ```
 
-The last line must be `PASS 88, FAIL 0, NONE 0`.
+The last line must be `PASS 89, FAIL 0, NONE 0`. A test listed under "errors or stops in the round" as `SKIPPED, the user's Dolphin is running` did not run: close your own Dolphin and run those again (`sh tests/round.sh tests/round.txt 'NAME1|NAME2'`).
 
 ### 8. The Wii image (optional)
 
@@ -149,7 +153,18 @@ It writes `out/wbfs/Super Mario Galaxy Multiplayer [RMGEMP]/RMGEMP.wbfs`. Copy t
 | Flatpak | `DOLPHIN=/path/to/wrapper`, a two-line script: `#!/bin/sh` and `exec flatpak run --filesystem="$PWD" org.DolphinEmu.dolphin-emu "$@"` (the sandbox must see the project folder) |
 | AppImage, or any build whose process is not called `dolphin-emu` | `DOLPHIN=/path/to/Dolphin.AppImage` and `DOLPHIN_NAME=` the process name `pgrep -l -i dolphin` shows while it runs |
 
-Under Wayland, if the window does not open or a run hangs at its start, put `QT_QPA_PLATFORM=xcb` before the command.
+Under Wayland, if the window does not open or a run hangs at its start, put `QT_QPA_PLATFORM=xcb` before the command. (Arch's Dolphin 2609 under Hyprland needed nothing: its window is an XWayland one by itself.)
+
+## Where test windows open
+
+Test windows belong away from the screen you work on. On Windows `scripts/window.py` puts them on the biggest display; on Linux it does nothing, and the window manager places the window, except under Hyprland:
+
+- `scripts/dolphin-test.sh run` asks Hyprland to start Dolphin with a rule for its window: a workspace of your choice, opened "silent" (no display switches to it), with no focus for the new window and its requests for focus ignored. The workspace is `TEST_WORKSPACE` in the environment, or the number `setup` stored in the profile (`build/dolphin-user/Config/workspace`; `sh scripts/sandbox.sh NAME` copies it into a sandbox's profile). With neither, or without Hyprland, Dolphin starts as a plain child process and the window opens where the window manager puts it.
+- It works with Hyprland's Lua configuration (`hyprctl eval 'hl.exec_cmd(command, { workspace = "12 silent", no_initial_focus = true, suppress_event = "activate activatefocus" })'`, checked on 0.57) and falls back to the older `hyprctl dispatch exec '[workspace 12 silent; ...] command'`. Nothing in your Hyprland configuration is changed.
+- Started this way Dolphin is a child of Hyprland, not of the script. The script finds its process by the profile path in the command line, and after stopping it waits until the process is gone. (Without that wait the next test's `busy` check saw the dying process, which has no command line any more, and skipped the test as "the user's Dolphin is running": found in the first Linux round. `busy` also ignores processes without a command line now.)
+- Emulation runs at full speed on a workspace that is not shown, frame dumps included.
+
+Other desktops (KWin, sway, GNOME...): a window rule of the desktop for the class `dolphin-emu`, or a `Qt.ini` geometry entry like the one `window.py` writes on Windows. Not done.
 
 ## What differs from Windows
 
@@ -161,7 +176,7 @@ Under Wayland, if the window does not open or a run hangs at its start, put `QT_
 | Hard rule 1's check: list `Dolphin.exe` processes | `sh scripts/dolphin-test.sh busy` (works on both). `run` refuses by itself while a Dolphin that is not a test run is open |
 | `Dolphin.exe` in `C:\Program Files\Dolphin` | `dolphin-emu`, or `DOLPHIN=...` |
 | Tools: `Kamek.exe`, `wit.exe`, `powerpc-eabi-objdump.exe`, the compiler run directly | `Kamek`, `wit`, `powerpc-eabi-objdump`, the compiler run under wibo |
-| The test window opens on the biggest display (`scripts/window.py`) | The window manager places it: `window.py` does nothing on Linux. See "Open points" |
+| The test window opens on the biggest display (`scripts/window.py`) | Hyprland: on the workspace `TEST_WORKSPACE` or `setup` names. Elsewhere the window manager places it. See "Where test windows open" |
 | A sandbox shares `Petari`, `tools` and `build/smg1/files` through junctions | Through symbolic links. Hard rule 5 stays: remove a sandbox only with `sh scripts/sandbox.sh remove NAME` |
 | The test profile's keys: `DInput/0/Keyboard Mouse` | `XInput2/0/Virtual core pointer`. Some key names differ, so a few keys of the profile stay unbound. Only playing the test Dolphin by hand needs them: scripted tests set their input inside the game |
 | Dolphin's video backend: Direct3D | OpenGL or Vulkan. Logs do not depend on it; pictures can differ in small ways |
@@ -186,15 +201,17 @@ Old test logs, pictures and agents' reports (`build/round/`, `build/agent-result
 
 ## Where it may break
 
-1. **wibo and paths.** `build.py` gives CodeWarrior paths relative to the project folder (`tool_path`), as Petari's own build does. If the compiler does not find a header or a source, look at how Petari's `build.ninja` calls it and match that.
-2. **Compiler messages.** `compile_one` filters Petari's header warnings by the text `### mwcceppc.exe Compiler:` and by "Petari" in the file name. Under wibo, file names in messages may be written another way; then warnings from Petari's headers show up (noise, not a failure).
-3. **Kamek.** The program's name in the Linux zip, and whether it takes the options the Windows one takes (`-static=`, `-externals=`, `-input-dol=`, `-output-dol=`; it should: same source). A newer Kamek than the Windows side's could also change `build/main.dol`'s bytes without being wrong.
-4. **Process names.** `busy` and `run` find Dolphins by process name (`dolphin-emu`, or `DOLPHIN_NAME`). Check once, with a Dolphin of your own open, that `sh scripts/dolphin-test.sh busy` lists it; until then do not rely on the script for hard rule 1.
-5. **Speed.** The time limits in `tests/round.txt` come from one Windows PC. A slower machine, another video backend or shader compilation needs more seconds: a run that ends with `stopped: time limit` did not finish; it did not fail. Raise the test's limit in the list.
+Points 1 to 3 held on Arch on 2026-12-08 (nothing broke); they stay here for other systems.
+
+1. **wibo and paths.** `build.py` gives CodeWarrior paths relative to the project folder (`tool_path`), as Petari's own build does. If the compiler does not find a header or a source, look at how Petari's `build.ninja` calls it and match that. (Arch: works as written.)
+2. **Compiler messages.** `compile_one` filters Petari's header warnings by the text `### mwcceppc.exe Compiler:` and by "Petari" in the file name. Under wibo, file names in messages may be written another way; then warnings from Petari's headers show up (noise, not a failure). (Arch: a release build prints no warning.)
+3. **Kamek.** The program's name in the Linux zip, and whether it takes the options the Windows one takes (`-static=`, `-externals=`, `-input-dol=`, `-output-dol=`; it should: same source). A newer Kamek than the Windows side's could also change `build/main.dol`'s bytes without being wrong. (Arch: the zip of release 2026-10-26 holds `Kamek` at its top level, takes the same options and gives the same bytes.)
+4. **Process names.** `busy` and `run` find Dolphins by process name (`dolphin-emu`, or `DOLPHIN_NAME`). Check once, with a Dolphin of your own open, that `sh scripts/dolphin-test.sh busy` lists it; until then do not rely on the script for hard rule 1. (Arch: the test runs' own processes are found and told apart by their profile; the check with a Dolphin of the user's open is still to do.)
+5. **Speed.** (Arch: every test stayed inside its limit, also with three Dolphins running at once.) The time limits in `tests/round.txt` come from one Windows PC. A slower machine, another video backend or shader compilation needs more seconds: a run that ends with `stopped: time limit` did not finish; it did not fail. Raise the test's limit in the list.
 6. **Case.** Linux file names are case-sensitive. An `#include` or a path that only worked because Windows ignores case fails here; fix the name in the source.
 7. **An old Dolphin.** Command-line options (`-u`, `-b`, `-e`, `-C`), log lines or setting names differ in versions years apart. Use a current one.
 
 ## Open points
 
-1. **Where test windows open.** On Windows they go to the biggest display, away from the user's work. On Linux that takes a window rule of the desktop (KWin, Hyprland, sway, GNOME...), or a `Qt.ini` geometry entry like the one `window.py` writes on Windows (the display layout from `xrandr --listmonitors` or the compositor). Not done: it depends on the desktop in use.
+1. **Where test windows open** on desktops other than Hyprland ("Where test windows open" above). The project owner's Arch system runs Hyprland and uses workspace 12 for the tests.
 2. **Flatpak and AppImage Dolphins** are described above from how they work in general; neither was tried.

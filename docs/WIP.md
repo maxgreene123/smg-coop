@@ -10,9 +10,6 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 |---|---|---|---|
 | 44 | Daredevil comets: a hit costs a life and a respawn at the partner | `src/respawn.cpp` | Left as it is (gap 15). A stricter rule (a hit on either player is the game's miss) was tried on 2026-12-08 and dropped: the game's miss only runs from player 1's death, and killing player 1 along with player 2 left the stage stuck (no restart). Needs the game's miss request found and called for player 2's death. |
 | 45 | GAME OVER's save window | `src/input.cpp` | After both players are out of lives the game's "Save your progress and quit?" window shows. The scripted pointer never got its button "pointed" with either remote (`u-menus1`), so nothing past it is tested. Play it once. |
-| 46 | LavaProminenceTriple touches Luigi but does no damage | `src/hazards.cpp` | Hazard test: touched 290 frames, hit 0. Cause unknown. |
-| 47 | The talk balloon's beak follows the speaker's place in Mario's half during Luigi's talks | `src/splitfx.cpp` | Fix sketch in `build/agent-results/status-2026-12-07/hazards.md`. |
-| 48 | Camera areas: Luigi's chase camera ignores them | `src/split.cpp` | Looks wrong where a stage fixes the camera's direction. A sketch (take a fixed-direction area's direction for player 2 too, 300-400 bytes) is in the hazards status file. |
 
 ## Test code
 
@@ -45,7 +42,8 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 | 51 | Bee flower and leaking pipe ask the form of the player on them (`powerups.cpp`) | Bee Luigi on a flower with Mario not a Bee; Ice Luigi at a leaking pipe. |
 | 52 | Scenario select and galaxy map with Wii Remote 2's pointer (`input.cpp`) | Need a save. Sling pods with a Toad on them. The cannon's "2P" guidance in a half (frames of run `guide` not looked at). |
 | 53 | Luigi's camera fix beside walls, judged by eye | Play in a tight place (a corridor, Baron Brrr's arena). The function test and the camera rows pass. |
-| 54 | The scripts' Linux side (`scripts/build.py`, `dolphin-test.sh`, `sandbox.sh`, `tests/round.sh`), written on Windows on 2026-12-08 and never run on Linux | Follow "First session" in [linux.md](linux.md): the release build's SHA-1 must equal the Windows one, then one test, then the round. Fix what breaks and update `linux.md` ("Where it may break", "Open points"). |
+| 55 | Luigi's camera in camera areas that fix the direction (`split.cpp`, 2026-12-09): walking into an area (the test turns the camera away instead), the first-person view inside one (the area is skipped there), a swimming Luigi (the lookup takes the areas for walking, not those for swimming), and its cost per frame on a Wii (one pass over the stage's camera areas each frame). Not handled, so Luigi's camera stays free there: cameras at a fixed eye point (`CAM_TYPE_EYEPOS_FIX`, 125 areas; the heading would be from that point to Luigi, an estimated 60 to 100 bytes more), towers (165 areas), fixed points (21), cameras set by the ground's camera code, the two areas where Mario may turn a fixed camera | Play stages with such areas (`python -I scripts/camareas.py` lists them). Frame times: `MP_PROFILE`. |
+| 56 | The talk balloon's beak in Luigi's talks stays on for a speaker just left of Luigi's view (the game tests from the screen's left edge; `splitfx.cpp` only moves the right edge of the test) | Cosmetic. Look at it in a talk with the speaker off Luigi's half to the left. |
 
 ## Not started
 
@@ -78,7 +76,7 @@ The first session, in order, with the build and what to write down: [wii-first-s
 
 ## Limits to watch
 
-- Code room, release: 59.2 KB of 64 KB (0xE740; the build prints the exact size; 61.2 KB with `MP_PROFILE`). It was 60.3 KB before the release's log lines went behind `mpLog` (2026-12-08). Where the next kilobytes could come from, and why they are not easy: "Looked at and left" in `history.md`.
+- Code room, release: 59.8 KB of 64 KB (0xE9A0; the build prints the exact size; 61.8 KB with `MP_PROFILE`, 0xF160). It was 59.2 KB (0xE740) before the talk balloon's beak (256 bytes) and Luigi's camera in camera areas (352 bytes) on 2026-12-09. It was 60.3 KB before the release's log lines went behind `mpLog` (2026-12-08). Where the next kilobytes could come from, and why they are not easy: "Looked at and left" in `history.md`.
 - How the code grew: 42.6 KB after the size work of 2026-12-06 morning; the merges of the evening (talk prompts, cannons, glow, star bits and feeding, rides, the audit's fixes, the nine gaps) added the rest. Debug builds have their own, larger room (80 KB: `MP_DEBUG_STATE_ADDR` in `include/mp.hpp`), so a scripted test does not have to fit under the release limit.
 - `MpState`: 4 KB room.
 - Memory per stage (Dolphin = Wii, measured by the audit): player 2 costs about 1 MB of MEM1 scene heap and 41-158 KB of MEM2. Least free: MEM1 in Loopdeeloop 1 (732 KB), Bowser's Galaxy Reactor (846 KB); MEM2 in Good Egg 1, 4, 5 and 6 (687 KB; 728 KB without the mod); file cache in Gusty Garden 1 (790 KB). Free memory does not shrink during play. The second "A" prompt costs 4.3 KB of heap in stages with characters.

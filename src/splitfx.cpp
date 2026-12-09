@@ -22,8 +22,12 @@
 #include "Game/Map/WaterAreaHolder.hpp"
 #include "Game/Map/WaterInfo.hpp"
 #include "Game/MapObj/FallOutFieldDraw.hpp"
+#include "Game/NPC/TalkDirector.hpp"
+#include "Game/NPC/TalkMessageCtrl.hpp"
+#include "Game/NPC/TalkState.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/ImageEffectLocalUtil.hpp"
 #include "Game/Screen/LensFlare.hpp"
 #include "Game/Screen/WaterCameraFilter.hpp"
@@ -61,17 +65,71 @@ kmCall(0x80369D10, flareArea);
 
 /* --- talk balloons -------------------------------------------------------- */
 
-/* Talking is player 1's; balloon positions come from MR::calcScreenPosition
- * during the update (player 1's view, mapped into player 1's half by
- * screenpos.cpp). The big balloon's beak shows while the speaker is on
- * screen, tested against the whole screen's width: a speaker just right of
- * player 1's view kept its beak, pointing into player 2's half.
- * Replaces TalkBalloonEvent::updateBeak's call to MR::getScreenWidth.
+/* A balloon's place on screen (the speaker's) comes from
+ * MR::calcScreenPosition in the balloon's own update, which runs outside
+ * the talk director's: player 1's view, mapped into player 1's half by
+ * screenpos.cpp. That is right for player 1's talks and for the short
+ * balloons characters show by themselves. In player 2's talk the screen
+ * stays split (talk.cpp), and the big balloon's beak turned towards the
+ * speaker's place in player 1's half: the balloon of player 2's running
+ * talk now takes its place through player 2's view, in player 2's half.
+ * The beak shows while the speaker is on screen, tested against the whole
+ * screen's width: a speaker just right of player 1's view kept its beak,
+ * pointing into player 2's half. Tested against the right edge of the
+ * talker's half now.
  */
+
+// Player 2's talk runs (talk.cpp), with the screen split.
+static inline bool isPlayer2Talk() {
+    const MpState* state = mpState();
+
+    return state->talkBusy && state->talkPlayer2 && state->split.active && !state->split.p2ViewSet;
+}
+
+// Replaces TalkBalloon::updateBalloon's (every balloon, every frame) and
+// TalkBalloonEvent::updateBeak's (the big balloon, as it opens) calls to
+// TalkMessageCtrl::updateBalloonPos: through player 2's view for the
+// balloon of player 2's running talk.
+static void updateBalloonPos(TalkMessageCtrl* ctrl) {
+    bool view = false;
+
+#ifndef MP_DEBUG_BEAK_OLD
+    if (isPlayer2Talk()) {
+        const TalkState* talk = MR::getSceneObj< TalkDirector >(SceneObj_TalkDirector)->mTalkState;
+
+        view = talk != nullptr && talk->_04 == ctrl;
+    }
+#endif
+    if (view) {
+        mpUsePlayer2View();
+    }
+    ctrl->updateBalloonPos();
+    if (view) {
+        mpUsePlayer1View();
+    }
+#ifdef MP_DEBUG_TALK
+    if (mpState()->talkBusy && mpState()->debug.stageFrames % 20 == 0) {
+        OSReport("[mp] balloon t=%u: player 2's %d, speaker at (%d %d) of %d\n", mpState()->debug.stageFrames, view,
+                 (int)ctrl->_1C.x, (int)ctrl->_1C.y, MR::getScreenWidth());
+    }
+#endif
+}
+
+kmCall(0x8029CFA0, updateBalloonPos);  // TalkBalloon::updateBalloon
+kmCall(0x8029D724, updateBalloonPos);  // TalkBalloonEvent::updateBeak
+
+// Replaces TalkBalloonEvent::updateBeak's call to MR::getScreenWidth: the
+// right edge of the talker's half. (The game tests from 0: in player 2's
+// talk the beak also stays for a speaker left of player 2's view.)
 static s32 beakScreenWidth() {
+    const MpState* state = mpState();
     s32 width = MR::getScreenWidth();
 
-    return mpState()->split.active ? width / 2 : width;
+#ifdef MP_DEBUG_BEAK_OLD
+    return state->split.active ? width / 2 : width;
+#else
+    return state->split.active && !state->talkPlayer2 ? width / 2 : width;
+#endif
 }
 
 kmCall(0x8029D750, beakScreenWidth);
