@@ -7,7 +7,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 ## Where we are (2026-12-09, session 7, on Linux)
 
 - **Work is on Linux now** (the user's Arch system, Hyprland). Set up from a fresh clone as `docs/linux.md` says; everything in it has run there except the Wii image. Test windows open on Hyprland workspace 12 (`build/dolphin-user/Config/workspace`), without taking the focus.
-- Release code: 59.8 KB of 64 KB (0xE9A0), SHA-1 of `build/main.dol` `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` (the working tree of 2026-12-09; not committed when this was written). With `MP_PROFILE`: 61.8 KB (0xF160). 335 hooks, the 9 known flagged sites.
+- Release code: 59.8 KB of 64 KB (0xE9A0), SHA-1 of `build/main.dol` `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` (source 7b482e9: the pair any system's build must reproduce). With `MP_PROFILE`: 61.8 KB (0xF160). 335 hooks, the 9 known flagged sites.
 - The round: 89 tests (`y-camarea` is new), all pass, 0 error lines, on this code on Linux (`sh tests/round.sh`, then `sh tests/judge.sh`; about 45 minutes).
 - New since session 6: the talk balloon's beak points at the speaker in Luigi's half in Luigi's talks; Luigi's camera takes the heading of camera areas that fix the camera's direction; the test harness works under Hyprland (window on a workspace of its own; a stopped Dolphin is waited for).
 - Closed without a change: WIP row 46 (the lava prominence hits Luigi as it hits Mario; the "no damage" was the test's order).

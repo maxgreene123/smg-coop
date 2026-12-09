@@ -112,6 +112,7 @@ The build prints `mod code: 0x806c0000-0x... (N of 0x10000 bytes)`. The same sou
 | Source (`git log -1 --format=%h -- src include`) | `mod code` line | SHA-1 of `build/main.dol` |
 |---|---|---|
 | e174d9e | `0xe740 of 0x10000 bytes` | `82329eac6dbc4ad93942df927ab588ff8bcccb48` |
+| 7b482e9 | `0xe9a0 of 0x10000 bytes` | `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` |
 
 `PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py` ends with `333 hooks, 9 flagged` for that source (335 hooks from the source of 2026-12-09 on): the nine are known and safe (`docs/research/wii.md`).
 
