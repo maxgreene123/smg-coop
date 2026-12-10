@@ -82,7 +82,7 @@ python scripts/build.py wbfs     # out/wbfs/Super Mario Galaxy Multiplayer [RMGE
 - **Wii:** copy the `Super Mario Galaxy Multiplayer [RMGEMP]` folder to the USB drive's `wbfs` folder. Start from USB Loader GX. Video mode "Disc default". Ocarina off. Video patch off. First time on a Wii: [docs/wii-first-session.md](docs/wii-first-session.md).
 - **Dolphin:** open the WBFS. Set up two emulated Wii Remotes with Nunchuks.
 
-Game ID is RMGEMP. Save is separate from the original game's.
+Disc ID is RMGEMP (how loaders list it). **The save data is the original game's**: the image keeps the game's title ID (RMGE), and a Wii and Dolphin keep saves by title ID. Files made with the mod appear in the original game's file select and the other way round. Back the save up before playing (Wii menu, Data Management, or the loader's save tools).
 
 ## Known limits
 
