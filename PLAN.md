@@ -12,7 +12,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - New since session 6: the talk balloon's beak points at the speaker in Luigi's half in Luigi's talks; Luigi's camera takes the heading of camera areas that fix the camera's direction; the test harness works under Hyprland (window on a workspace of its own; a stopped Dolphin is waited for).
 - Closed without a change: WIP row 46 (the lava prominence hits Luigi as it hits Mario; the "no damage" was the test's order).
 - Open: `docs/WIP.md`. "Broken or half done" holds rows 44 (daredevil comets) and 45 (GAME OVER's save window: play it once). New rows 55 and 56 list what the two new features leave untested.
-- The WBFS in `out/` does not exist on this machine. The one on the Windows machine holds commit ea91770 with `MP_PROFILE`, without the two new features. Rebuild only when the user asks (`python scripts/build.py wbfs -D MP_PROFILE`).
+- The WBFS in `out/` was built on this machine on 2026-12-09 from commit 7b482e9 with `-D MP_PROFILE` (61.8 KB of code, 0xF160; `wit verify` OK; its `sys/main.dol` is the build's, SHA-1 `6f052bf1542910953f14739be973cb85615b7d6c`): it holds this code, both new features included. Not yet run on a Wii or in Dolphin. The one on the Windows machine holds commit ea91770, without them. Rebuild only when the user asks (`python scripts/build.py wbfs -D MP_PROFILE`).
 - Not installed here: Pillow (`sudo pacman -S --needed python-pillow`), so `scripts/frames.py` (contact sheets) does not run; single dumped frames can be looked at as they are.
 - What was found: "Session 7" in `docs/history.md`. The agents' status files that older WIP rows name (`build/agent-results/`) are on the Windows machine.
 

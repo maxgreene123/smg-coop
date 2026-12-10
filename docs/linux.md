@@ -2,7 +2,7 @@
 
 How to set this project up on a Linux system and work on it there. The set-up stands on its own: a fresh clone in its own folder, tools downloaded for Linux, the game extracted from your own disc image. Nothing is taken from a Windows copy of the project.
 
-**All of it ran on Arch Linux on 2026-12-08 and 09** (a fresh clone, Python 3.14, ninja 1.13, Dolphin 2609, Hyprland), except step 8 (the Wii image). The tools download and unpack as written, Petari builds, and the release build gives the same `build/main.dol` as on Windows, byte for byte (the SHA-1 of step 6), with `333 hooks, 9 flagged`; nothing had to be changed in `scripts/build.py`. The round passed, 88 of 88 with 0 error lines, after two faults in `scripts/dolphin-test.sh` were fixed (both about Hyprland: "Where test windows open"). What that first session found: "Session 7" in `history.md`. Still open: "Open points" at the end.
+**All of it ran on Arch Linux on 2026-12-08 and 09** (a fresh clone, Python 3.14, ninja 1.13, Dolphin 2609, Hyprland), step 8 (the Wii image) included: `wit verify` passes it and its `sys/main.dol` is the build's. The tools download and unpack as written, Petari builds, and the release build gives the same `build/main.dol` as on Windows, byte for byte (the SHA-1 of step 6), with `333 hooks, 9 flagged`; nothing had to be changed in `scripts/build.py`. The round passed, 88 of 88 with 0 error lines, after two faults in `scripts/dolphin-test.sh` were fixed (both about Hyprland: "Where test windows open"). What that first session found: "Session 7" in `history.md`. Still open: "Open points" at the end.
 
 ## What you need
 
