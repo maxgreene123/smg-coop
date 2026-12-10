@@ -86,6 +86,14 @@ kmCall(0x8036ACE0, padButtonAEither);            // LuigiLetter::exeWait
 
 bool mpPadConnected(s32 channel) {
     WPad* pad = MR::getWPad(channel);
+#ifdef MP_DEBUG_PAD2_FROM
+    // Debug: Wii Remote 2 counts as switched off until t=N of each stage
+    // (the test Dolphin has it on from boot; a player switches it on at
+    // any moment: in a cutscene, in the middle of play).
+    if (channel == 1 && mpState()->debug.stageFrames < MP_DEBUG_PAD2_FROM) {
+        return false;
+    }
+#endif
     return pad != nullptr && pad->mIsConnected;
 }
 
