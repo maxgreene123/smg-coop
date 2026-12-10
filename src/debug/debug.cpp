@@ -148,6 +148,13 @@
  *   MP_DEBUG_LUIGI_SAVE
  *       the save is Luigi's (MR::isPlayerLuigi answers yes): player 1 plays
  *       Luigi, player 2 Mario
+ *   MP_DEBUG_NEWGAME (MP_DEBUG_STAGE must be set, its value is not used)
+ *       the stage is asked for as the file select does it after loading a
+ *       file (MR::requestChangeStageInGameAfterLoadingGameData): with no
+ *       save loaded that is a new game, the prologue with its picture
+ *       book, Peach's letter and the arrival at the castle, which the plain
+ *       jump to PeachCastleGardenGalaxy leaves out. Wii Remote 1's A is
+ *       pressed every 40 frames (pages, the letter)
  *   MP_DEBUG_END=N
  *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
  *       where a run with no script (a look at a stage) can stop
@@ -1189,7 +1196,11 @@ void mpDebugFrame() {
         // debug_menus.cpp: a stage already visited (its intro can be skipped).
         GameDataFunction::onGalaxyScenarioFlagAlreadyVisited(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
 #endif
+#ifdef MP_DEBUG_NEWGAME
+        MR::requestChangeStageInGameAfterLoadingGameData();
+#else
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
+#endif
     }
 #endif
     mpDebugBossesFrame(state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
@@ -1208,6 +1219,33 @@ void mpDebugFrame() {
         return;
     }
     state->debug.stageFrames++;
+#ifdef MP_DEBUG_CRASH
+    // A crash on purpose at t=N (a write through a null pointer), to see
+    // the game's crash screen (crash.cpp). Dolphin needs its MMU setting on
+    // for the write to raise the exception a Wii raises.
+    if (state->debug.stageFrames == MP_DEBUG_CRASH) {
+        OSReport("[mp] t=%u debug: crashing on purpose\n", state->debug.stageFrames);
+        // The crash screen's text to the log as well (JUTException::sConsole,
+        // JUTConsole::mOutput: 1 the screen, 2 OSReport).
+        (*reinterpret_cast< u32** >(0x806A2830))[0x58 / 4] = 3;
+        *reinterpret_cast< volatile u32* >(0x10) = 1;
+    }
+#endif
+#ifdef MP_DEBUG_HANG
+    // A hang on purpose at t=N, to see the hang detector (crash.cpp, with
+    // -D MP_DIAG): MP_DEBUG_HANG_WAIT makes the frame thread wait for
+    // ever (as when the GPU never frees its queue); without it the thread
+    // loops.
+    if (state->debug.stageFrames == MP_DEBUG_HANG) {
+        OSReport("[mp] t=%u debug: hanging on purpose\n", state->debug.stageFrames);
+#ifdef MP_DEBUG_HANG_WAIT
+        OSSuspendThread(OSGetCurrentThread());
+#else
+        for (;;) {
+        }
+#endif
+    }
+#endif
 #if defined(MP_DEBUG_PAUSE) && !defined(MP_DEBUG_SPLIT)
     // The pause test's lines start from 60 fps (right twice: Auto, Off; then
     // 30 fps): it starts there itself, whatever the build's default mode.
@@ -1324,6 +1362,14 @@ void mpDebugFrame() {
 
 // After the Wii Remotes are read: scripted input.
 static void debugInput() {
+#ifdef MP_DEBUG_HOLD
+    pressPad(0, MP_DEBUG_HOLD, false);  // Wii Remote 1 holds these buttons all the time (MP_DIAG's safer starts)
+#endif
+#ifdef MP_DEBUG_NEWGAME
+    if (mpState()->debug.frame % 40 == 0) {
+        pressPad(0, KPAD_A, true);
+    }
+#endif
     mpDebugBindsInput();  // debug_binds.cpp (MP_DEBUG_BINDS)
     mpDebugPointerInput();  // debug_pointer.cpp (MP_DEBUG_POINTER)
     mpDebugTalkInput();  // debug_talk.cpp (MP_DEBUG_TALK)

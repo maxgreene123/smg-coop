@@ -96,6 +96,10 @@ f=p-both.txt;      ok talk-both all "has $f 'player 2 talks'" "has $f 'test done
 f=p-upcan2.txt;    ok upcan2 all "has $f 'player 2 fires a cannon'"
 # (Tests added on 2026-12-09.)
 f=y-camarea.txt;   ok camera-area all "has $f 't=1160 inside: .*c:0451 zone 10 type 0 .*dot 999'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1350 inside: .*dot 99[0-9]'" "has $f 't=1460 outside: .*camera \(-?[0-9]+ 0 -9[0-9][0-9]\)/1000 dot -9999'" "has $f 't=1700 p1 camera: .*dot 999'" "has $f 'test done: camera area'"
+# (Tests added on 2026-12-10, after the first crash on a real Wii.)
+f=m-newgame.txt;   ok newgame all "has $f 'cutscene starts'" "has $f 'cutscene ends'" "has $f 'player 2 joins'" "has $f 'test done'"
+# (x-hang hangs on purpose: its run ends at its time limit, by design.)
+f=x-hang.txt;      ok hang all "has $f 'hanging on purpose'" "has $f 'crash screen: error 0 at 0x804[0-9a-f]+ .*address 0xd5'" "has $f 'crash screen: stack .* lr 0x806[cd]'"
 } > judge.txt
 cat judge.txt
 echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done'" round.txt

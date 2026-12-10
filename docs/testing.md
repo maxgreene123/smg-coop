@@ -13,6 +13,7 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Load galaxies one after another | `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` (each stops at t=2400 or END; SECONDS is the limit, default 150; results in `build/sweep/GALAXY/`) |
 | The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 89 tests; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
 | Is a Dolphin of the user's running? | `sh scripts/dolphin-test.sh busy` (lists them; exit status 1 when there is one). `run` refuses by itself then |
+| Name the code at addresses from a crash screen or a log | `python -I scripts/where.py [--map DIR/mod.map] ADDRESS...` (every build writes `mod.map`, the mod's functions with their addresses, beside its `main.dol`; the game's own come from Petari's symbol list) |
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
 | The camera areas of a galaxy, with each one's camera (kind, angles, the direction it looks) | `python -I scripts/camareas.py` (`--help` for its options; `--count`: how many areas use each kind of camera) |
@@ -179,7 +180,13 @@ A/B switches added: `MP_DEBUG_CAMERA_WALL_OFF`, `MP_DEBUG_BINDS_STROKE_OFF`, `MP
 | Option | What it does |
 |---|---|
 | `MP_WARP` | Test build for the user's own session: a Warp row in the pause menu's Multiplayer page, and button 1 teleports to the partner. See "Testing in the user's session". |
-| `MP_PROFILE` | Frame times in the pause menu, for a real Wii (`src/profile.cpp`). The only option `wbfs` accepts. |
+| `MP_PROFILE` | Frame times in the pause menu, for a real Wii (`src/profile.cpp`). `wbfs` accepts it. |
+| `MP_DIAG` | Fault finding on a real Wii (`src/crash.cpp`): a hang detector (8 seconds without a frame bring up the crash screen, headed SYSTEM RESET, with the frame thread's stack and the GPU's state) and safer starts (Wii Remote 1's 1, 2 or B held while a stage loads: no player 2, split Off, split at 30 fps). `wbfs` accepts it. Every build, this option or not, shows the game's crash screen at once on a crash. |
+| `MP_DEBUG_NEWGAME` | With `MP_DEBUG_STAGE` (its value is not used): the stage is asked for as the file select does after loading a file. With no save that is a new game: the prologue with its picture book, Peach's letter and the arrival at the castle, which a plain jump to `PeachCastleGardenGalaxy` leaves out. Wii Remote 1's A is pressed every 40 frames. Test `m-newgame`. |
+| `MP_DEBUG_DIRTY=0xNN` | Memory as a real Wii has it: at boot the heaps' memory (MEM1, MEM2) and the main stack below its top are filled with that byte, where Dolphin has zeros. A read of something nothing has set then gives rubbish, as on the Wii. Logs `dirty memory: ...`. Use with any test, and with `EXTRA_C='Dolphin.Core.MMU=True'` so a bad pointer raises the exception. |
+| `MP_DEBUG_CRASH=N` | A crash on purpose at t=N (a write through a null pointer). With `EXTRA_C='Dolphin.Core.MMU=True'` the game's crash handler runs and debug builds log `crash screen: error 2 at 0x... (lr ...), address 0x00000010` and the stack (`crash.cpp`). Dolphin's frame dumps stop at a crash, so the screen itself is not in them. |
+| `MP_DEBUG_HANG=N` [`MP_DEBUG_HANG_WAIT`] | A hang on purpose at t=N: the frame thread loops, or with `_WAIT` waits for ever. With `-D MP_DIAG` the hang detector logs `crash screen: error 0 at ...` 8 game seconds later. Test `x-hang` (its run ends at its time limit, by design). |
+| `MP_DEBUG_HOLD=BUTTONS` | Wii Remote 1 holds these buttons (KPAD bits) all the time: for `MP_DIAG`'s safer starts (0x0200 = 1, 0x0100 = 2, 0x0400 = B). |
 | `MP_LOG` | A release build that logs: the mod's own `[mp]` lines (`mpLog` in `include/mp.hpp`) are compiled in. A plain release build has none of them (1 KB less code); `MP_DEBUG` and `MP_WARP` builds always log. |
 
 ## Timeline of a debug test run

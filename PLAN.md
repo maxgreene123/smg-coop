@@ -4,7 +4,16 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. Everything else has its own file: the table at the end.
 
-## Where we are (2026-12-09, session 7, on Linux)
+## Where we are (2026-12-10, session 8, on Windows)
+
+- **The first run on the user's Wii crashed** (the Linux-built image, commit 7b482e9, `MP_PROFILE`): black screen after a new file's opening cutscene, and after picking that file on later starts. Not reproduced in Dolphin. Open as `docs/WIP.md` row 57; what was tried: "Session 8" in `docs/history.md`.
+- **Next: the Wii has to say where it stops.** `docs/wii-first-session.md`, "If it crashes or hangs": steps a to e with an image built by `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (when the user asks for it). The user photographs the crash screen; `python -I scripts/where.py ADDRESS...` names the code (the mod's addresses need `build/mod.map` of that very build).
+- New for that: every build shows the game's own crash screen at once on a crash (`src/crash.cpp`; it was behind a button code: D-pad up, down, left, right, A, then 1 and 2 together). `-D MP_DIAG` adds a hang detector and safer starts by held buttons. The real new-game path has a test (`m-newgame`); `MP_DEBUG_DIRTY` gives Dolphin Wii-like memory.
+- Release code: 59.8 KB of 64 KB (0xE9A0, unchanged in size), SHA-1 of `build/main.dol` `0b0bc5da35222ab58ebb1da00f838f0d2c732699`. With `MP_PROFILE` and `MP_DIAG`: 62.2 KB (0xF300). `check_hooks.py --all`: 337 hooks, the 9 known flagged sites.
+- The round: 91 tests (`m-newgame`, `x-hang` new). Run on this code: those two, the regression and five others pass, 0 error lines. The full round was last run on Linux on 7b482e9 (89 of 89).
+- The WBFS in `out/` on this machine is from commit ea91770 (2026-12-08); the Arch machine's is from 7b482e9, the one that crashed. Neither has the crash screen patch.
+
+## Session 7 (2026-12-09, on Linux)
 
 - **Work is on Linux now** (the user's Arch system, Hyprland). Set up from a fresh clone as `docs/linux.md` says; everything in it has run there except the Wii image. Test windows open on Hyprland workspace 12 (`build/dolphin-user/Config/workspace`), without taking the focus.
 - Release code: 59.8 KB of 64 KB (0xE9A0), SHA-1 of `build/main.dol` `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` (source 7b482e9: the pair any system's build must reproduce). With `MP_PROFILE`: 61.8 KB (0xF160). 335 hooks, the 9 known flagged sites.

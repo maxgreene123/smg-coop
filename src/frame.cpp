@@ -37,7 +37,14 @@ static void updateFrame(GameSystem* system) {
     if (!state->bootLogged) {
         state->bootLogged = true;
         mpLog("[mp] multiplayer mod loaded\n");
+#ifdef MP_DEBUG_DIRTY
+        OSReport("[mp] dirty memory: MEM1 to 0x%08x, MEM2 0x%08x to 0x%08x\n", state->debug.dirty[0], state->debug.dirty[1],
+                 state->debug.dirty[2]);
+#endif
     }
+#ifdef MP_DIAG
+    mpWatchFrame();
+#endif
     mpDebugFrame();
     mpSplitBeforeUpdate();
     system->update();

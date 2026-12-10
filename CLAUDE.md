@@ -30,7 +30,7 @@ On Linux: `docs/linux.md` first (set-up from a fresh clone, what differs from Wi
 | `build/smg1/` | Extracted game | `wit extract` of the DATA partition |
 | `build/main.orig.dol` | Untouched `sys/main.dol` | Copy before first build |
 | `build/dolphin-user/` | Test Dolphin profile | `sh scripts/dolphin-test.sh setup` |
-| `out/wbfs/` | Wii image | `python scripts/build.py wbfs` (hard rule 2) |
+| `out/wbfs/` | Wii image | `python scripts/build.py wbfs` (hard rule 2); `-D MP_PROFILE` and `-D MP_DIAG` are the only options it takes |
 | `agents/NAME/` | Sandboxes | `sh scripts/sandbox.sh NAME` |
 | `build/round/` | Logs of the last test round | `sh tests/round.sh` |
 | `work/` | Old drafts, all merged into `src/` | Nothing. Not needed |
@@ -48,6 +48,7 @@ sh scripts/sweep.sh EggStarGalaxy HoneyBeeKingdomGalaxy   # each galaxy to t=240
 sh tests/round.sh [LIST [NAMES]]                          # every test of tests/round.txt (or those whose name matches NAMES): build, run, log to build/round/
 sh tests/judge.sh                                         # PASS, FAIL or NONE per test of the round, by its log lines
 python -I scripts/check_hooks.py --all                    # every hook against the untouched main.dol (9 known flagged sites)
+python -I scripts/where.py ADDRESS...                     # the function at each address of a crash screen (mod: build/mod.map of that very build)
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
 ```
 

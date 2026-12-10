@@ -241,10 +241,11 @@ def main():
         parser.error("the only target is wbfs")
     if args.check and args.targets or args.src and not args.check:
         parser.error("--check builds no wbfs; --src needs --check")
-    # The WBFS goes onto the real Wii: release builds only, or the on-screen
-    # frame timing (MP_PROFILE), never debug or test options.
-    if "wbfs" in args.targets and any(d.split("=")[0] != "MP_PROFILE" for d in args.defines):
-        parser.error("wbfs is for the real Wii: no -D options (except MP_PROFILE)")
+    # The WBFS goes onto the real Wii: release builds only, with the
+    # on-screen frame timing (MP_PROFILE) or the fault-finding aids
+    # (MP_DIAG, src/crash.cpp) at most, never debug or test options.
+    if "wbfs" in args.targets and any(d.split("=")[0] not in ("MP_PROFILE", "MP_DIAG") for d in args.defines):
+        parser.error("wbfs is for the real Wii: no -D options (except MP_PROFILE and MP_DIAG)")
 
     if any(d.split("=")[0] == "MP_DEBUG" for d in args.defines):
         global STATE_ADDR
@@ -255,7 +256,7 @@ def main():
     out = Path(args.check).resolve() if args.check else BUILD
     objects = compile_all(args.defines, out / "obj" if args.check else OBJ, args.src)
     run([KAMEK, *objects, f"-static={CODE_ADDR:#x}", f"-externals={ext}",
-         f"-input-dol={BUILD / 'main.orig.dol'}", f"-output-dol={out / 'main.dol'}"])
+         f"-input-dol={BUILD / 'main.orig.dol'}", f"-output-dol={out / 'main.dol'}", f"-output-map={out / 'mod.map'}"])
     check_size(out / "main.dol")
     if args.check:
         return

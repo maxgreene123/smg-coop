@@ -8,6 +8,28 @@ What to check, in order, the first time the mod runs on the user's Wii. From the
 - The release starts in "Split screen: Auto" (60 fps while the Wii keeps up, 30 fps for ten seconds after three slow frames).
 - The build refuses a `build/main.orig.dol` that is not the USA revision 0 DOL (SHA-1 `9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd`): every hook address is for that DOL.
 
+## If it crashes or hangs
+
+The first run on the user's Wii (2026-12-10, the image of commit 7b482e9) went black after the new file's opening cutscene, and again on every later start of that file. Dolphin does not show the fault, so the Wii has to say where it is. Three aids (`src/crash.cpp`):
+
+1. **The crash screen.** The game has one of its own (white text on black: the kind of fault, `SRR0`, `DSISR`, `DAR`, the registers, a stack trace). On a normal copy of the game it only appears after a button code; the mod shows it at once. With an older image, enter the code at the black screen on either Wii Remote, one press after the other: D-pad up, down, left, right, A, then hold 1 and 2 together.
+2. **The hang detector** (`-D MP_DIAG` builds only). When the game stops running frames for 8 seconds, the same screen appears, headed `SYSTEM RESET`. Do not keep the HOME menu open for longer than that in such a build.
+3. **Safer starts** (`-D MP_DIAG` builds only). Buttons held on Wii Remote 1 from picking the file (or the star) until the stage shows: **1** = no player 2 at all, the game as it is; **2** = split screen Off; **B** = split screen at 30 fps.
+
+Build for this: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (62.2 KB of code).
+
+What to do on the Wii, and what to write down or photograph:
+
+| # | Do | Write down |
+|---|---|---|
+| a | Start the file as usual, both Wii Remotes on. Wait 15 seconds at a black or frozen picture. | Photos of the text screen from its top to its end: the text is longer than the screen, and a Wii Remote's D-pad up and down should scroll it (not tried on a Wii yet). No text after 15 seconds: say so |
+| b | Start again holding **1** on Wii Remote 1 from the file select until the picture book or the stage shows. | Does play start (Mario alone)? Else a photo |
+| c | Again holding **2**. | Does play start, both players on one screen? Else a photo |
+| d | Again holding **B**. | Does play start, split at 30 fps? Else a photo |
+| e | Again with Wii Remote 2 switched off until Mario can move, then switch it on. | Where it stops |
+
+Reading the photo: `python -I scripts/where.py ADDRESS...` names the function at each address (`SRR0`, `LR`, and the stack trace's "LR Save" column). Addresses from `0x806C0000` up are the mod's and need the map of that very build: build the same commit with the same options first (`build/mod.map`). On a `SYSTEM RESET` screen `DSISR` and `DAR` hold the GPU's state (the header of `src/crash.cpp` says how to read them).
+
 ## USB Loader GX settings
 
 - Video mode "Disc default". Video patch off. Ocarina off. Game IOS 249 (d2x).

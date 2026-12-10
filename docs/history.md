@@ -4,6 +4,20 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 8 (2026-12-10): the first run on a real Wii crashed
+
+The user ran the Linux-built image (commit 7b482e9, `MP_PROFILE`) on the Wii from USB Loader GX. Title and file select worked. A new file: after the opening cutscene (picture book, letter, the arrival at the castle) the screen stayed black. On every later start: black after picking the file. Both Wii Remotes were on. Open: `WIP.md` row 57.
+
+- **The image is not at fault as a build.** This machine builds the same bytes from that commit (`sys/main.dol` SHA-1 `6f052bf1...` with `MP_PROFILE`).
+- **The path the user took had never run in a test.** A debug jump to `PeachCastleGardenGalaxy` skips the prologue: no picture book, no letter, no arrival. `MP_DEBUG_NEWGAME` asks for the stage as the file select does (`MR::requestChangeStageInGameAfterLoadingGameData`), which with no save is a new game. It runs clean in Dolphin: the cutscene starts at t=65, ends at t=2597, player 2 joins, the screen splits (`m-newgame`, new in the round).
+- **Not reproduced in Dolphin** with what could make it behave like a Wii: the MMU on (bad pointers raise exceptions), memory and the main stack filled with 0xCD or 0x7F at boot where Dolphin has zeros (`MP_DEBUG_DIRTY`, new), `MP_PROFILE` on, Wii Remote 2 without a Nunchuk. 0 error lines each time. The strict-emulation runs of the audit (session 5) had passed too.
+- **The game has a crash screen that works on a retail Wii, behind a button code.** `GameSystemException::handleException` waits, after any exception, for D-pad up, down, left, right, A, then 1 and 2 held together (`MR::getPadDataForExceptionNoInit` maps the buttons; any of the four Wii Remotes), and only then lets JSystem's `JUTException` print the fault, the registers and a stack trace into the frame buffer. That is why a crash looks like a black or frozen screen. One patched branch (`src/crash.cpp`) shows it at once, in every build.
+- **Checked in Dolphin by the log** (frame dumps stop at a crash): a forced null write (`MP_DEBUG_CRASH`, MMU on) reaches the handler with error 2, the mod's address and the right stack.
+- **A hang prints nothing, so `-D MP_DIAG` adds a hang detector**: a one-second timer; after 8 seconds without a frame it calls `JUTException::errorHandler` with the frame thread's state (the interrupted one if that thread runs, else the one saved in its `OSThread`), as error 0, with the GPU's command processor registers and the draw-sync manager's count in DSISR and DAR. Both kinds of forced hang (`MP_DEBUG_HANG`, looping and waiting) are reported with the right stack; a normal run and the new-game path never set it off.
+- **Safer starts in `MP_DIAG` builds**: 1, 2 or B held on Wii Remote 1 while a stage loads give no player 2, split Off or split at 30 fps, so one image can say which part of the mod the fault needs.
+- **`scripts/where.py`** names the function at each address of a crash screen; every build now writes `mod.map` (Kamek's `-output-map`).
+- **Suspects, none shown:** the draw-sync tokens while split (the GPU stops at a breakpoint until each token's callback has run; in Dolphin the GPU never lags, so the breakpoints are never armed); the first split frames on a real GPU (bloom in the Star Festival); the camera-area and talk-balloon code of session 7. A `SYSTEM RESET` screen with DSISR bit 0x00100000 set would point at the first.
+
 ## Session 7 (2026-12-08, night, to 2026-12-09): first session on Linux
 
 The user rebooted into Arch Linux and asked to go on with what was broken or half done. A fresh clone; the set-up followed [linux.md](linux.md).

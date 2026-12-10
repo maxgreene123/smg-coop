@@ -84,6 +84,7 @@ Need the original function after a `kmBranch`? Trampoline: replay its first inst
 | `screenpos.cpp` | World-to-screen and back, per half. Each pointer through the half it is in (`mpPointerHalf`, `mpPointerCamera`). Each pointer's depth read in its own half: the pointer's draw-sync token is issued after each half that holds a pointer (a second token at 60 fps when the pointers are in different halves); the depth becomes a world position with that half's view, projection and viewport. |
 | `clipping.cpp` | Actor stays alive and drawn if either camera sees it. |
 | `profile.cpp` | `-D MP_PROFILE`: frame times in the pause menu, for a real Wii. Not in release. |
+| `crash.cpp` | The game's own crash screen shows at once on a crash (one patched branch: no button code). `-D MP_DIAG`, for fault finding on a real Wii: a hang detector that brings up the same screen, and safer starts by held buttons (their check is in `player2.cpp`). |
 | `debug*.cpp` | Scripted tests. Debug builds only. Table below. |
 
 Debug files, in `src/debug/` (options and what each test does: [testing.md](testing.md)). Each compiles to nothing without its `-D` option; `scripts/build.py` compiles `src/*.cpp` and `src/debug/*.cpp`:

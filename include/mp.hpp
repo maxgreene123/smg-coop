@@ -47,6 +47,7 @@
 #define KPAD_PLUS 0x0010
 #define KPAD_2 0x0100
 #define KPAD_1 0x0200
+#define KPAD_B 0x0400
 #define KPAD_A 0x0800
 #define KPAD_C 0x4000  // Nunchuk
 
@@ -269,6 +270,7 @@ struct MpDebug {
     bool menusYesNo;                   // ... a yes/no choice showed last frame
     bool menusDecided;                 // ... and was decided (logged once)
     const LayoutActor* menusLayout;    // ... the last layout whose pane was asked about (input.cpp)
+    u32 dirty[3];                      // MP_DEBUG_DIRTY: the bounds filled at boot (boot.cpp)
 };
 #endif
 
@@ -315,6 +317,14 @@ struct MpState {
     bool retryKill;         // respawn.cpp: the game sends player 1 back to retry (lost race, time up): its own miss, no respawn
 #ifdef MP_PROFILE
     MpProfile profile;
+#endif
+#ifdef MP_DIAG
+    // crash.cpp (-D MP_DIAG, a test build for the Wii): the hang detector.
+    u32 watchAlarm[12];     // its timer (an OSAlarm), once a second
+    void* watchThread;      // the thread that runs the game's frames (an OSThread)
+    u32 watchFrame;         // frames run
+    u32 watchSeen;          // ... at the timer's last look
+    u32 watchStuck;         // seconds without a new frame
 #endif
     LiveActor* pullBeam2;   // binds.cpp: player 2's pull star beam (a GCapture) in the current stage, or null
     u8 pullAsk;             // ... who points at the pull star being asked about (binds.cpp's ASK_*)
@@ -416,6 +426,7 @@ u32 mpPadHold(s32 channel);       // held
 u32 mpPadTrigger(s32 channel);    // just pressed
 bool mpPadConnected(s32 channel);
 u32* mpPadButtons(s32 channel);   // [1] held, [2] just pressed (debug builds only)
+void mpWatchFrame();           // crash.cpp (MP_DIAG), frame.cpp calls it every frame
 void mpSplitBeforeUpdate();    // split.cpp, frame.cpp calls these
 void mpSplitBeforeCalcAnim();
 void mpSetScissorUnclipped(u32 left, u32 top, u32 width, u32 height);  // split.cpp: GXSetScissor, not kept in the half

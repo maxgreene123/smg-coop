@@ -41,6 +41,35 @@ static void setMem1ArenaLo(void* lo) {
     }
     OSSetMEM1ArenaLo(lo);
     initState();
+#ifdef MP_DEBUG_DIRTY
+    // Debug: memory as a real Wii has it. Dolphin starts with all memory
+    // zero; on a Wii the game's heaps lie over whatever the loader left
+    // there, so code that reads a field nothing has set gets rubbish, not
+    // 0. Fill everything the heaps will be made from (MEM1 from the arena
+    // start to the boot info's arena end, the file table; MEM2 between the
+    // arena bounds IOS sets) with a pattern that is no pointer, no small
+    // number and "true" as a flag.
+    {
+        u32 mem1Hi = *reinterpret_cast< u32* >(0x80000034);
+        u32 mem2Lo = *reinterpret_cast< u32* >(0x80003124);
+        u32 mem2Hi = *reinterpret_cast< u32* >(0x80003128);
+
+        // The main thread's stack below where it is now (64 KB above the
+        // game's data, 0x806ADF90 to 0x806BDF90): never cleared either.
+        u32 stackNow = reinterpret_cast< u32 >(&mem2Hi) - 0x200;
+
+        memset(reinterpret_cast< void* >(0x806ADFA0), MP_DEBUG_DIRTY, stackNow - 0x806ADFA0);
+        if (mem1Hi > reinterpret_cast< u32 >(lo) && mem1Hi <= 0x81800000) {
+            memset(lo, MP_DEBUG_DIRTY, mem1Hi - reinterpret_cast< u32 >(lo));
+        }
+        if (mem2Lo >= 0x90000000 && mem2Hi > mem2Lo && mem2Hi <= 0x94000000) {
+            memset(reinterpret_cast< void* >(mem2Lo), MP_DEBUG_DIRTY, mem2Hi - mem2Lo);
+        }
+        mpState()->debug.dirty[0] = mem1Hi;
+        mpState()->debug.dirty[1] = mem2Lo;
+        mpState()->debug.dirty[2] = mem2Hi;
+    }
+#endif
 }
 
 kmCall(0x804A16D4, setMem1ArenaLo);

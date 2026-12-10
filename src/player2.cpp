@@ -312,6 +312,23 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
 #ifdef MP_DEBUG_NO_PLAYER2
     return;  // debug: the game as it is, one player (memory comparisons)
 #endif
+#ifdef MP_DIAG
+    // Test builds for the Wii (crash.cpp): Wii Remote 1's buttons held
+    // while the stage loads choose a safer start for it.
+    {
+        u32 held = mpPadHold(0);
+
+        if (held & KPAD_2) {
+            state->settings.splitScreen = SPLIT_OFF;
+        }
+        if (held & KPAD_B) {
+            state->settings.splitScreen = SPLIT_ALTERNATE;
+        }
+        if (held & KPAD_1) {
+            return;  // no player 2: the game as it is
+        }
+    }
+#endif
 
     state->player2 = nullptr;
     state->player1 = player1;

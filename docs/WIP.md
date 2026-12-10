@@ -8,6 +8,7 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 
 | # | What | Where | Notes |
 |---|---|---|---|
+| 57 | **The first run on a real Wii crashed (2026-12-10).** New file: after the opening cutscene the screen stayed black; on later starts black after picking the file. Both Wii Remotes on. Image: commit 7b482e9 with `MP_PROFILE` (the same bytes this machine builds) | Unknown | Not reproduced in Dolphin: the real new-game path (`m-newgame`, new), strict emulation, Wii-like dirty memory and stack, Wii Remote 2 without Nunchuk all run clean. The Wii has to say where: the crash screen, the hang detector and the safer starts of [wii-first-session.md](wii-first-session.md), "If it crashes or hangs". Next: the user runs steps a to e there with a `-D MP_PROFILE -D MP_DIAG` image and reports |
 | 44 | Daredevil comets: a hit costs a life and a respawn at the partner | `src/respawn.cpp` | Left as it is (gap 15). A stricter rule (a hit on either player is the game's miss) was tried on 2026-12-08 and dropped: the game's miss only runs from player 1's death, and killing player 1 along with player 2 left the stage stuck (no restart). Needs the game's miss request found and called for player 2's death. |
 | 45 | GAME OVER's save window | `src/input.cpp` | After both players are out of lives the game's "Save your progress and quit?" window shows. The scripted pointer never got its button "pointed" with either remote (`u-menus1`), so nothing past it is tested. Play it once. |
 
