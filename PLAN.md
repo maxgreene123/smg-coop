@@ -11,7 +11,7 @@ This file says where we are and what is next. The main session owns it. Everythi
 - New for that: every build shows the game's own crash screen at once on a crash (`src/crash.cpp`; it was behind a button code: D-pad up, down, left, right, A, then 1 and 2 together). `-D MP_DIAG` adds a hang detector and safer starts by held buttons. The real new-game path has a test (`m-newgame`); `MP_DEBUG_DIRTY` gives Dolphin Wii-like memory.
 - Release code: 59.8 KB of 64 KB (0xE9A0, unchanged in size), SHA-1 of `build/main.dol` `0b0bc5da35222ab58ebb1da00f838f0d2c732699`. With `MP_PROFILE` and `MP_DIAG`: 62.2 KB (0xF300). `check_hooks.py --all`: 337 hooks, the 9 known flagged sites.
 - The round: 91 tests (`m-newgame`, `x-hang` new). Run on this code: those two, the regression and five others pass, 0 error lines. The full round was last run on Linux on 7b482e9 (89 of 89).
-- The WBFS in `out/` on this machine is from commit ea91770 (2026-12-08); the Arch machine's is from 7b482e9, the one that crashed. Neither has the crash screen patch.
+- The WBFS in `out/` on the Windows machine was built on 2026-12-10 from source 8cff581 with `-D MP_PROFILE -D MP_DIAG` (62.2 KB of code, 0xF300; `wit verify` OK; its `sys/main.dol` has SHA-1 `ae5234f81ec71d9daa5a2e2bb7587b99da253c7c`): the Wii test image for row 57. Its symbol map is kept as `out/maps/mod-0349c03-profile-diag.map` (any machine gets the same map by building that source with those two options: `python scripts/build.py --check DIR -D MP_PROFILE -D MP_DIAG`, then `DIR/mod.map`). Not yet run on a Wii or in Dolphin. The Arch machine's WBFS is from 7b482e9, the one that crashed.
 
 ## Session 7 (2026-12-09, on Linux)
 
