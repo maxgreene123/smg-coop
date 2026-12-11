@@ -4,7 +4,18 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. Everything else has its own file: the table at the end.
 
-## Where we are (2026-12-10, session 8, on Windows)
+## Where we are (2026-12-10, session 8, evening, on Windows)
+
+- **From the user's play on the Wii (the old image, 7b482e9):** the Star Festival and the Gateway Galaxy ran with both players and the split screen, through the bunny chase. Then a second crash, at the end of Rosalina's Luma hand-over. Three reports, two fixed:
+  - Luigi's camera moved with Mario's: fixed (`split.cpp`: its distance and height come from Mario's camera only while Mario stands still beside Luigi; a wall-held camera turns round Luigi). Test `y-follow`.
+  - Luigi could not start the bunnies' hide and seek: fixed (`talk.cpp`: either player near a character's talk starts its event). Test `p-bunny`.
+  - "Mario's camera rotates weird and does not auto orient": not reproduced; in the test Mario's camera is the game's own to the unit (`docs/WIP.md` row 59).
+- **The crashes are still open** (row 57): two so far, both as a cutscene ends and the screen splits again, both with the old image. The Gateway story to the hand-over runs clean in Dolphin (`p-gateway`). The image with the crash screen and the hang detector has not been on the Wii yet.
+- **The Wii images are behind the code.** The test image in `out/` (source 8cff581, `MP_PROFILE` and `MP_DIAG`) has the crash screen and the hang detector but not today's two fixes. Build a new one when the user asks: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG`.
+- The round: 94 tests (`y-follow`, `p-gateway`, `p-bunny` new today; `m-newgame`, `x-hang` from the morning). On this code: 94 of 94 pass, 0 error lines. `check_hooks.py --all`: 338 hooks, the 9 known flagged sites.
+- Release code now: 60.4 KB of 64 KB (0xEBC0), SHA-1 of `build/main.dol` `e8d50541911d322cf8c41f1624f364181d8ab037`. With `MP_PROFILE` and `MP_DIAG`: 62.8 KB (0xF520).
+
+## Earlier on 2026-12-10 (session 8)
 
 - **The mod runs on the user's Wii, with a fault that comes and goes.** First run (2026-12-09, the Linux-built image, commit 7b482e9, `MP_PROFILE`): black screen after a new file's opening, and after picking that file on later starts that day. On 2026-12-10 the same image and file worked: Star Festival, Luigi, split screen. Not reproduced in Dolphin. Open as `docs/WIP.md` row 57; what was tried: "Session 8" in `docs/history.md`.
 - **Next: the Wii has to say where it stops.** `docs/wii-first-session.md`, "If it crashes or hangs": steps a to e with an image built by `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (when the user asks for it). The user photographs the crash screen; `python -I scripts/where.py ADDRESS...` names the code (the mod's addresses need `build/mod.map` of that very build).

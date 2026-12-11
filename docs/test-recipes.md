@@ -197,6 +197,17 @@ The pause row above ("Pause menu, split settings") no longer needs `-D MP_DEBUG_
 
 ## Notes
 
+### From play on the Wii (2026-12-10)
+
+| Test | Build options (on top of `-D MP_DEBUG`) | Until, limit | Pass |
+|---|---|---|---|
+| `y-follow`: Luigi's camera is his own | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_FOLLOW -D MP_DEBUG_SPLIT=2` | `test done`, 120 s | Every `follow r=` line (51) has the same `cam back N height M` and `turned 1000` |
+| The same for Mario's camera | add `-D MP_DEBUG_NO_PLAYER2` for the game's own run; `MP_DEBUG_SPLIT=1` or `0` for the other modes | `test done`, 120 s | The `p1 ... cam ... fwd ...` parts of the first 13 lines are the same in every run (later the runs drift apart: Mario meets a bunny or a hole a frame sooner or later) |
+| `p-gateway`: the Gateway story to the Luma hand-over | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY` | `test done`, 200 s | Three `cutscene starts`, `explanation window`, `spin permission 1`, `the last cutscene is over: may spin p1 1 p2 1` |
+| `p-bunny`: Luigi starts the bunnies' chase | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY=2` | `test done`, 120 s | `player 2 beside the bunny`, then a second `cutscene starts`; with `-D MP_DEBUG_TALK_NEAR_OFF`: `no cutscene at step 2` |
+| `m-newgame`: a new file's opening | `-D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000` | `test done`, 200 s | `cutscene starts`, `cutscene ends`, `player 2 joins` |
+| `x-hang`: the hang detector | `-D MP_DIAG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_HANG=200 -D MP_DEBUG_HANG_WAIT` | its limit (25 s), by design | `crash screen: error 0 at 0x804...`, `address 0xd5...`, a stack line in the mod |
+
 ### Harness
 
 - `MP_DEBUG_SPLIT=1|2|3` picks 30 fps, 60 fps or Auto split for any test; `=0` turns it off. Without it a build starts in Auto (the release default since 2026-12-06; it was 60 fps). In Dolphin Auto stays at 60 fps unless `MP_DEBUG_AUTO` forces slow frames.

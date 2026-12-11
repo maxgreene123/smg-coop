@@ -407,3 +407,32 @@ static bool isTalkPlayerLuigi() {
 kmCall(0x802A04DC, isTalkPlayerLuigi);  // TalkMessageCtrl::rootNodePre: the "player is Luigi" branch
 kmCall(0x8037C084, isTalkPlayerLuigi);  // ReplaceTagProcessor::exePictureGroup: the player's icon
 kmCall(0x8037C384, isTalkPlayerLuigi);  // ReplaceTagProcessor::exeLocalizeGroupPlayerName: the player's name
+
+/* Characters that start an event when "the player" comes near their talk
+ * (MR::isNearPlayer(const TalkMessageCtrl*, f32): the Gateway Galaxy's
+ * bunnies before their hide and seek, Rosalina there, a Toad's event, the
+ * Honey Queen, the skating penguin, Luigi waiting to be found...): either
+ * player coming near starts it. On a Wii only Mario could start the
+ * bunnies' game; Luigi stood in front of them and nothing happened.
+ * The game's check, asked again with player 2 as the player.
+ */
+static bool isNearPlayerTalk(const TalkMessageCtrl* ctrl, f32 distance) {
+    MpPlayerScope saved;
+    bool isNear;
+
+    if (ctrl->isNearPlayer(distance)) {
+        return true;
+    }
+#ifdef MP_DEBUG_TALK_NEAR_OFF  // A/B tests: player 1 only, as the game
+    return false;
+#endif
+    if (mpActivePlayer2() == nullptr) {
+        return false;
+    }
+    mpEnterPlayer2(&saved);
+    isNear = ctrl->isNearPlayer(distance);
+    mpLeavePlayer2(&saved);
+    return isNear;
+}
+
+kmBranch(0x803FE6D4, isNearPlayerTalk);  // MR::isNearPlayer(const TalkMessageCtrl*, f32): one branch to the member

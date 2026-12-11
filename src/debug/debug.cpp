@@ -1157,6 +1157,12 @@ void mpDebugSceneEnd() {
     debug->star = nullptr;
     debug->demoActive = false;
     debug->bossStep = 0;
+    debug->followFree = 0;  // debug_follow.cpp
+    debug->followRun = 0;
+    debug->gateFree = 0;  // debug_gateway.cpp
+    debug->gateFrames = 0;
+    debug->gateStep = 0;
+    debug->gateDemo = false;
     // (storyStarGet stays: the next stage ends MP_DEBUG_STORY=3's test.)
     debug->bossActor = nullptr;
     debug->bossNerve = nullptr;
@@ -1205,6 +1211,8 @@ void mpDebugFrame() {
 #endif
     mpDebugBossesFrame(state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT)
     mpDebugMenusFrame(state);  // debug_menus.cpp (MP_DEBUG_MENUS)
+    mpDebugFollowFrame(state);  // debug_follow.cpp (MP_DEBUG_FOLLOW)
+    mpDebugGatewayFrame(state);  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1377,6 +1385,8 @@ static void debugInput() {
     mpDebugStarbitsInput();  // debug_starbits.cpp (MP_DEBUG_STARBITS)
     mpDebugPodsInput();  // debug_pods.cpp (MP_DEBUG_PODS)
     mpDebugCameraInput();  // debug_camera.cpp (MP_DEBUG_CAMERA_AREA)
+    mpDebugFollowInput();  // debug_follow.cpp (MP_DEBUG_FOLLOW)
+    mpDebugGatewayInput();  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

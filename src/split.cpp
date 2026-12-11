@@ -96,14 +96,27 @@
 extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f32* target);
 
 // Player 2's chase camera (game units: Mario is about 160 tall).
-// Player 2's camera stays as far behind and as high above player 2 as
-// player 1's camera is from player 1 (the game's camera follows per-area
-// settings: further out on big planets, closer in tight spots), within:
+// Player 2's camera stays about as far behind and as high above player 2
+// as player 1's camera is from player 1 (the game's camera follows per-area
+// settings: further out on big planets and in space, closer in tight
+// spots), within:
 #define P2_CAMERA_BACK_MIN 600.0f
 #define P2_CAMERA_BACK_MAX 3000.0f
 #define P2_CAMERA_HEIGHT_MIN (-200.0f)
 #define P2_CAMERA_HEIGHT_MAX 1500.0f
-#define P2_CAMERA_ZOOM_FOLLOW 0.05f  // ... easing to it
+// ... taken only while player 1 stands still beside player 2 (the game's
+// camera at rest, showing the place both are in): the game's camera also
+// swings in and out as player 1 runs (900 to 1600 behind on plain ground,
+// more round a small planet), and followed all the time that swing showed
+// in player 2's picture with player 2 standing still ("both cameras move
+// and only one should": from play on a Wii). While player 1 moves, or is
+// somewhere else, player 2's camera keeps the distance it has. Nothing
+// else of player 1's camera moves player 2's.
+#define P2_STEADY_SPEED 2.0f         // player 1 moves less than this a frame...
+#define P2_STEADY_FRAMES 90          // ... for this long: their camera has come to rest
+#define P2_STEADY_NEAR 1500.0f       // ... and stands this near player 2
+#define P2_CAMERA_ZOOM_FOLLOW 0.02f  // easing to it then
+#define P2_CAMERA_ZOOM_PLANE 0.05f   // ... and into a 2D section's framing
 #define P2_LOOK_HEIGHT 120.0f
 #define P2_EYE_FOLLOW 0.12f       // fraction of the way to its goal per frame
 #define P2_TARGET_FOLLOW_H 0.35f  // the look-at point follows player 2 sideways...
@@ -116,8 +129,8 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_NEAR 100.0f           // the game's near plane distance (CameraContext)
 #define P2_NEAR_CLEAR 75.0f      // nothing nearer than this beside, above or below the near plane's centre
 #define P2_BLOCKED_DISTANCE 250.0f // walls hold the camera nearer than this (a close-up of player 2's head)...
-#define P2_BLOCKED_FRAMES 30       // ... for this long: it turns to where player 1's camera looks from
-#define P2_BLOCKED_TURN 0.04f      // ... this fraction of the way per frame
+#define P2_BLOCKED_FRAMES 30       // ... for this long: it turns round player 2 until they let go,
+#define P2_BLOCKED_TURNS 144       // ... a full circle at most (frames of 2.5 degrees)
 #define P2_TURN_COS 0.9990482f    // cos/sin of 2.5 degrees per frame
 #define P2_TURN_SIN 0.0436194f
 #define P2_PLANE_TURN 0.1f        // a 2D section: the camera turns head-on this fraction per frame
@@ -416,6 +429,39 @@ bool mpDebugCameraAreaForward(f32* forward, const TVec3f& position) {
 }
 #endif
 
+// The camera's direction turns round player 2 by 2.5 degrees (sine: left).
+static void turnForward(MpSplit* split, const f32* up, f32 sine) {
+    f32 side[3];
+
+    cross(side, up, split->p2Forward);
+    split->p2Forward[0] = split->p2Forward[0] * P2_TURN_COS + side[0] * sine;
+    split->p2Forward[1] = split->p2Forward[1] * P2_TURN_COS + side[1] * sine;
+    split->p2Forward[2] = split->p2Forward[2] * P2_TURN_COS + side[2] * sine;
+    normalize(split->p2Forward);
+}
+
+// Player 1 has stood still for a while, free and on the ground, beside
+// player 2: the game's camera is at rest and shows the framing of the place
+// both are in (not a swing behind a running player, not a cutscene's or a
+// ride's camera, not another place's).
+static bool player1Steady(MpSplit* split, const MarioActor* player2) {
+    const MarioActor* player1 = MR::getMarioHolder()->getMarioActor();
+    f32 dx = player1->mPosition.x - split->p1Last[0];
+    f32 dy = player1->mPosition.y - split->p1Last[1];
+    f32 dz = player1->mPosition.z - split->p1Last[2];
+
+    split->p1Last[0] = player1->mPosition.x;
+    split->p1Last[1] = player1->mPosition.y;
+    split->p1Last[2] = player1->mPosition.z;
+    if (dx * dx + dy * dy + dz * dz > P2_STEADY_SPEED * P2_STEADY_SPEED || !player1->getMovementStates()._1 || player1->_934 ||
+        MR::isDemoActive() || player1->mPosition.squared(player2->mPosition) > P2_STEADY_NEAR * P2_STEADY_NEAR) {
+        split->p1Still = 0;
+    } else if (split->p1Still < P2_STEADY_FRAMES) {
+        split->p1Still++;
+    }
+    return split->p1Still >= P2_STEADY_FRAMES;
+}
+
 // How far behind and how high above player 1 (the point the camera looks
 // at) player 1's camera is: the CameraContext holds player 1's view here.
 static void player1CameraOffset(f32* back, f32* height, const CameraContext* context) {
@@ -630,13 +676,12 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     copy(up, split->p2Up);
     if (fixed) {
         ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal (the area's way)
-    } else if (split->p2Blocked >= P2_BLOCKED_FRAMES) {
-        // Held close by a wall for a while: turn towards the way player
-        // 1's camera looks (the game's camera has a clear view from its
-        // side), until the wall lets go.
-        f32 p1Forward[3];
-        player1Forward(p1Forward, context);
-        ease(split->p2Forward, p1Forward, P2_BLOCKED_TURN);
+    } else if (split->p2Blocked >= P2_BLOCKED_FRAMES && split->p2Blocked < P2_BLOCKED_FRAMES + P2_BLOCKED_TURNS) {
+        // Held close by a wall for a while: turn round player 2 until the
+        // wall lets go; after a full circle the camera stays as it is. (It
+        // used to turn to where player 1's camera looked from, so player
+        // 1's camera turned player 2's.)
+        turnForward(split, up, P2_TURN_SIN);
     }
     split->p2Plane = plane;
     levelForward(split->p2Forward, up);
@@ -648,13 +693,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
 
     // Wii Remote 2's D-pad left/right turns the camera around player 2.
     if (!fixed && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {
-        f32 side[3];
-        f32 s = (buttons & KPAD_LEFT) ? P2_TURN_SIN : -P2_TURN_SIN;
-        cross(side, up, split->p2Forward);
-        split->p2Forward[0] = split->p2Forward[0] * P2_TURN_COS + side[0] * s;
-        split->p2Forward[1] = split->p2Forward[1] * P2_TURN_COS + side[1] * s;
-        split->p2Forward[2] = split->p2Forward[2] * P2_TURN_COS + side[2] * s;
-        normalize(split->p2Forward);
+        turnForward(split, up, (buttons & KPAD_LEFT) ? P2_TURN_SIN : -P2_TURN_SIN);
     }
     // Nunchuk 2's C puts the camera behind player 2, as C does for the
     // game's camera (which only reads Wii Remote 1).
@@ -682,12 +721,19 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         split->p2Target[2] += (delta[2] - d * up[2]) * P2_TARGET_FOLLOW_H + d * up[2] * P2_TARGET_FOLLOW_V;
     }
 
-    // How far back and up: as player 1's camera, eased.
+    // How far back and up: as player 1's camera is while player 1 stands
+    // still beside player 2; kept otherwise.
     {
         f32 back, height;
+        bool steady = player1Steady(split, player2);
+
         player1CameraOffset(&back, &height, context);
         if (plane) {
+            // A 2D section: level with player 2, far enough back.
             height = 0.0f;
+            if (!steady) {
+                back = split->p2Back;
+            }
             if (back < P2_PLANE_BACK_MIN) {
                 back = P2_PLANE_BACK_MIN;
             }
@@ -695,9 +741,11 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         if (cut) {
             split->p2Back = back;
             split->p2Height = height;
-        } else {
-            split->p2Back += (back - split->p2Back) * P2_CAMERA_ZOOM_FOLLOW;
-            split->p2Height += (height - split->p2Height) * P2_CAMERA_ZOOM_FOLLOW;
+        } else if (steady || plane) {
+            f32 rate = plane ? P2_CAMERA_ZOOM_PLANE : P2_CAMERA_ZOOM_FOLLOW;
+
+            split->p2Back += (back - split->p2Back) * rate;
+            split->p2Height += (height - split->p2Height) * rate;
         }
     }
 

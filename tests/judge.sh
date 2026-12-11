@@ -50,7 +50,7 @@ f=m-gaps.txt;                      ok gaps all "has $f 't=1160: pause menu close
 f=m-first.txt;                     ok first all "[ \$(count $f 'first bee: demo 1 .*split 1') -ge 8 ]" "hasnot $f 'first bee: demo 1 .*split 0'" "has $f 'fly 55'"
 f=m-bee.txt;                       ok bee all "has $f 'fly 55'" "has $f 'test done: powerup'"
 f=m-pause.txt;                     ok pause all "has $f 't=1491 p2 .*split 0'" "has $f 't=1761 p2 .*split 1'" "has $f 'test done: pause'"
-f=m-talk2.txt;                     ok talk-p2 all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 .*split 1'" "[ \$(count $f 'the player is Luigi') -ge 50 ]" "has $f 'balloon t=1300: player 2.s 1, speaker at \([4-8][0-9][0-9] '"
+f=m-talk2.txt;                     ok talk-p2 all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 .*split 1'" "[ \$(count $f 'the player is Luigi') -ge 50 ]" "[ \$(count $f 'player 2 talks') -eq 4 ]" "has $f 'balloon t=1300: player 2.s 1, speaker at \([4-8][0-9][0-9] '"
 f=m-talk1.txt;                     ok talk-p1 all "has $f 'busy 1 p2talk 0 .*split 0'" "hasnot $f 'the player is Luigi'" "has $f 'test done: talk'"
 f=m-story3.txt;                    ok star-p1 all "has $f 'player 2 celebrates the star too'" "has $f 'test done: story 3'"
 for n in hud60 hud30 timer purple astro luigisave prologue; do f=m-$n.txt; ok $n all "has $f 'test done'" "has $f 'player 2 joins|created next'"; done
@@ -100,6 +100,10 @@ f=y-camarea.txt;   ok camera-area all "has $f 't=1160 inside: .*c:0451 zone 10 t
 f=m-newgame.txt;   ok newgame all "has $f 'cutscene starts'" "has $f 'cutscene ends'" "has $f 'player 2 joins'" "has $f 'test done'"
 # (x-hang hangs on purpose: its run ends at its time limit, by design.)
 f=x-hang.txt;      ok hang all "has $f 'hanging on purpose'" "has $f 'crash screen: error 0 at 0x804[0-9a-f]+ .*address 0xd5'" "has $f 'crash screen: stack .* lr 0x806[cd]'"
+# (2026-12-10, from play on the Wii: player 2's camera is its own; the Gateway Galaxy's story; player 2 starts the bunnies' chase.)
+f=y-follow.txt;    ok follow all "has $f 'test done: follow'" "[ \$(count $f 'follow r=') -ge 45 ]" "[ \$(count $f 'follow r=') -eq \$(count $f 'follow r=.* turned 1000') ]" "[ \$(grep 'follow r=' $f | sed 's/.*cam back //; s/ fwd.*//' | sort -u | wc -l) -eq 1 ]"
+f=p-gateway.txt;   ok gateway all "[ \$(count $f 'cutscene starts') -ge 3 ]" "has $f 'explanation window'" "has $f 'spin permission 1'" "has $f 'last cutscene is over: may spin p1 1 p2 1'"
+f=p-bunny.txt;     ok bunny all "has $f 'player 2 beside the bunny'" "[ \$(count $f 'cutscene starts') -ge 2 ]" "hasnot $f 'no cutscene'"
 } > judge.txt
 cat judge.txt
 echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done'" round.txt

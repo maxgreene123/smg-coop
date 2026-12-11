@@ -131,6 +131,8 @@ struct MpSplit {
     u8 p2Blocked;        // frames in a row that walls have held player 2's camera close to them
     f32 p2GlowFade;      // glow.cpp: the sea's bloom in player 2's half (0..1, fading by player 2's camera)
     bool drawing3D;      // split.cpp: GameScene::draw3D runs (a half's picture; splitfx.cpp's capture patch)
+    f32 p1Last[3];       // split.cpp: where player 1 was last frame...
+    u8 p1Still;          // ... and for how many frames in a row they have stood still (the game's camera at rest)
 };
 
 // Per-player HUD (hud.cpp).
@@ -271,6 +273,13 @@ struct MpDebug {
     bool menusDecided;                 // ... and was decided (logged once)
     const LayoutActor* menusLayout;    // ... the last layout whose pane was asked about (input.cpp)
     u32 dirty[3];                      // MP_DEBUG_DIRTY: the bounds filled at boot (boot.cpp)
+    u32 followFree;                    // MP_DEBUG_FOLLOW (debug_follow.cpp): frames player 1 has been free in a row
+    u32 followRun;                     // ... the script's frame + 1 (0: not started)
+    f32 followForward[3];              // ... player 2's camera's direction when the script began
+    u32 gateFree;                      // MP_DEBUG_GATEWAY (debug_gateway.cpp): frames player 1 has been free in a row
+    u32 gateFrames;                    // ... frames in this step
+    u8 gateStep;                       // ... the step
+    bool gateDemo;                     // ... its cutscene has started
 };
 #endif
 
@@ -475,6 +484,10 @@ void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise
 void mpDebugEnemiesInput();
 void mpDebugMenusFrame(MpState* state);  // debug_menus.cpp (MP_DEBUG_MENUS): every frame, with or without player 2
+void mpDebugFollowFrame(MpState* state);  // debug_follow.cpp (MP_DEBUG_FOLLOW): likewise
+void mpDebugFollowInput();
+void mpDebugGatewayFrame(MpState* state);  // debug_gateway.cpp (MP_DEBUG_GATEWAY): likewise
+void mpDebugGatewayInput();
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read
 bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane
 bool mpDebugChooseYesNo(s32 channel, bool yes, u32 t);  // ... a talk's yes/no with that Wii Remote (true while it shows)

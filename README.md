@@ -16,9 +16,9 @@ No game files here. Bring your own disc image.
 - **Each player rides alone.** Launch stars, sling stars, sling pods, pipes, poles, swings, vines, ropes, warp pads, bubbles: Mario and Luigi each use them on their own. One player per object at a time. Luigi carries shells and Bob-ombs too.
 - **Star Ball and manta ray.** Mario rides; Luigi rides along and reappears beside Mario. A fall restarts the stage, as in the game.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
-- **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt.
+- **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt. Either player walking up to a character starts its event (the Gateway bunnies' chase, Rosalina there).
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
-- **2D sections.** Luigi's camera views them head-on, like Mario's.
+- **Luigi's own camera.** Mario running about does not move it: it keeps its own distance and height and takes the framing of Mario's camera only while Mario stands still beside Luigi (the game's camera at rest, showing the place both are in). 2D sections: head-on, like Mario's.
 - **Fixed camera directions.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way (and cannot be turned there).
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
 - **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once. Capsule planets' pull points too.
