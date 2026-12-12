@@ -22,6 +22,9 @@
  *   F t=2160-2299  Wii Remote 2 in player 1's half, on the ground in front
  *                  of player 1, B: the co-star's shot through player 1's
  *                  camera (as before)
+ * MP_DEBUG_STARBITS_LINE=dx: in phase A Wii Remote 2's pointer is at the
+ * split line + dx (x = half the screen's width + dx): from x = 416 on it is
+ * player 2's half (screenpos.cpp's halfAt), left of it player 1's.
  * Logs: `starbits shot` (start, goal, where the bit is, every 4 frames for
  * 24 frames after each shot), `starbits depth` (the world position under
  * the pointer from the depth read in its half, and how far from the point
@@ -32,13 +35,16 @@
  * MP_DEBUG_STARBITS_FEED (instead of the phases; EggStarGalaxy with
  * MP_DEBUG_SCENARIO=2 has a Hungry Luma): the Hungry Luma nearest player 1
  * is made hungry (as its talk does); from t=1200 player 1 is held 200
- * beside it and player 2 in front of it as player 2's camera looks (700
- * back, 600 to the left); from t=1300 the pointer of Wii
+ * beside it and player 2 300 on its other side; from t=1300 the pointer of Wii
  * Remote MP_DEBUG_STARBITS_FEED_WHO (default 2) is on the Luma in that
  * player's half with B held. `feed` lines every 20 frames: bits the Luma
  * still wants, the count, its "near" and "pointed" counters, who feeds.
  * Fed by Wii Remote 2: `wants` and `count` fall together, `p2 feeds 1`.
  * Ends at t=1600 (`test done: feed`).
+ * MP_DEBUG_STARBITS_FEED_HIDE=d: player 1 is held d units before the Luma
+ * on the line from player 2's camera instead, so Wii Remote 2's pointer
+ * rests on Mario's body: the Luma is not fed (`p2 feeds 0`, `wants` and
+ * `count` stay), as with Wii Remote 1's pointer on something in front.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -205,19 +211,42 @@ static void feedFrame(MpState* state) {
     }
     luma->mStartEat = true;
     state->landingFrames = 0;
-    // Player 2 in front of the Luma as their camera looks, the Luma to the
-    // right of them in the picture (clear of their body: the pointer reads
-    // depth); player 1 beside the Luma.
-    mpUsePlayer2View();
-    forward = MR::getCamZdir();
-    side = MR::getCamXdir();
-    mpUsePlayer1View();
+    // The players on the ground on either side of the Luma, at spots that do
+    // not depend on a camera: player 2 300 from it, player 1 200. Each
+    // camera then rests behind its standing player with the Luma in the
+    // picture. (Placed by player 2's camera, 700 back, player 2 ended up
+    // behind the planet's horizon: the Luma was fed through the hill.)
+    {
+        TVec3f up = -p1->getAirGravityVec();
+
+        side.set(up.y, -up.x, 0.0f);  // any direction across "up"
+        if (side.squared() < 0.01f) {
+            side.set(0.0f, up.z, -up.y);
+        }
+        side.setLength(1.0f);
+        forward = up;  // (not used below)
+    }
     spot = luma->mPosition;
-    spot -= forward * 700.0f;
-    spot -= side * 600.0f;
+    spot -= side * 300.0f;
     mpWarpPlayer(p2, spot);
     spot = luma->mPosition;
     spot += side * 200.0f;
+#ifdef MP_DEBUG_STARBITS_FEED_HIDE
+    // Player 1's body between player 2's camera and the Luma instead: this
+    // far before the Luma on the line from that camera (the pointer then
+    // rests on Mario, in front of the Luma).
+    {
+        const f32(*view)[4] = state->split.p2View;
+        TVec3f eye(-(view[0][0] * view[0][3] + view[1][0] * view[1][3] + view[2][0] * view[2][3]),
+                   -(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
+                   -(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
+        TVec3f line = eye - luma->mPosition;
+
+        line.setLength(MP_DEBUG_STARBITS_FEED_HIDE);
+        spot = luma->mPosition + line;
+        spot += p1->getAirGravityVec() * 80.0f;  // his middle on the line
+    }
+#endif
     mpWarpPlayer(p1, spot);
     if (t < 1300) {
         return;
@@ -309,6 +338,12 @@ static void phasesFrame(MpState* state) {
     if (atPlayer2) {
         mpUsePlayer1View();
     }
+#ifdef MP_DEBUG_STARBITS_LINE
+    // Phase A with Wii Remote 2's pointer on the split line (+ dx).
+    if (p == 'A') {
+        screen.x = MR::getScreenWidth() * 0.5f + MP_DEBUG_STARBITS_LINE;
+    }
+#endif
     debug->pointerAim[0] = screen.x;
     debug->pointerAim[1] = screen.y;
     debug->pointerAimSet = true;

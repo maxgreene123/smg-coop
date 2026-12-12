@@ -21,9 +21,12 @@ all() { for c in "$@"; do eval "$c" || return 1; done; }
 f=r01-luigi-on-a-sling-star.txt;   ok r01 all "has $f 'bind request t=1201 .*: 1'" "[ \$(count $f 'p2 .*bound 1') -ge 5 ]" "hasnot $f 'p1 \([^)]*\) bound 1'"
 f=r02-luigi-grows-and-climbs.txt;  ok r02 all "has $f 'bind request t=14[0-9][0-9] .*: 1'" "[ \$(count $f 'p2 .*bound 1') -ge 20 ]"
 f=r03-luigi-on-a-rope.txt;         ok r03 all "has $f 'bind request t=1201 .*: 1'" "[ \$(count $f 'p2 .*bound 1') -ge 10 ]"
-f=r04-star-ball-player-2-can.txt;  ok r04 all "[ \$(count $f 'bind request.*: 0') -ge 10 ]" "hasnot $f 'bind request.*: 1'"
-f=r05-star-ball-player-1-rid.txt;  ok r05 all "has $f 'rides along on player 1'" "has $f 'bind request.*: 1'" "hasnot $f 'respawning at partner'"
-f=r06-manta-ray-player-1-rid.txt;  ok r06 all "has $f 'rides along on player 1'" "has $f 't=1202 p2 .*parked 1'"
+f=r04-star-ball-one-each.txt;      ok r04 all "has $f 'tilt Wii Remote 2: ball 1 push 0/1000 .* ball 2 push 1000/1000'" "has $f 'tilt Wii Remote 1: ball 1 push 1000/1000 .* ball 2 push 0/1000'" "[ \$(count $f 'Star Ball comes along') -eq 3 ]" "has $f 'rides t=1860 .* rider 1 dead 0 .* rider 1 away 0'" "has $f 'rides t=2040 .* rider 1 dead 0 .* rider 1 away 0'" "has $f 'rides t=2160 .* away 1 dead 1 . p2 parked 1'" "has $f 'rides t=2460 .* rider 1 dead 0 .* rider 1 away 0'" "has $f 'rides t=2640 .* star 1'" "[ \$(count $f 'cutscene starts') -eq 1 ]" "[ \$(count $f 'player 2 .* created') -eq 1 ]"
+f=r05-star-ball-player-1-rid.txt;  ok r05 all "hasnot $f 'rides along on player 1'" "has $f 'bind request.*: 1'" "[ \$(count $f 'player 2 joins') -eq 1 ]" "[ \$(count $f 'player 2 .* created') -eq 1 ]"
+f=r04b-star-ball-star-get.txt;     ok r04b all "has $f 'goal message to ball 2: 1'" "has $f 'player 1 celebrates the star too'" "has $f 'star get started, player 1 bound 0 celebrating 1 parked 0'" "has $f 'in the star get, player 1 bound 0 celebrating 1'" "has $f 'test done: rides'"
+f=r06-manta-ray-player-1-rid.txt;  ok r06 all "has $f 'rides along on player 1'" "has $f 't=120[23] p2 .*parked 1'"
+# (2026-12-12: in the manta ray's race player 2 has a ray of their own.)
+f=r06b-manta-ray-one-each.txt;     ok r06b all "has $f 'rides along on player 1'" "has $f 'rays t=1[67][0-9][0-9] .* speed [1-4][0-9] rider 1 .* speed [1-4][0-9] rider 1 away 0'" "has $f 'tilt Wii Remote 2: ray 1 turn 0, ray 2 turn [1-9]'" "[ \$(count $f 'manta ray comes along') -ge 3 ]" "has $f 'rays t=19[0-9][0-9] .* away 1 . p2 parked 1'" "has $f 'manta ray: player 2 down, the miss is player 1.s too'" "[ \$(count $f 'player 2 .* created') -eq 2 ]" "has $f 'test done: rides'"
 f=r07-bubble-player-2-gets-o.txt;  ok r07 all "has $f 'target caught'" "has $f 'blow t=1420: .*bubble \(-[0-9]+ '"
 f=r08-luigi-on-a-warp-pad.txt;     ok r08 all "hasnot $f 'cam 1'" "has $f 'test done'"
 f=r09-luigi-carries-and-thro.txt;  ok r09 all "has $f '806a0908'" "has $f '806a090c'" "has $f '806a091c'"
@@ -51,12 +54,15 @@ f=m-first.txt;                     ok first all "[ \$(count $f 'first bee: demo 
 f=m-bee.txt;                       ok bee all "has $f 'fly 55'" "has $f 'test done: powerup'"
 f=m-pause.txt;                     ok pause all "has $f 't=1491 p2 .*split 0'" "has $f 't=1761 p2 .*split 1'" "has $f 'test done: pause'"
 f=m-talk2.txt;                     ok talk-p2 all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 .*split 1'" "[ \$(count $f 'the player is Luigi') -ge 50 ]" "[ \$(count $f 'player 2 talks') -eq 4 ]" "has $f 'balloon t=1300: player 2.s 1, speaker at \([4-8][0-9][0-9] '"
+f=m-talk-beak.txt;                 ok talk-beak all "has $f 'beak t=[0-9]*: player 2.s 1, speaker x -1'" "hasnot $f 'beak t=[0-9]*: player 2.s 1, speaker x [0-9]'"
+f=m-talk2.txt;                     ok talk-beak-shown all "has $f 'beak t=[0-9]*: player 2.s 1, speaker x 6[0-9][0-9]'"
 f=m-talk1.txt;                     ok talk-p1 all "has $f 'busy 1 p2talk 0 .*split 0'" "hasnot $f 'the player is Luigi'" "has $f 'test done: talk'"
 f=m-story3.txt;                    ok star-p1 all "has $f 'player 2 celebrates the star too'" "has $f 'test done: story 3'"
 for n in hud60 hud30 timer purple astro luigisave prologue; do f=m-$n.txt; ok $n all "has $f 'test done'" "has $f 'player 2 joins|created next'"; done
 f=m-epilogue.txt;                  ok epilogue all "hasnot $f 'created next'"
 f=f-feed2.txt;                     ok feed-p2 all "has $f 'feed t=1580: wants (4[0-9]|5[0-9]), count 0, .*p2 feeds 1'"
 f=f-feed1.txt;                     ok feed-p1 all "has $f 'feed t=1580: wants (4[0-9]|5[0-9]), count 0, .*p2 feeds 0'"
+f=f-feed-hide.txt;                 ok feed-hide all "has $f 'feed t=1580: wants 100, count 50, near 8 .*p2 feeds 0'"
 f=g-far.txt;                       ok life-far all "has $f 'p2 mode 0 life 6 .*clipped 0'"
 f=g-pit.txt;                       ok pit all "has $f 'test done: pit'" "[ \$(count $f 'respawning at partner') -ge 2 ]" "[ \$(count $f 'created next') -eq 1 ]"
 f=p-story2.txt;                    ok story2 all "has $f 'test done: story 2'"
@@ -80,6 +86,7 @@ f=n-hide.txt;      ok hide all "has $f 'test done'" "hasnot $f 'p2 \([^)]*\) bou
 f=n-stroke.txt;    ok stroke all "has $f 'pointer 2 strokes .* spin 1[0-9][0-9]/1000'" "hasnot $f 'pointer 1 strokes .* spin [1-9][0-9][0-9]/1000'"
 f=n-kill.txt;      ok beam-kill all "has $f 'player 2 lets go'" "has $f 'second round'" "[ \$(count $f 'p2 \([^)]*\) bound 1') -ge 15 ]"
 f=o-capsule2.txt;  ok capsule2 all "[ \$(count $f 'p2 \([^)]*\) bound 1') -ge 10 ]"
+f=o-capsule1.txt;  ok capsule1 all "[ \$(count $f 'p1 \([^)]*\) bound 1') -ge 5 ]" "hasnot $f 'parked 1 .*t=1[3-9]'"
 f=o-fluff2.txt;    ok fluff2 all "[ \$(count $f 'p2 \([^)]*\) bound 1') -ge 5 ]" "hasnot $f 'p1 \([^)]*\) bound 1'"
 f=v-miss.txt;      ok can-miss all "has $f 'player 2 fires a cannon'" "[ \$(count $f 'player 2 down') -eq 1 ]"
 f=v-two.txt;       ok can-two all "has $f 'player 1 fires a cannon'" "has $f 'player 2 fires a cannon'"
@@ -90,6 +97,7 @@ f=q-poi.txt;       ok poihana all "has $f '8069fcdc'"
 f=q-redstar.txt;   ok redstar all "has $f 'p2 mode 7'" "has $f 'flying 1'" "hasnot $f 'p1 mode [1-9]'"
 f=q-torch.txt;     ok torch all "has $f 'nrv 0x806a0548'"
 f=q-goomba.txt;    ok goomba all "has $f 'test done: enemies'" "hasnot $f 'p1 [^|]*life [012] '"
+f=u-menus1.txt;    ok game-over all "has $f 'player 1 down: respawning at partner'" "[ \$(count $f 'player 2 down with no lives left') -eq 2 ]" "has $f 'quit without saving 0, found 1.*pointing 1 1'" "has $f 'quit without saving 1, found 1.*pointing 1 1'" "has $f 'after the game over: FileSelect, lives 4/4'" "has $f 'test done: menus 1'"
 f=u-menus2.txt;    ok pause-btn all "has $f 'button pointed 1'" "has $f 'selected 1'" "has $f 'test done: menus 2'"
 f=u-menus3.txt;    ok skip-flyin all "has $f 'player 2 joins'" "has $f 'test done: menus 3'"
 f=u-menus4.txt;    ok first-person all "has $f 'p2 fp 1 look'" "has $f 'test done: menus 4'"
@@ -119,7 +127,40 @@ f=y-follow2.txt;   ok follow-busy all "has $f 'test done: follow'" "[ \"\$(p1cam
 f=y-follow.txt;    ok follow-same all "[ \"\$(p1cam y-follow.txt)\" = \"\$(p1cam y-follow0.txt)\" ]"
 # (2026-12-11: a daredevil comet: either player's hit is the game's miss.)
 f=u-menus6.txt;    ok daredevil all "has $f 'start 1, daredevil 1'" "has $f 'daredevil comet: player 2 down'" "[ \$(count $f 'sits out the miss') -eq 2 ]" "[ \$(count $f 'the comet.s retry, yes') -eq 2 ]" "hasnot $f 'respawning at partner'" "has $f 'test done: menus 6'"
+# (2026-12-12: a camera shake of a player's own shakes that player's half
+# only; the world's shakes both.)
+f=y-shake.txt;     ok shake all "has $f 'shake t=1203: half 1 0, half 2 -[0-9]{4}'" "has $f 'shake t=1303: half 1 -[0-9]{4,}, half 2 0'" "has $f 'shake t=1403: half 1 (-[0-9]{4,}), half 2 \1'" "has $f 'test done: shake'"
+# (2026-12-12: the setting "When close: One screen".)
+f=y-together.txt;  ok together all "has $f 'together t=10[0-9][0-9]: split 0 one screen 1'" "has $f 'together t=1300: split 1 one screen 0'" "has $f 'together t=19[0-9][0-9]: split 0 one screen 1'" "has $f 'together t=2101: split 1 one screen 0, 1600 apart'" "has $f 'together t=2[12][0-9][0-9]: split 0 one screen 1'" "has $f 'test done: together'"
+# (2026-12-12: the 30 fps split and the Auto fall-back leave player 1's camera the game's too.)
+f=y-follow30.txt;  ok follow-30fps all "[ \"\$(p1cam y-follow30.txt)\" = \"\$(p1cam y-follow0.txt)\" ]"
+f=y-follow-slow.txt; ok follow-slow all "[ \"\$(p1cam y-follow-slow.txt)\" = \"\$(p1cam y-follow0.txt)\" ]"
+# (2026-12-12, sandbox "rows": springs, coconuts, the Bee flower, the leaking pipe, 2D sections, the turning beam,
+# signs, the split line, the bomb game.)
+f=t-spring2.txt;   ok spring all "[ \$(count $f 'bind request .*sensor type 63: 1') -ge 3 ]" "has $f 'p2 .*nrv 0x806a093c'" "hasnot $f 'p1 \([^)]*\) bound 1'" "hasnot $f 'cam 1'"
+f=t-coconut2.txt;  ok coconut all "has $f 'act 3: nrv 0x806a05d0'" "has $f 'act 4: nrv 0x806a05d0'" "has $f 'test done: enemies'"
+f=t-beeflower2.txt; ok beeflower all "has $f 'p1 mode 0 p2 mode 4'" "[ \$(count $f 'target nrv 0x806a04c8 .* ground 1 mode 4') -ge 30 ]" "hasnot $f 'target nrv 0x806a04cc'" "has $f 'test done: form'"
+f=t-leakpipe2.txt; ok leakpipe all "[ \$(count $f 'target nrv 0x806a10ec step 0 .*dead 0 .* ground 1 mode 3 .*p1 mode 0') -ge 30 ]" "has $f 'test done: form'"
+f=t-mm3-2d.txt;    ok mm3-2d all "has $f 'p2 camera .*up \(37 92 0\)/100 water 0 plane 1 forward \(0 0 99\)/100'" "hasnot $f 'p2 camera .*up \(0 -99 0\)/100 water 0 plane 1'" "hasnot $f 'player 2 down'"
+f=t-beam2.txt;     ok beam all "has $f 'hazard RESULT BeamGoRoundBeam: held p2 touched [1-9][0-9]* frames, hit [1-9].*down 1 .*other p1 touched 0, hit 0'" "[ \$(count $f 'player 2 down: respawning') -eq 1 ]"
+f=t-sign2.txt;     ok sign all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 . p2 pose 1 .* p1 pose 1 listening 1'" "has $f 'test done: talk'"
+f=t-signs3.txt;    ok signs all "has $f 'prompt1 1 prompt2 1'" "has $f 'player 1 takes the talk director with A'" "has $f 'starts: player 1 with character 1'" "has $f 'starts: player 2 with character 2'"
+f=t-starline.txt;  ok starline all "has $f 'Wii Remote 2 at \(416 [0-9]+\) half 1 read 1'" "has $f 'player 2 shoots a star bit'" "has $f 'p2shot 1'"
+f=t-bomb2.txt;     ok bomb all "has $f 'yes/no decided: yes 1'" "has $f 'a cutscene far from player 1 starts'" "has $f 'cutscene ends: p1 \(29948 7304 21133\)'" "has $f 'watch .*nrv 0x806a12cc'"
+# (2026-12-12: the boss fights of tests/fights.txt, each to its end with player 2 attacking: sh tests/round.sh tests/fights.txt)
+f=bowser1-p2.txt; ok fight-bowser1 all "has $f 'star get started'" "has $f 'test done: fight'"
+f=airship-p2.txt; ok fight-airship all "has $f 'star get started'" "has $f 'test done: fight'"
+f=megaleg-p2.txt; ok fight-megaleg all "has $f 'star get started'" "has $f 'test done: fight'"
+f=bowser2-p2.txt; ok fight-bowser2 all "has $f 'star get started'" "has $f 'test done: fight'"
+f=bowser3-p2.txt; ok fight-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'"
+f=kaliente-p2.txt; ok fight-kaliente all "has $f 'star get started'" "has $f 'test done: fight'"
+f=fierydino-p2.txt; ok fight-fierydino all "has $f 'star get started'" "has $f 'test done: fight'"
+f=topmaniac-p2.txt; ok fight-topmaniac all "has $f 'star get started'" "has $f 'test done: fight'"
+f=bugaboom-p2.txt; ok fight-bugaboom all "has $f 'star get started'" "has $f 'test done: fight'"
+f=undergrunt-p2.txt; ok fight-undergrunt all "[ \$(count $f 'fight t=.* player 2 attacks') -ge 3 ]" "has $f 'boss nrv .* dead 1'" "has $f 'test done: t=2400'"  # (no star in this fight: it ends by MP_DEBUG_END)
+f=tarantox-p2.txt; ok fight-tarantox all "has $f 'star get started'" "has $f 'test done: fight'"
+f=boo-p2.txt; ok fight-boo all "has $f 'star get started'" "has $f 'test done: fight'"
 } > judge.txt
 cat judge.txt
-echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done'" round.txt
+echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done" round.txt
 echo "PASS $(grep -c '^PASS' judge.txt), FAIL $(grep -c '^FAIL' judge.txt), NONE $(grep -c '^NONE' judge.txt)"

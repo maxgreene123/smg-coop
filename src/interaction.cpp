@@ -85,15 +85,6 @@ static bool isWarpPod(const LiveActor* actor) {
     return *reinterpret_cast< const u32* >(actor) == 0x8059173C;  // WarpPod (US vtable)
 }
 
-// Rides that carry the player through a whole stage, one rider, and that a
-// rider's fall must end with the game's own miss (the stage restarts and
-// the ride with it): the Star Ball and the manta ray (US vtables).
-static bool isWholeStageRide(const LiveActor* actor) {
-    u32 vtable = *reinterpret_cast< const u32* >(actor);
-    return vtable == 0x805BC798 ||  // Tamakoro (Star Ball)
-           vtable == 0x805BBFEC;    // SurfRay (manta ray)
-}
-
 // A message that may be player 2's business (receiver's host handles it).
 static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
     MpState* state = mpState();
@@ -111,23 +102,6 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
     if (isBindRequest(msg) && (from == player2 && mpIsBindHost(state->player1, host) ||
                                from == state->player1 && mpIsBindHost(player2, host))) {
         return false;
-    }
-    // A whole-stage ride is player 1's, and player 2 rides along, parked
-    // (as in player 1's cannon), until player 1 is off it and stands
-    // (player2.cpp). Ridden by player 2 instead, the ride would be lost
-    // with player 2's respawn at the partner, and player 1, on foot, could
-    // not follow; with player 2 parked, a fall from it is the game's own
-    // miss (respawn.cpp), which restarts the stage and the ride.
-    if (isBindRequest(msg) && isWholeStageRide(host)) {
-        if (from == player2) {
-            return false;
-        }
-        result = host->receiveMessage(msg, sender, receiver);
-        if (result && from == state->player1) {
-            mpParkPlayer2(player2);
-            mpLog("[mp] player 2 rides along on player 1's ride\n");
-        }
-        return result;
     }
     // Player 2's, or the object's player 2 is bound to (binds.cpp)?
     if (from != player2 && host != player2 && !mpIsBindHost(player2, host) && !mpIsBindHost(player2, from)) {
@@ -149,15 +123,14 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
 // common case is kept as short as the game's own function (no stack frame,
 // both ends are jumps). Passed straight on, as receiveMessage above would:
 // no player 2 in play, or neither end is player 2 while player 2 is bound
-// to nothing (then neither end is the object they are bound to either),
-// and no player asks to hold on to something (whole-stage rides).
+// to nothing (then neither end is the object they are bound to either).
 static bool receiveMessageQuick(HitSensor* receiver, u32 msg, HitSensor* sender) {
     const MpState* state = mpState();
     const MarioActor* player2 = state->player2;
     LiveActor* host = receiver->mHost;
 
     if (player2 != nullptr && !state->player2Parked &&
-        (sender->mHost == player2 || host == player2 || player2->_934 || msg == ACTMES_AUTORUSH_BEGIN)) {
+        (sender->mHost == player2 || host == player2 || player2->_934)) {
         return receiveMessage(receiver, msg, sender);
     }
     return host->receiveMessage(msg, sender, receiver);

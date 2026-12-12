@@ -107,7 +107,7 @@ python -I scripts/check_hooks.py --all > /dev/null
 
 (`check_hooks.py` prints one line per hook, and its summary line to the error stream: with the list sent to `/dev/null` only the summary shows.)
 
-The build prints `mod code: 0x806c0000-0x... (N of 0x10000 bytes)`. The same source gives the same file on every system (same compiler, same linker input). Reference, release build with no options:
+The build prints `mod code: 0x806c0000-0x... (N of 0x14000 bytes; 0x10000 until 2026-12-12)`. The same source gives the same file on every system (same compiler, same linker input). Reference, release build with no options:
 
 | Source (`git log -1 --format=%h -- src include`) | `mod code` line | SHA-1 of `build/main.dol` |
 |---|---|---|

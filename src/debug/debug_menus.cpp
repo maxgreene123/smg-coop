@@ -15,8 +15,9 @@
  *      player 2 dies: sits out ("player 2 down with no lives left"). t=1450
  *      a 1-up: lives 1/1, player 2 joins again (full health). t=1700 both
  *      0 lives, player 2 dies (sits out), t=1750 player 1 dies: the game's
- *      miss, GAME OVER, then whatever the game does next; 300 frames into
- *      the next stage with player 2: "test done: menus 1"
+ *      miss, GAME OVER, "Save your progress and quit?" (Wii Remote 2's
+ *      No), "Quit without saving?" (its Yes), the file select with the
+ *      lives back at 4/4; 300 frames into it: "test done: menus 1"
  *   2  pause menu buttons (EggStarGalaxy): t=1100 Wii Remote 2's + opens
  *      the pause menu; t=1160-1220 Wii Remote 2's pointer on its first
  *      button (continue), A at t=1200: the menu closes by the button.
@@ -64,6 +65,10 @@
 #include "Game/Screen/YesNoController.hpp"
 #include "Game/Screen/YesNoLayout.hpp"
 #include "Game/System/GameDataFunction.hpp"
+#include "Game/System/GameSequenceDirector.hpp"
+#include "Game/System/GameSystem.hpp"
+#include "Game/System/SaveDataHandleSequence.hpp"
+#include "Game/LiveActor/Spine.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
 #include "Game/System/WPadStick.hpp"
@@ -82,6 +87,8 @@
 #include <revolution/os.h>
 
 #define KPAD_MINUS 0x1000
+#define GAME_SYSTEM_INSTANCE 0x806A1228  // SingletonHolder<GameSystem>::sInstance
+#define SAVE_REMIND_NERVE 0x806A25FC     // SaveDataHandleSequenceNoSaveConfirmRemind::sInstance ("Quit without saving?")
 #define POWER_STAR_VTABLE 0x80587430  // __vt__9PowerStar
 #define COIN_VTABLE 0x8057D894        // __vt__4Coin
 
@@ -261,22 +268,27 @@ static void livesInput(MpState* state) {
     u32 since = debug->frame - debug->menusFrame;
 
     // The game over's "Save your progress and quit?": Wii Remote 2's pointer
-    // on No (MP_DEBUG_MENUS_YES: Yes), its A.
+    // on No (MP_DEBUG_MENUS_YES: Yes), its A. Then "Quit without saving?":
+    // Yes (its No is "Back", to the first window: answering No to both went
+    // round for ever). The save sequence's state says which window shows.
     // (After 600 frames of that: Wii Remote 1's, the control.)
     if (debug->menusStep == 1 && since >= 700 && debug->menusLayout != nullptr) {
         s32 channel = since < 1300 ? 1 : 0;
+        const GameSystem* system = *reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE);
+        const SaveDataHandleSequence* save = system->mSequenceDirector->mSaveDataHandleSequence;
+        bool remind = save != nullptr && save->mSpine->getCurrentNerve() == reinterpret_cast< const Nerve* >(SAVE_REMIND_NERVE);
 #ifdef MP_DEBUG_MENUS_YES
         const char* pane = "BoxRight";
 #else
-        const char* pane = "BoxLeft";
+        const char* pane = remind ? "BoxRight" : "BoxLeft";
 #endif
         bool found = mpDebugPointAt(debug->menusLayout, pane, channel);
         if (since % 120 < 4) {
             press(channel, KPAD_A, since % 120 == 0);
         }
         if (since % 120 == 0) {
-            OSReport("[mp] menus f=%u: Wii Remote %d's pointer on the window's button (found %d), A | valid %d %d in screen %d %d pointing %d %d\n",
-                     debug->frame, channel + 1, found, MR::isStarPointerValid(0), MR::isStarPointerValid(1),
+            OSReport("[mp] menus f=%u: Wii Remote %d's pointer on the window's button (quit without saving %d, found %d), A | valid %d %d in screen %d %d pointing %d %d\n",
+                     debug->frame, channel + 1, remind, found, MR::isStarPointerValid(0), MR::isStarPointerValid(1),
                      MR::isStarPointerInScreen(0), MR::isStarPointerInScreen(1),
                      MR::isStarPointerPointingPane(debug->menusLayout, pane, 0, false, nullptr),
                      MR::isStarPointerPointingPane(debug->menusLayout, pane, 1, false, nullptr));
@@ -535,6 +547,15 @@ void mpDebugMenusFrame(MpState* state) {
 #if MP_DEBUG_MENUS == 1
         if (debug->menusStep == 1) {
             debug->menusStep = 2;  // the game over took the game elsewhere
+            debug->menusFrame = debug->frame;
+        }
+        // (Quit without saving ends at the file select, where a debug build
+        // stays: the test ends there, 300 frames in.)
+        if (debug->menusStep == 2 && debug->frame == debug->menusFrame + 300) {
+            OSReport("[mp] menus f=%u: after the game over: %s, lives %ld/%ld
+", debug->frame, stage != nullptr ? stage : "-",
+                     GameDataFunction::getPlayerLeft(), state->player2Lives);
+            mpDebugTestDone("menus 1");
         }
 #endif
         return;

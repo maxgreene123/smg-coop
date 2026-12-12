@@ -11,7 +11,8 @@
  * sees the whole banner in their own picture. So are the timer of
  * speed-run comets and timed missions (TimeLimitLayout: bottom centre,
  * across the split line), the purple coin counter (PurpleCoinCounter: at
- * the left, in player 1's half only) and the bomb timer (BombTimerLayout).
+ * the left, in player 1's half only), the bomb timer (BombTimerLayout) and
+ * a race's count-down, time and result (RaceManagerLayout).
  *
  * The layout is drawn twice with its panes placed for each half: the
  * layout's view matrix (nw4r::lyt::DrawInfo, the parent of the root pane)
@@ -115,6 +116,7 @@ static void drawTimer(const LayoutActor* layout) {
 }
 
 kmWritePointer(0x805C5F28, drawTimer);
+kmWritePointer(0x80577894, drawTimer);  // RaceManagerLayout's (a race's count-down, time, rank and result: centred, across the split line)
 
 // PurpleCoinCounter's and BombTimerLayout's vtable entries for draw
 // (LayoutActor's): the whole layout in each half, at half size (the purple

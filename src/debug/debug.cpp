@@ -130,6 +130,12 @@
  *       Wii Remote 1's A is pressed through cutscenes (boss talk)
  *   [MP_DEBUG_BOSS_P2_X/Y/Z]
  *       then player 2 at that spot, apart from player 1, every 10 seconds
+ *   MP_DEBUG_TOGETHER
+ *       the setting "When close: One screen" is on; a script of near, far
+ *       and camera input (debug_together.cpp)
+ *   MP_DEBUG_RIDES
+ *       each player on a Star Ball of their own: tilt, respawn, Wii Remote
+ *       2 dropping out, the goal (debug_rides.cpp)
  *   MP_DEBUG_NO_TUTORIAL
  *       the Star Ball and manta ray tutorials count as seen (debug runs have
  *       no save): the ball waits to be ridden, the ray starts at once
@@ -1215,6 +1221,7 @@ void mpDebugSceneEnd() {
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasSceneEnd();
 #endif
+    debug->beakLogs = 0;  // splitfx.cpp
     debug->starCount = 0;
     debug->star = nullptr;
     debug->demoActive = false;
@@ -1276,6 +1283,9 @@ void mpDebugFrame() {
     mpDebugFollowFrame(state);  // debug_follow.cpp (MP_DEBUG_FOLLOW)
     mpDebugGatewayFrame(state);  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
     mpDebugFuzzFrame(state);  // debug_fuzz.cpp (MP_DEBUG_FUZZ)
+    mpDebugRidesFrame(state);  // debug_rides.cpp (MP_DEBUG_RIDES)
+    mpDebugTogetherFrame(state);  // debug_together.cpp (MP_DEBUG_TOGETHER)
+    mpDebugRowsFrame(state);  // debug_rows.cpp (MP_DEBUG_ROWS_...)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1460,6 +1470,8 @@ static void debugInput() {
     mpDebugFollowInput();  // debug_follow.cpp (MP_DEBUG_FOLLOW)
     mpDebugGatewayInput();  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
     mpDebugFuzzInput();  // debug_fuzz.cpp (MP_DEBUG_FUZZ)
+    mpDebugRidesInput();  // debug_rides.cpp (MP_DEBUG_RIDES)
+    mpDebugTogetherInput();  // debug_together.cpp (MP_DEBUG_TOGETHER)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

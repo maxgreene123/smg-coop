@@ -8,7 +8,8 @@
 # are shared (read-only) through junctions.
 #
 #   sh scripts/sandbox.sh NAME        create agents/NAME from the current main source
-#   sh scripts/sandbox.sh diff NAME   list the sandbox's source changes against main
+#   sh scripts/sandbox.sh diff NAME   the sandbox's own changes (against base/, the
+#                                     source it was made from)
 #   sh scripts/sandbox.sh remove NAME delete agents/NAME (never rm -rf a sandbox
 #                                     yourself: its junctions lead to shared folders)
 set -e
@@ -50,8 +51,17 @@ fi
 
 if [ "$1" = diff ]; then
 	box="$repo/agents/$2"
-	diff -ru "$repo/src" "$box/src" || true
-	diff -ru "$repo/include" "$box/include" || true
+	# Against the source the sandbox was made from (base/, kept since
+	# 2026-12-12): the agent's own changes, whatever main has done since.
+	# An older sandbox has no base/: against main as it is now.
+	if [ -d "$box/base" ]; then
+		for d in src include tests; do
+			(cd "$box" && diff -ru "base/$d" "$d") || true
+		done
+	else
+		diff -ru "$repo/src" "$box/src" || true
+		diff -ru "$repo/include" "$box/include" || true
+	fi
 	exit 0
 fi
 
@@ -61,6 +71,10 @@ box="$repo/agents/$name"
 [ ! -e "$box" ] || { echo "$box exists" >&2; exit 1; }
 mkdir -p "$box/build/smg1"
 cp -r "$repo/src" "$repo/include" "$repo/scripts" "$repo/tests" "$box/"  # (tests/: a round can run in a sandbox)
+# What the sandbox started from, for "diff" and for a three-way merge of
+# a file main has changed since (git merge-file MAIN BASE SANDBOX).
+mkdir -p "$box/base"
+cp -r "$repo/src" "$repo/include" "$repo/tests" "$box/base/"
 cp "$repo/PLAN.md" "$box/PLAN.main.md"
 cp -r "$repo/docs" "$repo/CLAUDE.md" "$box/"
 junction "$box/Petari" "$repo/Petari"

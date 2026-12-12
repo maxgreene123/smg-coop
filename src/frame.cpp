@@ -47,6 +47,7 @@ static void updateFrame(GameSystem* system) {
 #endif
     mpDebugFrame();
     mpSplitBeforeUpdate();
+    mpRidesFrame();
     system->update();
 }
 

@@ -42,7 +42,7 @@ The release starts in split mode Auto (since 2026-12-06; it was 60 fps). Debug b
 
 ## Build options (`-D NAME` or `-D NAME=VALUE`)
 
-`-D MP_DEBUG` turns the debug code on (`src/debug*.cpp`) and gives the build the larger code room (80 KB). Every debug build:
+`-D MP_DEBUG` turns the debug code on (`src/debug*.cpp`) and gives the build the larger code room (96 KB). Every debug build:
 - skips the Wii strap screen at boot;
 - logs both players' positions once a second, each cutscene's start and end, and player 2's state when it changes;
 - gives both players the spin (it is story-locked, and debug runs start with no save);
@@ -75,6 +75,10 @@ The header of `src/debug/debug.cpp` lists most options, and each `src/debug/debu
 | `MP_DEBUG_CIOS_MEM2` | A stress test only: MEM2's arena ends 2 MB lower, at 0x933E0000 (the layout of IOS 4 to 22). Not what a Wii running the game from USB Loader GX has: its IOS (the d2x bases 56 to 58, the disc's IOS33) ends MEM2 where Dolphin does. Even the unmodded game runs out of memory with it in Good Egg. | debug_memory.cpp |
 | `MP_DEBUG_LUIGI_SAVE` | The save is Luigi's (`MR::isPlayerLuigi` answers yes): player 1 plays Luigi, player 2 Mario. | debug.cpp |
 | `MP_DEBUG_NO_TUTORIAL` | The Star Ball and manta ray tutorials count as seen (debug runs have no save): the ball waits to be ridden, the ray starts at once. | debug.cpp |
+| `MP_DEBUG_RIDES` | In a Star Ball stage: each player is put on their own ball; each Wii Remote tilted in turn; both killed in turn (each respawns with their ball); Wii Remote 2 drops out (with `-D MP_DEBUG_PAD2_GONE=2100`); both balls get the goal's message. In a manta ray stage: player 1 rides, the race starts, player 2 comes back on their own ray; A held, Wii Remote 2 rolled; the drop-out (`-D MP_DEBUG_PAD2_GONE=1850`); player 2 killed (the miss, the restart). Lines `rides t=...` and `rays t=...`. With `-D MP_DEBUG_NO_TUTORIAL`. | debug_rides.cpp |
+| `MP_DEBUG_TOGETHER` | The setting "When close: One screen" is on from boot. t=1100 player 2 beside player 1; t=1300-1309 Wii Remote 2's D-pad left; t=2100 player 2 1600 above player 1. Lines `together t=N: split S one screen T, D apart` on every change. | debug_together.cpp |
+| `MP_DEBUG_ROWS_FORM=VTABLE` [`_ITEM=n`, `_X/_Y/_Z`, `_UP`, `_WHO`, `_OTHER=n`] | A player in a form (the item's number; `_OTHER`: the partner's) is put on the object with that vtable (a Bee flower, a leaking pipe) twice; lines with the object's nerve and the player's height, ground and form. `MP_DEBUG_ROWS_WATCH=VTABLE` [`_NEAR=d`] goes with any test: every second, each actor of that class near player 2 (place, dead, clipped, hidden, nerve). `MP_DEBUG_ROWS_LIVES`: the lives on every change. | debug_rows.cpp |
+| `MP_DEBUG_SHAKE` | A strong camera shake asked for as player 2 (t=1200), as player 1 (t=1300), by nobody (t=1400); lines `shake t=N: half 1 A, half 2 B` give each half's projection offset. With `-D MP_DEBUG_SPLIT=2`. | debug_camera.cpp |
 
 ### Scripted tests (one per build)
 `t` is `MpState::debug.stageFrames`: frames since player 2 exists in the stage.
@@ -250,7 +254,9 @@ A tour (`TOUR=N`) looks for what one stage leaves behind for the next: at a t be
 - `[mp] player 2 talks`: a conversation started as player 2's.
 - `[mp] player N lets go`: a parked or respawning player dropped what they held.
 - `[mp] talk director: second A prompt made (4328 bytes of heap)`: each stage with a talk director (the title stage too). `[mp] player N takes the talk director with A`: the player at the second prompt started their talk.
-- `[mp] player 2 rides along on player 1's ride`: player 1 got on a Star Ball or a manta ray; player 2 is parked until player 1 stands again.
+- `[mp] player 2 rides along on player 1's ride`: player 1 got on the manta ray outside its race; player 2 is parked until the race runs or player 1 stands again.
+- `[mp] player N's Star Ball comes along`, `[mp] player 2's manta ray comes along`: a respawned or returning player is put above their own ride, which is put at the partner's (rides.cpp).
+- `[mp] manta ray: player 2 down, the miss is player 1's too`: a fall in the manta ray's stage is the game's miss for both, as on a daredevil comet.
 - `[mp] player 2 aims a cannon`, `[mp] player 2 fires a cannon at (x y)`: player 2 in a cannon (debug builds only).
 - `[mp] player 2 shoots a star bit from (...) at (...)`, `[mp] star bit at (...) goes to player 2`: star bits for player 2.
 - `[mp] power-up music: kept / stops (p1 mode A, p2 mode B)` (debug): a form's music when one player leaves it.
@@ -318,6 +324,6 @@ Rules for agents and the merge steps: `CLAUDE.md`, "Parallel agents".
   - include `kamek.h` and `mp.hpp` first;
   - no mutable globals or statics (all state in `MpState`);
   - at most one hook per source line;
-  - the release build must stay under 0x10000 bytes (the build prints the size); debug builds have 0x14000.
+  - the release build must stay under 0x14000 bytes (the build prints the size); debug builds have 0x18000.
 - Mario's "up" is `getAirGravityVec()`, not `getGravityVec()`, which follows the floor's slope.
 - Commit only when the user asks.

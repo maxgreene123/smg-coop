@@ -57,18 +57,15 @@
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
-// Player 1 is in a cannon with split screen "Off", or on a ride a whole
-// stage is built around and has only one of (the Star Ball, the manta ray):
-// player 2 goes along, parked until player 1 stands again. In a cannon the
-// pair arrives together (player 2 uses a cannon alone otherwise, and plays
-// on beside player 1's while split: cannon.cpp). The stage rides are
-// told by the class of the object player 1 is bound to (US vtables): their
-// bind sensors share a type with vines and ropes. (Not on a pull star:
-// player 2 has their own beam, binds.cpp. Not in a bubble: every player
-// gets their own from the bubble maker.)
+// Player 1 is in a cannon with split screen "Off", or on the manta ray
+// outside its race (rides.cpp: the tutorial and the talks are built around
+// player 1; in the race player 2 has a ray of their own, as on the Star
+// Ball): player 2 goes along, parked until player 1 stands again. In a
+// cannon the pair arrives together (player 2 uses a cannon alone otherwise,
+// and plays on beside player 1's while split: cannon.cpp). (Not on a pull
+// star: player 2 has their own beam, binds.cpp. Not in a bubble: every
+// player gets their own from the bubble maker.)
 static bool isTravelling(const MarioActor* player) {
-    u32 vtable;
-
     if (!player->_934 || player->_924 == nullptr) {
         return false;
     }
@@ -77,9 +74,7 @@ static bool isTravelling(const MarioActor* player) {
         // player 2 would be left behind). Split, player 2 plays on.
         return mpState()->settings.splitScreen == SPLIT_OFF;
     }
-    vtable = *reinterpret_cast< const u32* >(player->_924->mHost);
-    return vtable == 0x805BC798 ||  // Tamakoro (Star Ball)
-           vtable == 0x805BBFEC;    // SurfRay (manta ray)
+    return mpRideCarriesBoth(player);
 }
 
 // Move a player, like MarioAccess::setTrans does for player 1.
@@ -120,7 +115,17 @@ void mpWarpBeside(MarioActor* actor, MarioActor* partner) {
 }
 
 static void unparkPlayer2(MarioActor* player2, MarioActor* player1) {
-    mpWarpBeside(player2, player1);
+    const LiveActor* ride = mpRideOnGround(player1);
+    TVec3f up = -(ride != nullptr ? ride->mGravity : player1->getAirGravityVec());
+    TVec3f spot = ride != nullptr ? ride->mPosition - up * 150.0f : player1->mPosition;
+
+    // (rides.cpp: in a Star Ball stage player 2's ball comes along, and
+    // player 2 lands on it.)
+    if (mpRideComesAlong(1, &spot, up)) {
+        mpWarpPlayer(player2, spot);
+    } else {
+        mpWarpBeside(player2, player1);
+    }
     player2->_482 = false;
     MR::validateHitSensors(player2);
     mpState()->player2Parked = false;
@@ -130,10 +135,13 @@ static void unparkPlayer2(MarioActor* player2, MarioActor* player1) {
 // Player 1 plays again (after the stage intro, travel, a cutscene): on the
 // ground or swimming (Kingfin is fought under water), shown (some bosses
 // keep player 1 hidden between two cutscenes), bound to nothing, not down,
-// no cutscene of any kind and no opening camera.
+// no cutscene of any kind and no opening camera. Or rolling along on their
+// Star Ball (rides.cpp: player 2 comes back onto their own).
 static bool isPlayer1Settled(MarioActor* player1) {
-    return (player1->getMovementStates()._1 || player1->IsMarioSwimming()) && !player1->_482 && !player1->_934 &&
-           player1->isEnableNerveChange() && !MR::isDemoActive() && !MR::isStageStateScenarioOpeningCamera();
+    return (mpRideOnGround(player1) != nullptr ||
+            (player1->getMovementStates()._1 || player1->IsMarioSwimming()) && !player1->_934) &&
+           !player1->_482 && player1->isEnableNerveChange() && !MR::isDemoActive() &&
+           !MR::isStageStateScenarioOpeningCamera();
 }
 
 // Before each of player 2's updates: false while player 2 waits (parked).
@@ -146,6 +154,9 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
         // player 1, or out of lives: park until back.
         if (!state->player2Parked) {
             mpParkPlayer2(player2);
+            if (isTravelling(player1)) {
+                mpLog("[mp] player 2 rides along on player 1's ride\n");
+            }
         }
         state->player1LandedFrames = 0;
         mpWarpPlayer(player2, player1->mPosition);
@@ -252,7 +263,9 @@ static void movePlayer(MarioActor* actor) {
             tryTeleport(player1, player2, 0);
             pushPlayersApart(player1, player2);
         }
+        state->player1Moving = true;  // split.cpp: its camera shakes are player 1's own
         actor->MarioActor::movement();
+        state->player1Moving = false;
         return;
     }
     if (actor != player2) {
@@ -409,6 +422,7 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->player1 = nullptr;
     state->pullBeam2 = nullptr;
     state->explainPlayer2 = nullptr;
+    mpRidesSceneEnd();
     // The stage's HUD goes with it (stages are torn down on a background
     // thread while frames still run: nothing may be left pointing into the
     // old stage; split.cpp looks its camera up each time).

@@ -4,7 +4,24 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. What each session found: `docs/history.md`.
 
-## Where we are (2026-12-11, session 9, on Windows)
+## Where we are (2026-12-12, session 10, on Windows)
+
+Session 10 (the user: "fully complete the project as much as you can ... everything ... that does for mario also for luigi"), not committed yet:
+
+- **Luigi has a Star Ball of his own** (`src/rides.cpp`): a second ball beside the stage's, his Wii Remote's tilt, a respawn brings his ball along, the first ball at the goal lets the star out (`r04`).
+- **Luigi has a manta ray of his own while the race runs**; before and after it he rides along as before. A fall restarts the race for both (`r06b`). The race's time shows in each half.
+- **A camera shake of a player's own shakes that player's half only** (`y-shake`).
+- **New setting "When close: One screen"** (off by default): one picture while the two are together, split when apart (`y-together`).
+- **Player 2's life meter hides and shows like player 1's** (it stayed on screen after the pause menu closed: `docs/WIP.md` row 61, closed). Mario's camera equals the game's at 30 fps too (`y-follow30`, `y-follow-slow`).
+- **Wii Remote 2's speaker and rumble** get player 2's sounds and a Hungry Luma's feed (not hearable in Dolphin).
+- **Code room: 80 KB for the release** (was 64 KB), 96 KB for debug builds.
+- **Every boss fight runs to its end with Luigi attacking and taking the star**, Grand Stars included (`tests/fights.txt`). Two faults fixed on the way: a death loop on Bowser 3's planets (a respawn at a spot left far behind) and a hang at Fiery Dino Piranha (a cutscene held back while Mario was burnt elsewhere).
+- **The untested rows are tested** (springs, coconuts, the Bee flower, the leaking pipe, 2D sections, the turning beam, signs, the split line, the bomb game: ten new tests). Three faults fixed: Luigi upside down in a 2D section, an electric death costing two lives, the bomb game's cutscene never ending when Luigi starts it far from Mario.
+- **Open, found today:** Matter Splatter's picture with the players far apart (`docs/WIP.md` row 65).
+- **Numbers (2026-12-12, 10:40), all on the committed code:** release code 66.9 KB of 80 KB (0x10BA0), SHA-1 of `build/main.dol` `824e058e7f98ed575f5af84661aea3595371fb8b`; with `MP_PROFILE` and `MP_DIAG` 69.3 KB (0x11500). 361 hooks, the 9 known flagged sites. The round (10:22): 121 tests, `PASS 123, FAIL 0`, 0 error lines but the hang test's own. The 12 boss fights of `tests/fights.txt` (10:37): all pass; the airship's run logs its 15 known error lines in the Observatory after the Grand Star, the game's own without a save. Before the last three small changes (the Hungry Luma's depth check, the balloon's beak, test fixes): the round with Auto fallen back to 30 fps (`MP_DEBUG_SLOW`): all pass but `x-default`, which checks the 60 fps start; Wii-like settings (interpreter, MMU, dirty memory): the 20 new and changed tests (rides, shake, one screen, the ten row tests, the regression, the pit and talk-drop tests), then the 14 pointer, feed, capsule, pull star and star bit tests with the regression, 0 error lines (the whole round was last run that way on 2026-12-11); random play, 0 errors: the five ride stages (seed 3), three tours of ten stages and twelve galaxies (seed 8). Summaries in `build/session10/` (not in git).
+- **Committed and pushed on 2026-12-12** (the commit after a147f29 on `main`). The Wii image built from it: see "The Wii image" below.
+
+Session 9 (2026-12-11), committed as a147f29:
 
 - **The Wii's crash is not found for sure** (`docs/WIP.md` row 57). Three crashes so far, all with the old image (7b482e9), all as a cutscene or a load ends and the screen splits. The Wii has to say where: the image with the crash screen and the hang detector has not been on it yet.
 - **One crash a Wii shows and Dolphin does not is found and fixed.** A talk Luigi started that ended without him (Wii Remote 2 or its Nunchuk lost in the middle, Mario closes the talk) made the mod end Mario's talk state twice: a write through a null pointer. Dolphin plays on after it; with its MMU on, as on a Wii, the crash screen comes. Found by random play with Wii Remote 2 dropping out; scripted as `m-talk-drop`. A candidate for the Wii's crashes only if a talk of Luigi's was running then, which the reports do not say.
@@ -17,7 +34,7 @@ This file says where we are and what is next. The main session owns it. What eac
 - **New tools:** random play with rule checks, drop-outs of Wii Remote 2 at random moments and tours through galaxies (`sh scripts/fuzz.sh`, `docs/testing.md`); the round under Wii-like settings (`SCALE`, `EXTRA_C`, `EXTRA_D` of `tests/round.sh`).
 - **Taken out:** 12 A/B switches of proven fixes, the call-site counter, the first research notes, the voice design, the gaps list (folded into `WIP.md` and `features.md`).
 - **Numbers:** release code 60.8 KB of 64 KB (0xED60), SHA-1 of `build/main.dol` `c6b4c2cfa5f6c4ee0fb9b2246517619e644952de` (the pair a build on any system must reproduce: this source, that SHA-1); with `MP_PROFILE` and `MP_DIAG` 63.2 KB (0xF6C0). 342 hooks, the 9 known flagged sites. The round on the final code: 101 tests, all pass (`PASS 102, FAIL 0, NONE 0`), 0 error lines but the hang test's own. The round under Wii-like settings: all 98 tests of the morning pass (before the day's last fixes; the three new tests not run that way). Random play, 0 errors on the fixed code: 44 galaxies with seeds 1, 2 and 5; 50 runs with Wii Remote 2 dropping out at random moments (seeds 6 and 7, all 44 galaxies, some second and third scenarios); 17 tours of 8 to 16 galaxies; a new game's opening three times, the Gateway's story four times. Summaries in `build/session9/` (not in git).
-- **The Wii images are behind the code.** The test image in `out/` (source 8cff581, `MP_PROFILE` and `MP_DIAG`) has the crash screen and the hang detector, but none of the fixes since (Luigi's own camera, the bunnies, today's). Build a new one when the user asks: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG`.
+- **The Wii image is a147f29's (session 9).** The test image in `out/` is built from a147f29 with `MP_PROFILE` and `MP_DIAG` (2026-12-12, 63.2 KB): crash screen, hang detector and every fix up to that commit. Its map for reading a crash screen: `out/maps/mod-a147f29-profile-diag.map` (`python -I scripts/where.py --map out/maps/mod-a147f29-profile-diag.map ADDRESS...`). The user's standing instruction since 2026-12-12: after each push of new code, build the image again (`python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG`, never while a Dolphin has it open) and save its map the same way.
 
 ## Next steps
 
@@ -27,8 +44,8 @@ This file says where we are and what is next. The main session owns it. What eac
 | 2 | Real-Wii checks: `docs/WIP.md`, "Real Wii checks", in the order of `docs/wii-first-session.md` | user |
 | 3 | Ask the user about Mario's camera once the camera fixes are on the Wii (row 59); decide with the user whether the image gets its own save (row 58) | main session |
 | 4 | Untested in the harness: Bomb Boo throw, bomb timer, boss defeats, events in Luigi's talks, letters and storybook from Wii Remote 2, Grand Star, lost races (`docs/WIP.md` rows 13, 14, 17, 20, 21, 38) | main session or user |
-| 5 | Code room: 60.8 KB of 64 KB (release); 63.2 KB with `MP_PROFILE` and `MP_DIAG` | watch |
-| 6 | The round under Wii-like settings again after larger changes (about four hours: `docs/testing.md`, "Wii-like runs"; in a sandbox it runs beside other work). Last whole run: 2026-12-11, 98 tests, all pass | main session |
+| 5 | Code room: 66.9 KB of 80 KB (release); 69.3 KB with `MP_PROFILE` and `MP_DIAG` | watch |
+| 6 | The round under Wii-like settings again after larger changes (about four hours: `docs/testing.md`, "Wii-like runs"; in a sandbox it runs beside other work). Last whole run: 2026-12-11, 98 tests, all pass; 2026-12-12: the 20 new and changed tests, then the 14 pointer and feed tests on the final code, all pass. Also the boss fights (`tests/fights.txt`) that way once | main session |
 | 7 | More random play: other seeds and scenarios, tours, the story paths (`EXTRA_D` of `sh scripts/fuzz.sh`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
 
 Each task in detail, with how to test it: `docs/WIP.md`.

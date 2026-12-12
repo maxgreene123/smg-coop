@@ -203,6 +203,9 @@ static void holdCenterAt(MarioActor* who, const TVec3f& center) {
     feet -= who->_2A0;
     feet += who->mPosition;
     mpWarpPlayer(who, feet);
+    // (A player on moving ground is carried back to it otherwise: the
+    // BeamGoRound planet turns, and player 2 stayed 1000 off the beam.)
+    who->getMario()->invalidateRelativePosition();
 }
 
 // MR::calcUpVec reads the model's base matrix: actors without a model (the

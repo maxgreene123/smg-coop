@@ -9,12 +9,13 @@ No game files here. Bring your own disc image.
 - **Luigi plays.** Second full character in every stage. Flies in with Mario at stage start.
 - **Split screen.** Off, 30 fps, 60 fps or Auto (the default: 60 fps, dropping to 30 for a while when frames run late). Full screen in cutscenes. Water glow (bloom) in each half.
 - **Own HUD each.** Life meter, lives counter, air meter. Coins, star bits and stars shared, shown in each half.
+- **One screen when close (setting, off by default).** With "When close: One screen" the picture is whole while the two are together and splits when they are not.
 - **Respawn at partner.** A death costs that player one life. Player returns above where partner last stood. Luigi out of lives sits out the stage.
 - **Solid players.** Mario and Luigi push each other. No walking through.
 - **Enemies see both.** Enemies, bosses and hazards go for the nearer player.
 - **Stage objects react to both.** Switches, collapsing tiles, invisible walls, black holes, power-ups.
 - **Each player rides alone.** Launch stars, sling stars, sling pods, pipes, poles, swings, vines, ropes, warp pads, bubbles: Mario and Luigi each use them on their own. One player per object at a time. Luigi carries shells and Bob-ombs too.
-- **Star Ball and manta ray.** Mario rides; Luigi rides along and reappears beside Mario. A fall restarts the stage, as in the game.
+- **Star Ball and manta ray.** Each player has a Star Ball of their own (tilt, jump and rumble on their own Wii Remote); a player who falls comes back with their ball at the partner's. In the manta ray's race Luigi has a ray of his own beside Mario's; before and after the race he rides along with Mario. A fall from a ray restarts the race, as in the game.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt. Either player walking up to a character starts its event (the Gateway bunnies' chase, Rosalina there).
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
@@ -53,6 +54,7 @@ Settings (D-pad up/down picks, left/right changes):
 | Split screen | Off / 30 fps / 60 fps / Auto (default) |
 | Player 2 | Off / On |
 | Respawn | Lose a life / At partner |
+| When close | Stay split (default) / One screen: the two share Mario's picture while they are close together and Luigi is in it; the screen splits when they move apart or Luigi turns his camera |
 
 60 fps draws the scene twice per frame. Auto, the default: 60 fps until three frames run late close together, then 30 fps for ten seconds. Game still slow in a heavy galaxy? Pick 30 fps.
 
@@ -89,7 +91,7 @@ Disc ID is RMGEMP (how loaders list it). **The save data is the original game's*
 
 - Luigi has no voice of his own, by decision: he speaks with the save character's voice (Mario's), and his talks show their dialogue boxes like Mario's. (A second voice does not fit the game's audio memory in most stages.)
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
-- Star Ball and manta ray are Mario's: Luigi cannot ride them himself.
+- The manta ray's tutorial and the talks around its race are Mario's: Luigi gets his own ray once the race runs.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
 - Untested for Luigi: coconuts and springs. Never run: the rules of races with two players.
 - The scenario select and the galaxy map take Wii Remote 2's pointer too, but that is untested (it needs a save).

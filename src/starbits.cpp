@@ -43,6 +43,7 @@
 #include "Game/Screen/StarPointerTarget.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/GamePadUtil.hpp"
+#include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
@@ -217,44 +218,52 @@ kmWritePointer(0x8058F518, shooterControl);
 // Wii Remote 2's pointer is on the Luma. Not the game's question
 // (MR::isStarPointerPointing2P): that one says no while a Luma's meter
 // shows (the pointer's "star bit target" mode counts Wii Remote 2's
-// pointer out), and it checks the depth under the pointer, which is the
-// fed bits' on their way (the game drops that check for Wii Remote 1 while
-// the Luma eats). The Luma's pointer target is asked itself, through the
-// camera of the half the pointer is in, without the depth.
-static bool pointer2OnLuma(const LiveActor* luma) {
+// pointer out). The Luma's pointer target is asked itself, through the
+// camera of the half the pointer is in. The depth under the pointer is
+// checked as for Wii Remote 1: not while the Luma eats (it is the fed
+// bits' on their way then), otherwise yes (a Luma behind a wall or a hill
+// is not fed).
+static bool pointer2OnLuma(const LiveActor* luma, bool eating) {
     const StarPointerController* controller = &StarPointerFunction::getStarPointerDirector()->mControllers[1];
+    f32 depth = NO_DEPTH;
     bool other, pointed;
 
     if (luma->mStarPointerTarget == nullptr || !controller->isInScreen()) {
         return false;
     }
+    if (!eating) {
+        if (!mpPointer2DepthRead()) {
+            return false;
+        }
+        depth = controller->getViewDistZ();
+    }
     other = mpPointerHalf(1) != mpState()->split.pointerHalf;
     if (other) {
         mpPointerCamera(1);
     }
-    pointed = luma->mStarPointerTarget->isPointing(controller->mPastInfo.mPos, NO_DEPTH, POINTER_RADIUS);
+    pointed = luma->mStarPointerTarget->isPointing(controller->mPastInfo.mPos, depth, POINTER_RADIUS);
     if (other) {
         mpPointerCamera(0);
     }
     return pointed;
 }
 
-static bool lumaPointed(const LiveActor* luma, bool player1Points) {
+static bool lumaPointed(const LiveActor* luma, bool player1Points, bool eating) {
     MpState* state = mpState();
 
-    state->feedPlayer2 = !player1Points && mpActivePlayer2() != nullptr && pointer2OnLuma(luma);
+    state->feedPlayer2 = !player1Points && mpActivePlayer2() != nullptr && pointer2OnLuma(luma, eating);
     return player1Points || state->feedPlayer2;
 }
 
 // Replaces TicoFat::updatePointing's call of
 // MR::isStarPointerPointing1PWithoutCheckZ (while eating)...
 static bool lumaPointedEating(const LiveActor* luma, const char* strength, bool touch, bool noShoot) {
-    return lumaPointed(luma, MR::isStarPointerPointing1PWithoutCheckZ(luma, strength, touch, noShoot));
+    return lumaPointed(luma, MR::isStarPointerPointing1PWithoutCheckZ(luma, strength, touch, noShoot), true);
 }
 
 // ... and of MR::isStarPointerPointing (otherwise).
 static bool lumaPointedWaiting(const LiveActor* luma, s32 channel, bool touch, const char* strength) {
-    return lumaPointed(luma, MR::isStarPointerPointing(luma, channel, touch, strength));
+    return lumaPointed(luma, MR::isStarPointerPointing(luma, channel, touch, strength), false);
 }
 
 kmCall(0x802908B4, lumaPointedEating);
@@ -277,12 +286,17 @@ kmCall(0x8028FD7C, feederButtonB);
 static bool giftFromFeeder(HitSensor* mouth, u32 count) {
     MpState* state = mpState();
     bool view = state->feedPlayer2 && mpPointerHalf(1) == 1 && !state->split.p2ViewSet;
+    bool context = state->p2Context;
     bool given;
 
     if (view) {
         mpUsePlayer2View();
     }
+    // (The feed's sound comes from the feeder's Wii Remote: input.cpp sends
+    // the speaker sounds of player 2's context to Wii Remote 2.)
+    state->p2Context = context || state->feedPlayer2;
     given = MR::giftStarPieceToTarget(mouth, count);
+    state->p2Context = context;
     if (view) {
         mpUsePlayer1View();
     }
@@ -291,3 +305,13 @@ static bool giftFromFeeder(HitSensor* mouth, u32 count) {
 
 kmCall(0x80290270, giftFromFeeder);  // TicoFat::shootStarPiece
 kmCall(0x80291BA8, giftFromFeeder);  // TicoGalaxy::shootStarPiece
+
+// Replaces the Hungry Lumas' calls of MR::tryRumblePadVeryWeak(this, 0) (a
+// bit leaves for the Luma, a bit arrives): the Wii Remote that feeds.
+static bool rumbleFeeder(const void* luma, s32) {
+    return MR::tryRumblePadVeryWeak(luma, mpState()->feedPlayer2 ? 1 : 0);
+}
+
+kmCall(0x80290290, rumbleFeeder);  // TicoFat::shootStarPiece
+kmCall(0x80290328, rumbleFeeder);  // TicoFat::receiveStarPiece
+kmCall(0x80291BC8, rumbleFeeder);  // TicoGalaxy::shootStarPiece

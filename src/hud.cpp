@@ -10,8 +10,9 @@
  * (split.cpp): player 1's meter moves left by half the screen, into player
  * 1's half; player 2's stays at the top right, in player 2's half. Without
  * split screen, player 2's meter sits left of player 1's. Like the game's
- * own meter, player 2's hides while player 2 moves and shows once they
- * stand still.
+ * own meter, player 2's hides while player 2 moves (or presses anything)
+ * and shows once they have stood still for a second, by the game's own
+ * rule.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -25,12 +26,14 @@
 #include "Game/Screen/MarioSubMeter.hpp"
 #include "Game/Screen/MeterLayout.hpp"
 #include "Game/Screen/SubMeterLayout.hpp"
+#include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include <nw4r/lyt/pane.h>
 
 #define METER2_BESIDE (-130.0f)   // player 2's meter, left of player 1's (no split screen)
-#define STOPPED_SPEED 2.0f        // units/frame below which a player counts as standing
-#define STOPPED_FRAMES 10
+#define STOPPED_FRAMES 60         // a player counts as standing after this long without input (the game's cJudgeNotMovingFrame)
 
 // Replaces GameSceneLayoutHolder's constructor's NameObj::initWithoutIter
 // call for its MarioMeter: initialise it, then create player 2's.
@@ -164,23 +167,27 @@ void mpHudFrame() {
         hud->lastLife = life;
     }
 
-    // Moving or standing still, from player 2's movement since last frame;
-    // the meter fades a step per call, so tell it every frame.
+    // Moving or standing still, by the game's own rule for player 1's
+    // meter (CounterLayoutController::isPlayerMoving: in the air, or any
+    // stick, button or shake of the player's Wii Remote), asked with
+    // player 2 as the player: both meters hide and show alike. The meter
+    // fades a step per call, so tell it every frame.
     {
-        f32 dx = player2->mPosition.x - hud->lastPos[0];
-        f32 dy = player2->mPosition.y - hud->lastPos[1];
-        f32 dz = player2->mPosition.z - hud->lastPos[2];
-        bool moving = dx * dx + dy * dy + dz * dz > STOPPED_SPEED * STOPPED_SPEED;
+        MpPlayerScope saved;
+        bool moving;
 
-        hud->lastPos[0] = player2->mPosition.x;
-        hud->lastPos[1] = player2->mPosition.y;
-        hud->lastPos[2] = player2->mPosition.z;
+        mpEnterPlayer2(&saved);
+        moving = !MR::isPlayerElementModeHopper() && !MR::isPlayerElementModeTeresa() && !MR::isPlayerSwimming() &&
+                 !MR::isOnGroundPlayer() ||
+                 !MR::isNearZero(MR::getSubPadStickX(0)) || !MR::isNearZero(MR::getSubPadStickY(0)) ||
+                 MR::testPadButtonAnyWithoutHome(0) || MR::isCorePadSwing(0) || MR::isSubPadSwing(0);
+        mpLeavePlayer2(&saved);
         if (moving) {
             hud->stillFrames = 0;
-        } else if (hud->stillFrames < STOPPED_FRAMES) {
+        } else if (hud->stillFrames <= STOPPED_FRAMES) {
             hud->stillFrames++;
         }
-        if (hud->stillFrames >= STOPPED_FRAMES) {
+        if (hud->stillFrames > STOPPED_FRAMES) {
             hud->meter2->requestPlayerStopped();
         } else {
             hud->meter2->requestPlayerMoving();

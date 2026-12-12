@@ -50,6 +50,8 @@ TOUR=1500 STAGES=10 SEED=2 sh scripts/fuzz.sh EggStarGalaxy  # random play throu
 sh tests/round.sh [LIST [NAMES]]                          # every test of tests/round.txt (or those whose name matches NAMES): build, run, log to build/round/
 sh tests/judge.sh                                         # PASS, FAIL or NONE per test of the round, by its log lines
 SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh   # the round as a Wii's CPU sees it (about 4 hours; docs/testing.md, "Wii-like runs")
+EXTRA_D='-D MP_DEBUG_SLOW' sh tests/round.sh             # the round with Auto fallen back to the 30 fps split, as on a slow Wii (x-default fails by design)
+sh tests/round.sh tests/fights.txt [NAME]                # the boss fights to their ends (about 25 minutes for all twelve)
 python -I scripts/check_hooks.py --all                    # every hook against the untouched main.dol (9 known flagged sites)
 python -I scripts/where.py ADDRESS...                     # the function at each address of a crash screen (mod: build/mod.map of that very build)
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
@@ -71,7 +73,7 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB for release. Build prints the size. Release is at 60.8 KB (0xED60); 63.2 KB (0xF6C0) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- Code limit 80 KB for release (0x14000; it was 64 KB until 2026-12-12). Build prints the size. Release is at 66.9 KB (0x10BA0); 69.3 KB (0x11500) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 96 KB (own layout in `include/mp.hpp`).
 - A log line of the mod itself (not of a test): `mpLog(...)`, not `OSReport`. Release builds compile it to nothing (1 KB saved); `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds log. Inside `#ifdef MP_DEBUG`: `OSReport`.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
@@ -90,13 +92,13 @@ Main session plans, merges, owns `PLAN.md`. One sandbox per agent that builds or
 
 ```sh
 sh scripts/sandbox.sh NAME          # agents/NAME: own src, build, test disc, Dolphin profile
-sh scripts/sandbox.sh diff NAME     # its source changes against main
+sh scripts/sandbox.sh diff NAME     # its own changes (against base/: the source it was made from)
 sh scripts/sandbox.sh remove NAME
 sh scripts/agent-watch.sh 12 NAME   # prints a line when a sandbox goes quiet for 12 minutes
 ```
 
 Agent report must give: changed files, each hook (address, what it replaces), new `MpState` fields, code size, exact build and run commands, expected and actual `[mp]` lines, error count, what stayed untested.
 
-Merge: review the diff, check hook clashes and code size, apply to main, build, run the regression plus the agent's own test, update `PLAN.md` and the docs (`docs/README.md`, "Which file to update"), remove the sandbox.
+Merge: review the diff, check hook clashes and code size, apply to main (a file main has changed since: `git merge-file src/F agents/NAME/base/src/F agents/NAME/src/F`), build, run the regression plus the agent's own test, update `PLAN.md` and the docs (`docs/README.md`, "Which file to update"), remove the sandbox.
 
 A sandbox's `docs/`, `tests/` and `PLAN.main.md` (a copy of `PLAN.md`) are copies from when the sandbox was made: the main folder's are the ones kept up to date.

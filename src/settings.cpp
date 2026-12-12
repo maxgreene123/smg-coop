@@ -32,6 +32,7 @@ static const Setting sSettings[] = {
     { L"Split screen", { L"Off", L"30 fps", L"60 fps", L"Auto" }, 4, offsetof(MpSettings, splitScreen) },
     { L"Player 2", { L"Off", L"On" }, 2, offsetof(MpSettings, player2) },
     { L"Respawn", { L"Lose a life", L"At partner" }, 2, offsetof(MpSettings, respawnAtPartner) },
+    { L"When close", { L"Stay split", L"One screen" }, 2, offsetof(MpSettings, together) },
 };
 
 #define SETTING_COUNT (sizeof(sSettings) / sizeof(sSettings[0]))

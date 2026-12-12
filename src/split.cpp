@@ -123,6 +123,7 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_TARGET_FOLLOW_V 0.15f  // ... and, more calmly, up and down (jumps)
 #define P2_UP_FOLLOW 0.15f        // "up" turns towards a new gravity
 #define P2_CUT_DISTANCE 1500.0f   // player 2 moved this far at once (teleport, respawn): cut
+#define P2_SETTLE_FRAMES 30       // ... and for this long after, a new gravity is the place's, not a flip
 #define P2_WALL_GAP 40.0f         // the camera stops this far in front of a wall
 #define P2_WALL_RETURN 0.08f      // pulled in by a wall: back out this fraction per frame
 #define P2_PULL_MIN 0.05f
@@ -214,6 +215,96 @@ static void setFovy(CameraContext* context, f32* fovy, s32 set) {
     }
 }
 
+/* --- camera shakes ------------------------------------------------------- */
+
+/* The game's camera shake is an offset in the projection, so it showed in
+ * both halves whoever caused it: player 2's ground pound shook player 1's
+ * picture. A shake asked for by a player's own update (a ground pound, a
+ * hard landing, a hit taken), or by code that acts for player 2 (a message
+ * or collision of theirs, the object they ride), is that player's own: it
+ * runs here, as the game's single shake does (CameraShakePatternSingly: 25
+ * frames, two swings that die away), and is added to the projection of
+ * that player's half only. Everything else (a boss's stomp, an earthquake)
+ * stays the game's, in both halves. Only while the screen is split.
+ */
+#define SHAKE_FRAMES 25                  // CameraShakePatternSingly's length
+#define SHAKE_TO_SCREEN (30.0f / 456.0f)  // CameraShaker::adjustOffsetToScreen, for the game's 456 rows
+
+// A player's own shake now, as a projection offset.
+static f32 ownShakeOffset(const MpState* state, s32 index) {
+    f32 left = static_cast< f32 >(SHAKE_FRAMES - state->ownShakeFrame[index]) / SHAKE_FRAMES;
+
+    if (state->ownShake[index] == 0.0f) {
+        return 0.0f;
+    }
+    return state->ownShake[index] * MR::sin(MR::pi() * 4.0f * left) * MR::sin(MR::pi() * 0.5f * left) * SHAKE_TO_SCREEN;
+}
+
+// The CameraContext's projection gets the shake of the half of that player
+// (0: player 1, 1: player 2): the world's and the player's own.
+static void setShake(CameraContext* context, s32 index) {
+    const MpState* state = mpState();
+    f32 y = state->worldShake + ownShakeOffset(state, index);
+
+    if (context->mShakeOffset.y != y) {
+        context->mShakeOffset.y = y;
+        context->updateProjectionMtx();
+    }
+#ifdef MP_DEBUG_SHAKE
+    mpState()->debug.shakeSeen[index] = y;
+#endif
+}
+
+// CameraShaker::shakeVertical's first instruction (overwritten below), then
+// the rest of it.
+static asm void shakeVerticalOriginal(register void* shaker, register s32 power) {
+    nofralloc
+    stwu r1, -16(r1)
+    lis r12, 0x800A
+    ori r12, r12, 0xD820  // CameraShaker::shakeVertical + 4
+    mtctr r12
+    bctr
+}
+
+// Replaces CameraShaker::shakeVertical (every single camera shake, by its
+// strength 0 to 6): a player's own goes to that player's half.
+static void shakeVertical(void* shaker, s32 power) {
+    // (CameraShaker::createSinglyVerticalTask's strengths.)
+    static const f32 strength[7] = { 0.08f, 0.2f, 0.5f, 1.0f, 3.0f, 6.0f, 9.0f };
+    MpState* state = mpState();
+    s32 index = state->p2Context ? 1 : state->player1Moving ? 0 : -1;
+
+    if (index < 0 || !state->split.active || state->player2Parked) {
+        shakeVerticalOriginal(shaker, power);
+        return;
+    }
+    // (A weaker shake does not cut a stronger one short.)
+    if (strength[power] >= state->ownShake[index]) {
+        state->ownShake[index] = strength[power];
+        state->ownShakeFrame[index] = 0;
+    }
+}
+
+kmBranch(0x800AD81C, shakeVertical);
+
+// Replaces CameraShaker::setOffset's call of MR::setShakeOffset (once a
+// frame, the game's shake for the projection): kept as the world's, and the
+// players' own shakes grow a frame older.
+static void setShakeOffset(f32 x, f32 y) {
+    MpState* state = mpState();
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        if (state->ownShake[i] != 0.0f && ++state->ownShakeFrame[i] >= SHAKE_FRAMES) {
+            state->ownShake[i] = 0.0f;
+        }
+    }
+    state->worldShake = y;
+    MR::setShakeOffset(x, y + ownShakeOffset(state, 0));
+}
+
+kmCall(0x800ADC9C, setShakeOffset);
+
 void mpUsePlayer2View() {
     MpSplit* split = &mpState()->split;
     CameraContext* context;
@@ -230,6 +321,7 @@ void mpUsePlayer2View() {
     split->p2ViewSet = true;
     // ... and player 2's field of view (cannon.cpp: a cannon's aim).
     setFovy(context, mpState()->cannonFovy, 0);
+    setShake(context, 1);
 }
 
 void mpUsePlayer1View() {
@@ -243,6 +335,7 @@ void mpUsePlayer1View() {
     if (context != nullptr) {
         setView(context, split->p1View);
         setFovy(context, mpState()->cannonFovy, 1);
+        setShake(context, 0);
     }
     split->p2ViewSet = false;
 }
@@ -660,12 +753,27 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             levelForward(normal, up);
         }
     }
+    if (!cut) {
+        delta[0] = position[0] - split->p2Target[0];
+        delta[1] = position[1] - split->p2Target[1];
+        delta[2] = position[2] - split->p2Target[2];
+        cut = dot(delta, delta) > P2_CUT_DISTANCE * P2_CUT_DISTANCE;
+    }
+    if (cut) {
+        split->p2SinceCut = 0;
+    } else if (split->p2SinceCut < 255) {
+        split->p2SinceCut++;
+    }
     if (plane) {
         // From the side player 1's camera is on, with its "up", if that
         // looks along the normal too (the game's 2D camera: the two
         // pictures match); else from the side this camera is on already,
         // and "up" does not turn over when gravity flips (walking on the
-        // ceiling: the game's camera does not turn with it either).
+        // ceiling: the game's camera does not turn with it either). Not
+        // on coming into the section, nor in the first frames after a cut
+        // (a respawn or a put into it: gravity follows a frame later): the
+        // old "up" is another place's, and kept it showed player 2 upside
+        // down (Melty Molten's round 2D planet).
         f32 p1Forward[3];
         f32 side;
         // ... and only with player 1 in the same 2D section: in a plane
@@ -687,8 +795,12 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             up[2] = context->mViewInv.mMtx[2][1];
         } else {
             side = dot(split->p2Forward, normal);
-            if (split->p2CameraValid && dot(up, split->p2Up) < -0.5f) {
-                copy(up, split->p2Up);
+            if (dot(up, split->p2Up) < -0.5f) {
+                if (split->p2Plane && split->p2SinceCut > P2_SETTLE_FRAMES) {
+                    copy(up, split->p2Up);  // gravity flipped in the section: keep
+                } else {
+                    copy(split->p2Up, up);  // just in it: its "up" at once (easing, the rule above would hold the old)
+                }
             }
         }
         if (side < 0.0f) {
@@ -696,12 +808,6 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             normal[1] = -normal[1];
             normal[2] = -normal[2];
         }
-    }
-    if (!cut) {
-        delta[0] = position[0] - split->p2Target[0];
-        delta[1] = position[1] - split->p2Target[1];
-        delta[2] = position[2] - split->p2Target[2];
-        cut = dot(delta, delta) > P2_CUT_DISTANCE * P2_CUT_DISTANCE;
     }
     if (cut) {
         copy(split->p2Up, up);
@@ -921,6 +1027,78 @@ static bool autoEveryFrame(MpSplit* split) {
     return true;
 }
 
+/* Setting "When close: One screen". The two players share player 1's
+ * picture (the game's camera, full screen, as with split screen "Off")
+ * while they are close together and player 2 is in that picture, and the
+ * screen splits when they are not:
+ *   - one screen after TOGETHER_FRAMES closer than TOGETHER_NEAR with
+ *     player 2 inside the picture (a margin from its edges);
+ *   - split again at once beyond TOGETHER_FAR, or after
+ *     TOGETHER_OUT_FRAMES with player 2 out of the picture;
+ *   - split for OWN_VIEW_FRAMES after player 2 turns their camera (D-pad,
+ *     C): they ask for their own view;
+ *   - always split where a player's view is their own business: a cannon
+ *     (either player's), player 2's first-person view, a talk.
+ * One picture is also half the drawing: on a Wii the 60 fps come back.
+ */
+#define TOGETHER_NEAR 700.0f
+#define TOGETHER_FAR 1100.0f
+#define TOGETHER_FRAMES 45
+#define TOGETHER_OUT_FRAMES 20
+#define TOGETHER_MARGIN 0.85f  // of the picture's half width and height
+#define OWN_VIEW_FRAMES 600
+
+// The point is inside player 1's whole-screen picture (the CameraContext
+// holds player 1's view; its aspect is a half's while split).
+static bool isInPicture(const CameraContext* context, const TVec3f& point, bool split) {
+    const f32(*m)[4] = reinterpret_cast< const f32(*)[4] >(&context->mView);
+    f32 x = m[0][0] * point.x + m[0][1] * point.y + m[0][2] * point.z + m[0][3];
+    f32 y = m[1][0] * point.x + m[1][1] * point.y + m[1][2] * point.z + m[1][3];
+    f32 depth = -(m[2][0] * point.x + m[2][1] * point.y + m[2][2] * point.z + m[2][3]);
+    f32 reach = depth * MR::tanDegree(context->mFovy * 0.5f) * TOGETHER_MARGIN;
+    f32 aspect = context->getAspect() * (split ? 2.0f : 1.0f);
+
+    return depth > 100.0f && y < reach && y > -reach && x < reach * aspect && x > -reach * aspect;
+}
+
+static bool isTogether(MpState* state, const MarioActor* player2, const CameraContext* context, bool wasSplit) {
+    MpSplit* split = &state->split;
+    const MarioActor* player1 = state->player1;
+    f32 distance2;
+    bool seen;
+
+    if ((mpPadHold(1) & (KPAD_LEFT | KPAD_RIGHT | KPAD_UP)) || (mpPadTrigger(1) & KPAD_C)) {
+        split->ownViewFrames = OWN_VIEW_FRAMES;
+    } else if (split->ownViewFrames != 0) {
+        split->ownViewFrames--;
+    }
+    if (!state->settings.together || state->settings.splitScreen == SPLIT_OFF || player1 == nullptr ||
+        split->ownViewFrames != 0 || mpInCannon(player2) || mpInCannon(player1) || state->talkBusy ||
+        state->p2FirstPerson) {
+        split->together = false;
+        split->togetherFrames = 0;
+        return false;
+    }
+    distance2 = player1->mPosition.squared(player2->mPosition);
+    seen = isInPicture(context, player2->mPosition, wasSplit);
+    if (split->together) {
+        if (distance2 > TOGETHER_FAR * TOGETHER_FAR || !seen && ++split->togetherFrames > TOGETHER_OUT_FRAMES) {
+            split->together = false;
+            split->togetherFrames = 0;
+        } else if (seen) {
+            split->togetherFrames = 0;
+        }
+    } else if (distance2 < TOGETHER_NEAR * TOGETHER_NEAR && seen) {
+        if (++split->togetherFrames >= TOGETHER_FRAMES) {
+            split->together = true;
+            split->togetherFrames = 0;
+        }
+    } else {
+        split->togetherFrames = 0;
+    }
+    return split->together;
+}
+
 // Decide whether the next frame is split, and which half it draws.
 void mpSplitBeforeCalcAnim() {
     MpState* state = mpState();
@@ -938,6 +1116,9 @@ void mpSplitBeforeCalcAnim() {
     split->active = (state->settings.splitScreen != SPLIT_OFF || mpInCannon(player2)) && player2 != nullptr &&
                     context != nullptr && (!MR::isDemoActive() || mpSplitInCutscene()) &&
                     !GameSceneFunction::isExecStageClearDemo();
+    if (split->active && isTogether(state, player2, context, wasActive)) {
+        split->active = false;
+    }
     if (!wasActive) {
         // SPLIT_AUTO: count from now, not from before the cutscene or load
         // (that gap is not a slow frame).

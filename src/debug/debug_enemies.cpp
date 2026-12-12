@@ -20,6 +20,9 @@
  *       8 watch: 400 in front of it, nothing pressed
  *       9 walk in: as 4, then A (a jump) at +80
  *   MP_DEBUG_ENEMIES_WHO=1: player 1 is the one who plays (player 2 stays).
+ *   MP_DEBUG_ENEMIES_AT=VTABLE: "in front of it" is the side away from the
+ *     live actor with that vtable nearest the target (a coconut spun or
+ *     kicked flies at it); "victim" lines log that actor.
  * Logs ("[mp] enemy ..."): every 5 frames to +150, then every 30 to +390:
  * the enemy's nerve, whether dead, place; the player's height above it
  * (along its up), distance, life, what they hold or are bound to; the
@@ -103,7 +106,7 @@ static s32 actAt(s32 index) {
 }
 
 // The live actor with the test's vtable nearest a spot.
-static LiveActor* findEnemy(const TVec3f& spot) {
+static LiveActor* findActor(u32 vtable, const TVec3f& spot) {
     AllLiveActorGroup* group = MR::getAllLiveActorGroup();
     LiveActor* best = nullptr;
     f32 bestDistance = 0.0f;
@@ -111,13 +114,17 @@ static LiveActor* findEnemy(const TVec3f& spot) {
     for (s32 i = 0; i < group->getObjNum(); i++) {
         LiveActor* actor = group->getActor(i);
         f32 distance = actor->mPosition.squared(spot);
-        if (*reinterpret_cast< u32* >(actor) == MP_DEBUG_ENEMIES && !MR::isDead(actor) &&
+        if (*reinterpret_cast< u32* >(actor) == vtable && !MR::isDead(actor) &&
             (best == nullptr || distance < bestDistance)) {
             best = actor;
             bestDistance = distance;
         }
     }
     return best;
+}
+
+static LiveActor* findEnemy(const TVec3f& spot) {
+    return findActor(MP_DEBUG_ENEMIES, spot);
 }
 
 static TVec3f enemyUp(const LiveActor* enemy) {
@@ -136,6 +143,11 @@ static void putAt(MarioActor* player, const LiveActor* enemy, f32 ahead, f32 abo
     TVec3f pos = enemy->mPosition;
 
     MR::calcFrontVec(&front, enemy);
+#ifdef MP_DEBUG_ENEMIES_AT
+    if (mpState()->debug.enemyVictim != nullptr) {
+        front = enemy->mPosition - mpState()->debug.enemyVictim->mPosition;
+    }
+#endif
     front -= up * front.dot(up);
     if (front.squared() < 0.01f) {
         front.set(up.y, -up.x, 0.0f);
@@ -204,6 +216,9 @@ void mpDebugEnemiesFrame(MpState* state) {
             debug->enemyTarget = findEnemy(spot);
         }
         enemy = debug->enemyTarget;
+#ifdef MP_DEBUG_ENEMIES_AT
+        debug->enemyVictim = enemy != nullptr ? findActor(MP_DEBUG_ENEMIES_AT, enemy->mPosition) : nullptr;
+#endif
         if (enemy == nullptr) {
             OSReport("[mp] enemy t=%u act %ld: no live enemy with vtable %08x\n", t, act, MP_DEBUG_ENEMIES);
             return;
@@ -244,6 +259,15 @@ void mpDebugEnemiesFrame(MpState* state) {
                  (int)toWho.length(), who->mHealth, heldBy(who), boundTo(who), (int)other->mPosition.distance(enemy->mPosition),
                  other->mHealth, heldBy(other), boundTo(other), MR::getCoinNum(), MR::getStarPieceNum(),
                  clingCount(), state->clingPlayer2 ? 2 : 1, MR::isEventCameraActive());
+#ifdef MP_DEBUG_ENEMIES_AT
+        if (debug->enemyVictim != nullptr) {
+            const LiveActor* victim = debug->enemyVictim;
+            OSReport("[mp] enemy t=%u victim %p nrv %p dead %d (%d %d %d): %d from the target\n", t, victim,
+                     victim->mSpine != nullptr ? victim->mSpine->mCurrNerve : nullptr, MR::isDead(victim),
+                     (int)victim->mPosition.x, (int)victim->mPosition.y, (int)victim->mPosition.z,
+                     (int)victim->mPosition.distance(enemy->mPosition));
+        }
+#endif
         if (debug->enemyHeld != nullptr) {
             const LiveActor* held = debug->enemyHeld;
             OSReport("[mp] enemy t=%u held %p dead %d: %d from the player, %d from the other\n", t, held, MR::isDead(held),

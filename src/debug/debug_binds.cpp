@@ -18,7 +18,8 @@
  *                With MP_DEBUG_BINDS_POINT as well: no shaking; from t=1210
  *                that player's pointer is on the target, where it shows in
  *                their half through their camera, and from t=1240 their A
- *                is held (pull stars: that player alone is pulled, by
+ *                is held, once the target has been in their picture for
+ *                30 frames (the beam takes a target only with A up; pull stars: that player alone is pulled, by
  *                their own beam; the other stays, never parked). WHO=3:
  *                both at once, player 1 held on the other side (each
  *                pulled by their own beam to the same star). "point"
@@ -399,6 +400,12 @@ void mpDebugBindsFrame(MpState* state) {
             const f32* forward = state->split.p2Forward;
             side.set(-forward[0], -forward[1], -forward[2]);
         }
+#elif defined(MP_DEBUG_BINDS_POINT) && MP_DEBUG_BINDS_WHO == 1
+        // Player 1 behind and beside it as the game's camera looks (in the arbitrary
+        // direction the capsule planet was below player 1's picture; put
+        // straight ahead, Mario's own body hid it from the pointer: no
+        // bind).
+        side = MR::getCamXdir() * 0.6f - MR::getCamZdir();  // ahead and to the left
 #endif
 #ifdef MP_DEBUG_BINDS_WALK
         side.setLength(MP_DEBUG_BINDS_WALK);
@@ -624,6 +631,10 @@ void mpDebugBindsInput() {
         // That player's pointer on the target (where it shows in their
         // half, through their camera) with A held: pull stars. WHO=3: both
         // players' pointers.
+        if (t < 1210) {
+            state->debug.pointSeen[0] = 0;  // (also before MP_DEBUG_BINDS_KILL's second round)
+            state->debug.pointSeen[1] = 0;
+        }
         for (s32 ch = MP_DEBUG_BINDS_WHO == 3 ? 0 : channel; ch <= channel && t >= 1210 && t < 1500; ch++) {
             const TVec3f& aim = state->debug.bindTarget->mPosition;
             u32* held = mpPadButtons(ch);
@@ -654,10 +665,23 @@ void mpDebugBindsInput() {
                 continue;  // A let go: the beam holds player 2 in its bubble
             }
 #endif
-            if (t >= 1240 && held != nullptr) {
-                held[1] |= KPAD_A;
-                if (t == 1240) {
-                    held[2] |= KPAD_A;
+            // A from t=1240, and only once the target has been in that
+            // player's picture for 30 frames: the beam takes a target that is
+            // pointed at with A up (GCapture::canRequestTarget), then A
+            // pulls. (With A down before the camera had turned to the
+            // capsule planet, player 1's run never took it.)
+            {
+                u8* seen = &state->debug.pointSeen[ch];
+
+                if (*seen < 31) {
+                    *seen = visible ? *seen + 1 : 0;
+                }
+                if (t >= 1240 && *seen >= 31 && held != nullptr) {
+                    held[1] |= KPAD_A;
+                    if (*seen == 31) {
+                        held[2] |= KPAD_A;
+                        *seen = 32;
+                    }
                 }
             }
         }

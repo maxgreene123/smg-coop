@@ -47,7 +47,7 @@ def layout(name):
 
 
 CODE_ADDR = layout("MP_CODE_ADDR")
-# Where the code must end: release builds keep to 64 KB; debug builds (-D
+# Where the code must end: release builds keep to 80 KB; debug builds (-D
 # MP_DEBUG, Dolphin test runs) have room for a scripted test on top. Set in
 # main().
 STATE_ADDR = layout("MP_RELEASE_STATE_ADDR")

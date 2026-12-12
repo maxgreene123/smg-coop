@@ -52,9 +52,18 @@
  *   MP_DEBUG_TALK_BITS=N      N star bits at t=1150 (a shop's price)
  *   MP_DEBUG_TALK_END=T       the test ends at t=T (default 2201), and the
  *                             logs (every 20 frames) go on until then
+ *   MP_DEBUG_TALK_FRONT       the talker is put in front of the character
+ *                             (its front), not on the side away from the
+ *                             other player (signs)
  *   MP_DEBUG_TALK_BOTH        the other player at the same character too,
  *                             both pressing A on the same frames: one talk,
  *                             one talker (p2talk says whose)
+ *   MP_DEBUG_TALK_BEAK=d      in player 2's talk the speaker's place on
+ *                             screen is taken d pixels further left for the
+ *                             big balloon's beak (splitfx.cpp): with 300 it
+ *                             is left of player 2's half, and the beak is
+ *                             hidden ("beak t=N: player 2's 1, speaker x
+ *                             -1"; without the option x is in their half)
  * Logged too: "talk t=N: yes/no shows", "pointer P on Yes (x y)", "yes/no
  * decided: yes Y", star bits, lives, health and the galaxy map.
  */
@@ -72,6 +81,7 @@ void mpDebugTalkInput() {
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/NPC/TalkDirector.hpp"
+#include "Game/Util/ActorMovementUtil.hpp"
 #include "Game/NPC/TalkMessageCtrl.hpp"
 #include "Game/NPC/TalkState.hpp"
 #include "Game/Player/Mario.hpp"
@@ -167,6 +177,11 @@ static void putBeside(MarioActor* who, const LiveActor* target, const TVec3f& aw
     TVec3f side = target->mPosition - away;
     TVec3f pos = target->mPosition;
 
+#ifdef MP_DEBUG_TALK_FRONT
+    // In front of the character (a sign is read from the front; away from
+    // the other player, Good Egg's sign put the player off the disk's edge).
+    MR::calcFrontVec(&side, target);
+#endif
     side -= gravity * side.dot(gravity);  // across "up"
     if (side.squared() > 0.01f) {
         side.setLength(150.0f);

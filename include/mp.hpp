@@ -20,8 +20,8 @@
 #include <JSystem/JGeometry/THex.hpp>
 
 #define MP_CODE_ADDR 0x806C0000
-#define MP_RELEASE_STATE_ADDR 0x806D0000  // 64 KB of code: the limit for release builds (the build prints the size)
-#define MP_DEBUG_STATE_ADDR 0x806D4000    // debug builds (Dolphin test runs only): 80 KB, room for a scripted test
+#define MP_RELEASE_STATE_ADDR 0x806D4000  // 80 KB of code: the limit for release builds (the build prints the size)
+#define MP_DEBUG_STATE_ADDR 0x806D8000    // debug builds (Dolphin test runs only): 96 KB, room for a scripted test
 #ifdef MP_DEBUG
 #define MP_STATE_ADDR MP_DEBUG_STATE_ADDR
 #else
@@ -72,6 +72,7 @@ struct MpSettings {
     u8 splitScreen;       // side-by-side split screen while both players play (SPLIT_*)
     u8 player2;           // player 2 plays (off: parked, as during the intro)
     u8 respawnAtPartner;  // a player who would die reappears at the other (respawn.cpp)
+    u8 together;          // one screen while the players are close together (split.cpp); 0: always split
 };
 
 // The settings page (settings.cpp).
@@ -133,6 +134,11 @@ struct MpSplit {
     bool drawing3D;      // split.cpp: GameScene::draw3D runs (a half's picture; splitfx.cpp's capture patch)
     f32 p1Last[3];       // split.cpp: where player 1 was last frame...
     u8 p1Still;          // ... and for how many frames in a row they have stood still (the game's camera at rest)
+    // split.cpp, setting "When close: One screen"
+    bool together;       // the two share player 1's picture now
+    u8 togetherFrames;   // frames in a row towards the other state (close and in the picture; out of the picture)
+    u16 ownViewFrames;   // frames left for which player 2, who turned their camera, keeps their own half
+    u8 p2SinceCut;       // split.cpp: frames since player 2's camera last cut (teleport, respawn), up to 255
 };
 
 // Per-player HUD (hud.cpp).
@@ -285,6 +291,20 @@ struct MpDebug {
     u8 fuzzStages;                     // ... stages left so far
     u16 fuzzFrozen;                    // ... frames player 1's update has not run, with no cutscene
     s32 fuzzStep;                      // ... player 1's nerve step last frame
+    u32 ridesWatch;                    // debug_rides.cpp: the balls' state last frame (change log)
+    u8 togetherWatch;                  // debug_together.cpp: split and together last frame (change log)
+    u8 ridesStep;                      // debug_rides.cpp: 1 the manta ray's race has run, 2 player 2 was killed in it...
+    u32 ridesRaceT;                    // ... and when it began
+    f32 shakeSeen[2];                  // split.cpp (MP_DEBUG_SHAKE): the shake offset each half's projection was last given
+    LiveActor* enemyVictim;            // MP_DEBUG_ENEMIES_AT: the actor the target is sent at (debug_enemies.cpp)
+    LiveActor* fightStarSeen;          // MP_DEBUG_BOSS_FIGHT: a live Power Star (hidden or not) last logged...
+    const void* fightStarNerve;        // ... and its nerve then
+    LiveActor* fightBoo;               // ... MP_DEBUG_BOSS_POLTA: the Bomb Boo player 2 goes for or swings...
+    u32 fightBooFrame;                 // ... since when
+    LiveActor* fightTarget;            // ... MP_DEBUG_BOSS_FOLLOW: the last attack's target (its nerve logged after it)
+    u32 fightCanDemo;                  // ... and whether cutscenes may start (MR::canStartDemo, its reasons) last logged
+    u8 pointSeen[2];                   // MP_DEBUG_BINDS_POINT: frames the target has been in each player's picture (32: A is down)
+    u8 beakLogs;                       // MP_DEBUG_TALK: `beak` lines logged so far (splitfx.cpp)
 };
 #endif
 
@@ -375,6 +395,20 @@ struct MpState {
     f32 p2LookAngle[2];
     f32 p2LookSpeed[2];
     bool missPending;       // respawn.cpp: a daredevil comet, player 2 went down: the game's miss, from player 1's next update
+    // rides.cpp: a Star Ball stage's balls (Tamakoro) and a manta ray
+    // stage's rays (SurfRay), or null.
+    LiveActor* ball[2];     // [0] the stage's own, player 1's; [1] player 2's
+    LiveActor* ray[2];
+    bool rideCreating;      // player 2's is being made (its init runs)
+    bool ball2Placed;       // player 2's ball has been put beside the stage's
+    bool ride2Away;         // player 2's ball or ray is out of the stage (player 2 does not play; no race)
+    u8 ride2Idle;           // frames player 2's ray has been out in the stage with no rider
+    // split.cpp: a camera shake started by a player's own update, or by
+    // what acts for player 2, shakes that player's half only.
+    f32 ownShake[2];        // per player: the running shake's strength (0: none)...
+    u8 ownShakeFrame[2];    // ... and its age in frames
+    f32 worldShake;         // the game's own shake offset (up and down), in both halves
+    bool player1Moving;     // player 1's own update runs
 };
 
 inline MpState* mpState() {
@@ -418,6 +452,15 @@ bool mpIsBindHost(const MarioActor* player, const LiveActor* actor);
 bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved);
 void mpDropBind(MarioActor* actor);
 bool mpPlayer2TakesStar();  // binds.cpp: player 2 is bound to a Power Star (their star-get runs)
+// rides.cpp: the Star Ball and the manta ray for two players.
+#define MP_RIDE_HEIGHT 550.0f  // a player put above their ball: this far above the ground it rests on
+void mpRidesFrame();           // every frame, before the game's update
+void mpRidesSceneEnd();        // the stage goes away
+const LiveActor* mpRideOnGround(const MarioActor* player);  // the ride they are on where the partner may be put (a ball on the ground, a ray in its race), or null
+bool mpRideComesAlong(s32 index, TVec3f* pos, const TVec3f& up);  // their ride is put at the partner's spot *pos; true: *pos is now where the player goes, above it
+bool mpRideCarriesBoth(const MarioActor* player1);  // player 1 is on the manta ray outside its race: player 2 rides along, parked
+bool mpRideOfPartner(const LiveActor* ride, bool isPlayer2);  // the ride is the other player's
+bool mpRideMissForBoth();      // the manta ray's race runs (or player 1 is on the ray): a fall is the game's miss for both
 void mpPullStarLetGo();     // binds.cpp: player 2's beam drops its pull star (player 2 is parked)
 // screenpos.cpp: the star pointer's camera is that of the half a Wii
 // Remote's pointer is in (0: Wii Remote 1's, the rule; 1: Wii Remote 2's,
@@ -428,6 +471,7 @@ s32 mpPointerHalf(s32 channel);  // screenpos.cpp: the half a Wii Remote's point
 // it is in: 0 no, 1 in player 1's half, 2 in player 2's. (touch: the
 // pointer's touch reaction, as the game's pointing checks pass it.)
 s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength, bool touch = true);
+bool mpPointer2DepthRead();  // costar.cpp: the depth under Wii Remote 2's pointer is its half's by now
 bool mpIsPlayer2Boo(const LiveActor* actor);  // bosses.cpp: a Bomb Boo on player 2's tongue catch (swung by player 2)
 void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner);  // respawn.cpp
 void mpLetGoClinging(s32 index);  // interaction.cpp: the Karikari clinging to player index+1 (if any) let go
@@ -497,6 +541,11 @@ void mpDebugGatewayFrame(MpState* state);  // debug_gateway.cpp (MP_DEBUG_GATEWA
 void mpDebugGatewayInput();
 void mpDebugFuzzFrame(MpState* state);  // debug_fuzz.cpp (MP_DEBUG_FUZZ): both players play at random
 void mpDebugFuzzInput();
+void mpDebugRidesFrame(MpState* state);  // debug_rides.cpp (MP_DEBUG_RIDES): each player on a Star Ball of their own
+void mpDebugRidesInput();
+void mpDebugTogetherFrame(MpState* state);  // debug_together.cpp (MP_DEBUG_TOGETHER): one screen while the players are close
+void mpDebugTogetherInput();
+void mpDebugRowsFrame(MpState* state);  // debug_rows.cpp (MP_DEBUG_ROWS_...): checklist rows for player 2
 bool mpDebugFuzzPadGone();  // ... Wii Remote 2 has dropped out just now (input.cpp)
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read
 bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane

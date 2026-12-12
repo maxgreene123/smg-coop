@@ -25,12 +25,15 @@
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
+#include "Game/System/GameDataFunction.hpp"
 #include "Game/Util/EventUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
 #include <revolution/os.h>
 
 #define RESPAWN_HEIGHT 250.0f  // above the partner's safe spot
 #define SAFE_FRAMES 30         // standing this long makes a spot safe (not a ledge brushed in a fall)
+#define RESPAWN_STALE 4000.0f  // a safe spot farther than this from its player is stale: the next ground counts at once
 
 static bool isGameOverNerve(const Nerve* nerve) {
     return nerve == &NrvMarioActor::MarioActorNrvGameOver::sInstance ||
@@ -72,7 +75,9 @@ static bool catchDeath(const LiveActor* actor) {
     // only runs from player 1's death: player 2's is held back here, and
     // player 1 goes down in their place at their next update
     // (mpRespawnIfPending); player 2 then sits the miss out as any other.
-    if (MR::isGalaxyDarkCometAppearInCurrentStage()) {
+    // The same on the manta ray (rides.cpp: its stage is a race around
+    // player 1; a fall starts it again).
+    if (MR::isGalaxyDarkCometAppearInCurrentStage() || mpRideMissForBoth()) {
         if (index == 0) {
             return false;
         }
@@ -203,24 +208,44 @@ static bool updateRacer(LiveActor* racer, const void* manager) {
 
 kmBranch(0x8019823C, updateRacer);  // PlayerRacer::updateRacer
 
+// The player's safe spot is set and farther than RESPAWN_STALE from them.
+static bool isSafeSpotFar(const MpState* state, s32 index, const MarioActor* actor) {
+    TVec3f spot(state->safeSpot[index][0], state->safeSpot[index][1], state->safeSpot[index][2]);
+
+    return state->safeSpotSet[index] && actor->mPosition.squared(spot) > RESPAWN_STALE * RESPAWN_STALE;
+}
+
 // Before each player's update: remember where they stand (on the ground,
 // free, alive) and which way is up there.
+// A player on a Star Ball that rolls on the ground "stands" where the ball
+// touches it (rides.cpp: the partner's ball is put there).
 void mpRememberSafeSpot(MarioActor* actor, s32 index) {
     MpState* state = mpState();
-    const TVec3f& gravity = actor->getAirGravityVec();
+    const LiveActor* ride = mpRideOnGround(actor);
+    const TVec3f& gravity = ride != nullptr ? ride->mGravity : actor->getAirGravityVec();
+    TVec3f pos = actor->mPosition;
 
-    if (!actor->getMovementStates()._1 || actor->_934 || actor->_482 || !actor->isEnableNerveChange() ||
-        state->respawnPending[index]) {
+    if (ride == nullptr && (!actor->getMovementStates()._1 || actor->_934) || actor->_482 ||
+        !actor->isEnableNerveChange() || state->respawnPending[index]) {
         state->standFrames[index] = 0;
         return;
     }
-    if (state->standFrames[index] < SAFE_FRAMES) {
+    // (On the ground at all, far from the last safe spot: that one is from
+    // before something carried the player off, and may be gone since. Bowser
+    // 3's cutscene carries both from his stairs, which fall apart, to his
+    // planets; a player 2 dodging him there never stood still long enough,
+    // and player 1 came back above the fallen stairs and went down again and
+    // again until the lives ran out. A launch star, a pipe, a warp likewise.)
+    if (state->standFrames[index] < SAFE_FRAMES && !isSafeSpotFar(state, index, actor)) {
         state->standFrames[index]++;
         return;
     }
-    state->safeSpot[index][0] = actor->mPosition.x;
-    state->safeSpot[index][1] = actor->mPosition.y;
-    state->safeSpot[index][2] = actor->mPosition.z;
+    if (ride != nullptr) {
+        pos = ride->mPosition + gravity * 150.0f;  // the ball's radius below its centre
+    }
+    state->safeSpot[index][0] = pos.x;
+    state->safeSpot[index][1] = pos.y;
+    state->safeSpot[index][2] = pos.z;
     state->safeUp[index][0] = -gravity.x;
     state->safeUp[index][1] = -gravity.y;
     state->safeUp[index][2] = -gravity.z;
@@ -232,11 +257,12 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
     MpState* state = mpState();
     s32 other = index ^ 1;
     TVec3f pos;
+    TVec3f up;
 
     if (index == 0 && state->missPending) {
         state->missPending = false;
         if (actor->isEnableNerveChange()) {
-            mpLog("[mp] daredevil comet: player 2 down, the miss is player 1's too\n");
+            mpLog("[mp] %s: player 2 down, the miss is player 1's too\n", mpRideMissForBoth() ? "manta ray" : "daredevil comet");
             actor->mHealth = 0;
             // As a hit at no health: the fall-down animation (the miss waits
             // for its end), then the game-over state (not through catchDeath).
@@ -251,24 +277,62 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
     state->respawnPending[index] = false;
     mpDropBind(actor);  // off the pole or ride they went down on
     mpLetGoClinging(index);  // interaction.cpp: the Karikari biting them let go
+    // Health back first: a damage state closed at no health ends in a game
+    // over (MarioParalyze::close, the electric shock: forceGameOver), which
+    // was caught as a second death, a second life gone for one.
+    actor->mHealth = actor->mMaxHealth;
     actor->getMario()->closeStatus(nullptr);  // out of damage/falling states
     actor->getMario()->stopJump();  // and out of the jump (a lava hop's carried the respawned player 1000 up)
-    actor->mHealth = actor->mMaxHealth;
     actor->mVelocity.zero();
     // Straight above where the partner last stood: beside them could be
     // over lava or a pit, and the partner may be in the air (falling into
     // the same pit). "Above" is against the gravity field there (Mario's
     // getAirGravityVec; getGravityVec follows the floor's slope).
     if (state->safeSpotSet[other]) {
-        pos.set(state->safeSpot[other][0] + state->safeUp[other][0] * RESPAWN_HEIGHT,
-                state->safeSpot[other][1] + state->safeUp[other][1] * RESPAWN_HEIGHT,
-                state->safeSpot[other][2] + state->safeUp[other][2] * RESPAWN_HEIGHT);
+        pos.set(state->safeSpot[other][0], state->safeSpot[other][1], state->safeSpot[other][2]);
+        up.set(state->safeUp[other][0], state->safeUp[other][1], state->safeUp[other][2]);
     } else {
         pos = partner->mPosition;
-        pos -= partner->getAirGravityVec() * RESPAWN_HEIGHT;
+        up = -partner->getAirGravityVec();
+    }
+    // (rides.cpp: in a Star Ball stage the player's ball comes along, and
+    // the player lands on it.)
+    if (!mpRideComesAlong(index, &pos, up)) {
+        pos += up * RESPAWN_HEIGHT;
     }
     mpWarpPlayer(actor, pos);
 }
+
+// The game holds every cutscene back while the player "confronts death"
+// (MR::canStartDemo asks MR::isPlayerConfrontDeath: no health, or one and
+// hurt), for the miss it expects. With respawn at partner, player 1 going
+// down is no miss while player 2 is there to come back to and a life is
+// left; held back for nothing, a boss's cutscene started late and broke
+// the fight: player 1, burnt at one health by Fiery Dino Piranha's fire
+// while player 2 sent his tail ball flying, kept his damage cutscene back
+// for 180 frames; the ball came back meanwhile, and the cutscene, once it
+// started, waited for ever for the ball's hit (a hang). Player 2 (the
+// player inside player 2's scope) going down is never the miss (but on a
+// daredevil comet).
+static bool isConfrontingMiss() {
+    MpState* state = mpState();
+    MarioActor* player2 = mpActivePlayer2();
+    bool darkComet;
+
+    if (!MR::isPlayerConfrontDeath()) {
+        return false;
+    }
+    darkComet = MR::isGalaxyDarkCometAppearInCurrentStage() || mpRideMissForBoth();  // (catchDeath's rule)
+    if (player2 != nullptr && MR::getMarioHolder()->getMarioActor() == player2) {
+        return darkComet;
+    }
+    if (player2 == nullptr || !state->settings.respawnAtPartner || darkComet || !player2->isEnableNerveChange()) {
+        return true;
+    }
+    return GameDataFunction::getPlayerLeft() <= 0 && (state->player2Lives <= 0 || state->player2Out);  // (no life to spend: mpSpendLife)
+}
+
+kmCall(0x803C9F64, isConfrontingMiss);  // MR::canStartDemo's call to MR::isPlayerConfrontDeath
 
 // DeathArea's vtable entry for movement: death areas (the bottomless pits
 // below planets) only check player 1; check player 2 too.

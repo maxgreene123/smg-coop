@@ -53,6 +53,12 @@ static bool pointing2POnTrigger(const LiveActor* actor, const char* strength, bo
 
 #define POINTER2_SETTLE 4  // frames on screen in a half before Wii Remote 2's pointer counts
 
+// The depth under Wii Remote 2's pointer is the one of the half it is in
+// now (screenpos.cpp reads it with a delay).
+bool mpPointer2DepthRead() {
+    return mpState()->pointer2Frames >= POINTER2_SETTLE;
+}
+
 // Wii Remote 2's pointer is on the actor (with the pointer's reaction and
 // the rumble, as for Wii Remote 1's): 0 no, 1 in player 1's half, 2 in
 // player 2's. The pointer's camera is switched only when Wii Remote 2's
@@ -62,8 +68,8 @@ s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength, bool touch) 
     s32 half = mpPointerHalf(1);
     bool other = half != mpState()->split.pointerHalf;
 
-    if (mpState()->pointer2Frames < POINTER2_SETTLE) {
-        return 0;  // (its depth is not read yet: screenpos.cpp)
+    if (!mpPointer2DepthRead()) {
+        return 0;
     }
     if (other) {
         mpPointerCamera(1);

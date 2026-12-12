@@ -1,10 +1,12 @@
 /* Player 2's controls: while player 2 updates (MpState::p2Context, set by
  * player2.cpp and interaction.cpp), the game's controller accessor
  * MR::getWPad swaps channels 0 and 1, so all of Mario's input code
- * ("player" = channel 0) reads Wii Remote 2.
+ * ("player" = channel 0) reads Wii Remote 2. So do the sounds of the
+ * remote's speaker: player 2's come from Wii Remote 2.
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/AudioLib/AudSpeakerWrap.hpp"
 #include "Game/Screen/LayoutActor.hpp"
 #include "Game/Screen/LayoutManager.hpp"
 #include "Game/System/WPad.hpp"
@@ -41,6 +43,20 @@ static WPad* getWPadOfChannel(s32 channel) {
 kmCall(0x803AA420, getWPadOfChannel);  // WPad::connectCallback
 kmCall(0x803AA480, getWPadOfChannel);  // WPad::extensionCallback
 kmCall(0x803AA500, getWPadOfChannel);  // WPad::getInfoCallback
+
+// Replaces MR::startCSSound's call of AudSpeakerWrap::start (a sound from a
+// Wii Remote's speaker: the spin's chime, a star bit caught, a launch
+// star's pull...; nearly all ask for Wii Remote 1's): what is played for
+// player 2 comes from Wii Remote 2. (The co-star's own sounds name Wii
+// Remote 2 already.)
+static void startSpeakerSound(s32 sound, s32 channel) {
+    if (channel == 0 && mpState()->p2Context) {
+        channel = 1;
+    }
+    AudSpeakerWrap::start(sound, channel);
+}
+
+kmCall(0x803F9D60, startSpeakerSound);
 
 // WPadButton's (private) words: +0x04 held, +0x08 just pressed.
 static inline u32* padButtons(s32 channel) {

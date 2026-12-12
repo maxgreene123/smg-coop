@@ -47,6 +47,7 @@
 #include "mp.hpp"
 #include "Game/Demo/DemoDirector.hpp"
 #include "Game/Demo/DemoSimpleCastHolder.hpp"
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
@@ -59,6 +60,7 @@
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/EffectUtil.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include <revolution/os.h>
@@ -231,9 +233,38 @@ void mpSitOut(const char* what) {
 // Replaces DemoDirector::startDemo's call to
 // DemoSimpleCastHolder::movementOnAllCasts. Every cutscene starts there,
 // with the director already holding its starter and name.
+// The actor a cutscene was started by, if it is one (the starter can be any
+// NameObj).
+static LiveActor* starterActor() {
+    const NameObj* starter = cutsceneStarter();
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        if (static_cast< const NameObj* >(group->getActor(i)) == starter) {
+            return group->getActor(i);
+        }
+    }
+    return nullptr;
+}
+
+#define STARTER_FAR 5000.0f  // a starter this far from player 1 may be out of the game's camera's view
+
 static void startDemoCasts(DemoSimpleCastHolder* casts) {
+    MpState* state = mpState();
+
     casts->movementOnAllCasts();
     if (isSitOutCutscene()) {
+        // A cutscene started by something near player 2 and far from
+        // player 1 (a Gearmo's bomb game after Luigi's yes): once player 2
+        // sits out (no split) it is in nobody's view, is clipped before its
+        // next step (the one that would turn its clipping off, as the
+        // Gearmo's does), and the cutscene never ended. Its clipping is
+        // turned off here instead.
+        LiveActor* starter = state->player1 != nullptr ? starterActor() : nullptr;
+        if (starter != nullptr && starter->mPosition.squared(state->player1->mPosition) > STARTER_FAR * STARTER_FAR) {
+            MR::invalidateClipping(starter);
+            mpLog("[mp] a cutscene far from player 1 starts: its starter is kept running\n");
+        }
         mpSitOut("cutscene");
     }
 }

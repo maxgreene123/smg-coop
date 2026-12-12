@@ -32,13 +32,58 @@
  * (x1000) between player 2's camera's direction and the area's, both
  * levelled; "p1 camera ... dot" the same for player 1's camera. Ends at
  * t=1700 with "test done: camera area".
+ *
+ * MP_DEBUG_SHAKE (debug builds): camera shakes per half (split.cpp). A
+ * strong shake (MR::shakeCameraStrong) is asked for at t=1200 as player 2
+ * (in their scope), at t=1300 as from player 1's own update, at t=1400 by
+ * nobody (the world's). For 30 frames after each, a line
+ *   shake t=N: half 1 A, half 2 B
+ * gives the offset (x100000) each half's projection was last set up with.
+ * A pass: after t=1200 only half 2 moves, after t=1300 only half 1, after
+ * t=1400 both, by the same amount. Ends at t=1450 with "test done: shake".
  */
 #include "kamek.h"
 #include "mp.hpp"
 
 #ifdef MP_DEBUG
-#if !defined(MP_DEBUG_CAMERA_WALL) && !defined(MP_DEBUG_CAMERA_AREA)
+#if !defined(MP_DEBUG_CAMERA_WALL) && !defined(MP_DEBUG_CAMERA_AREA) && !defined(MP_DEBUG_SHAKE)
 void mpDebugCameraFrame(MpState*) {
+}
+
+void mpDebugCameraInput() {
+}
+#elif defined(MP_DEBUG_SHAKE)
+#include "Game/Util/ObjUtil.hpp"
+#include <revolution/os.h>
+
+static void shakeAsPlayer2(s32) {
+    MR::shakeCameraStrong();
+}
+
+void mpDebugCameraFrame(MpState* state) {
+    u32 t = state->debug.stageFrames;
+
+    if (state->player2 == nullptr) {
+        return;
+    }
+    if (t == 1200) {
+        mpActAsPlayer2(shakeAsPlayer2, 0);
+    }
+    if (t == 1300) {
+        state->player1Moving = true;
+        MR::shakeCameraStrong();
+        state->player1Moving = false;
+    }
+    if (t == 1400) {
+        MR::shakeCameraStrong();
+    }
+    if (t >= 1200 && t < 1430 && t % 100 < 30) {
+        OSReport("[mp] shake t=%u: half 1 %d, half 2 %d\n", t, (int)(state->debug.shakeSeen[0] * 100000.0f),
+                 (int)(state->debug.shakeSeen[1] * 100000.0f));
+    }
+    if (t == 1450) {
+        mpDebugTestDone("shake");
+    }
 }
 
 void mpDebugCameraInput() {

@@ -89,9 +89,17 @@ test_workspace() {
 # profile (a main or sandbox build/dolphin-user). One line each.
 user_dolphins() {
 	if [ "$windows" = 1 ]; then
-		powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
-			Where-Object { \$_.CommandLine -notmatch 'dolphin-user' } |
-			ForEach-Object { '{0} {1}' -f \$_.ProcessId, \$_.CommandLine }" 2> /dev/null | tr -d '\r'
+		# (A Dolphin that is just starting or ending has no command line
+		# to read for a moment. With several sandboxes running tests, such
+		# a one of theirs was taken for the user's and a test skipped: look
+		# again, up to three times. One whose command line stays unreadable
+		# counts as the user's.)
+		powershell -NoProfile -Command "\$found = @(); foreach (\$try in 1..4) {
+			\$found = @(Get-CimInstance Win32_Process -Filter \"Name='Dolphin.exe'\" |
+				Where-Object { \$_.CommandLine -notmatch 'dolphin-user' });
+			if (-not (\$found | Where-Object { -not \$_.CommandLine })) { break };
+			Start-Sleep -Milliseconds 700 };
+			\$found | ForEach-Object { '{0} {1}' -f \$_.ProcessId, \$_.CommandLine }" 2> /dev/null | tr -d '\r'
 	else
 		linux_dolphins | grep -v dolphin-user || true
 	fi

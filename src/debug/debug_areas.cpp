@@ -8,6 +8,7 @@
  *   4  a flip panel and a collapsing tile react to player 2 standing on
  *      them                                             (EggStarGalaxy)
  *   5  an invisible wall (CollisionArea) pushes player 2 out
+ *      (-D MP_DEBUG_AREAS_WALL_P1: player 1 put there instead, the control)
  *                                                       (HellProminenceGalaxy)
  *   6  a fire bar hurts player 2 standing in it away from player 1
  *                                    (HellProminenceGalaxy, KoopaBattleVs1Galaxy)
@@ -346,6 +347,9 @@ static void testStandOn(u32 t, MarioActor* p2) {
 // 5: player 2 inside an invisible wall box (one the game pushes out of).
 static void testWalls(u32 t, MarioActor* p2) {
     MpAreasDebug* debug = areasDebug();
+#ifdef MP_DEBUG_AREAS_WALL_P1
+    p2 = mpState()->player1;  // the control: player 1 put in the same box
+#endif
     CollisionArea* area = static_cast< CollisionArea* >(debug->target);
     TVec3f pos;
 
@@ -366,8 +370,8 @@ static void testWalls(u32 t, MarioActor* p2) {
         }
     }
     if (area != nullptr && t >= AREAS_TEST_START && t < AREAS_TEST_START + 120 && t % 10 == 0) {
-        OSReport("[mp] areas t=%u wall %p: p2 inside %d (expect 0 after a few frames) at (%d %d %d)\n", t, area,
-                 area->isInVolume(p2->mPosition), (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
+        OSReport("[mp] areas t=%u wall %p: p%d inside %d (expect 0 after a few frames) at (%d %d %d)\n", t, area,
+                 p2 == mpState()->player1 ? 1 : 2, area->isInVolume(p2->mPosition), (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
     }
 }
 

@@ -58,8 +58,8 @@
  * Cannons: either player, both at once while split (split screen "Off":
  * one at a time, a player is not let into a cannon while the partner is in
  * one). Player 2's cannon aims with Wii Remote 2's pointer through player
- * 2's own aim view (cannon.cpp). Its camera resets and shakes are dropped
- * like its event cameras. With split screen "Off" player 2 rides along,
+ * 2's own aim view (cannon.cpp). Its camera resets are dropped like its
+ * event cameras; its shot shakes player 2's half (split.cpp). With split screen "Off" player 2 rides along,
  * parked, in player 1's cannon (player2.cpp).
  * Not for player 2: the stage intro's flight (flyin.cpp binds player 2
  * itself).
@@ -190,6 +190,10 @@ static void addRushSensor(MarioActor* actor, HitSensor* sensor, bool flag) {
         }
         break;
     }
+    // rides.cpp: a Star Ball or a manta ray for its own player only.
+    if (mpRideOfPartner(sensor->mHost, isPlayer2)) {
+        return;
+    }
     actor->_7E4[actor->_930] = sensor;
     actor->_8E4[actor->_930] = flag;
     actor->_930++;
@@ -278,8 +282,8 @@ kmBranch(0x80099B44, endEvent);
 kmBranch(0x80099C18, endEventAtLanding);
 kmBranch(0x800AF74C, setTarget);
 
-// MR::resetCameraMan's and MR::shakeCameraStrong's first instruction
-// (overwritten below), then the rest of each.
+// MR::resetCameraMan's first instruction (overwritten below), then the rest
+// of it.
 static asm void resetCameraManOriginal() {
     nofralloc
     stwu r1, -16(r1)
@@ -289,31 +293,16 @@ static asm void resetCameraManOriginal() {
     bctr
 }
 
-static asm void shakeCameraStrongOriginal() {
-    nofralloc
-    stwu r1, -16(r1)
-    lis r12, 0x803F
-    ori r12, r12, 0x13B4  // MR::shakeCameraStrong + 4
-    mtctr r12
-    bctr
-}
-
-// Replace MR::resetCameraMan (the game's camera starts over: a cut) and
-// MR::shakeCameraStrong (a cannon's shot): not on player 2's behalf either.
+// Replaces MR::resetCameraMan (the game's camera starts over: a cut): not on
+// player 2's behalf either. (Camera shakes on player 2's behalf go to
+// player 2's half: split.cpp.)
 static void resetCameraMan() {
     if (!mpState()->p2NoCamera) {
         resetCameraManOriginal();
     }
 }
 
-static void shakeCameraStrong() {
-    if (!mpState()->p2NoCamera) {
-        shakeCameraStrongOriginal();
-    }
-}
-
 kmBranch(0x803C7860, resetCameraMan);
-kmBranch(0x803F13B0, shakeCameraStrong);
 
 /* --- pull stars ----------------------------------------------------------- */
 

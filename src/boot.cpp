@@ -31,6 +31,9 @@ static void initState() {
 #endif
     state->settings.player2 = 1;
     state->settings.respawnAtPartner = 1;
+#ifdef MP_DEBUG_TOGETHER
+    state->settings.together = 1;  // debug builds: "When close: One screen"
+#endif
     state->split.drawHalf = -1;
 }
 

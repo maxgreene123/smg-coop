@@ -19,9 +19,25 @@
  *        attack sends, for attacks that need aiming the script cannot do
  *        (interaction.cpp makes player 2 "the player" for it, as for the
  *        real hit)
+ *     4  (MP_DEBUG_BOSS_TARANTOX) a sling pod's hit message on Tarantox: his
+ *        hip while he walks or attacks (he falls open), a vital spot while
+ *        he lies open (ChanceWait), in turn; nothing in other nerves
  *   Only while the target's nerve is MP_DEBUG_BOSS_TNRV or _TNRV2 (when
  *   given), and only while the target is within MP_DEBUG_BOSS_NEAR of
- *   player 1 (when given; then checked every frame, not every N frames).
+ *   player 1 (when given; then checked every frame, not every N frames),
+ *   and only while the target's byte at offset MP_DEBUG_BOSS_TBYTE (when
+ *   given) is MP_DEBUG_BOSS_TBYTE_VALUE (default 0): Fiery Dino Piranha's
+ *   tail ball can be hit only while it does not burn
+ *   (MP_DEBUG_BOSS_TBYTE=0x125, DinoPackunBall::_125). With
+ *   MP_DEBUG_BOSS_GATE=OFFSET: only while the actor the target's pointer at
+ *   OFFSET points to has the nerve MP_DEBUG_BOSS_GATE_NRV or _GATE_NRV2
+ *   (Topmaniac: his head, BossBegoman::mHead at 0x118, OnWait 0x8069e5d0 or
+ *   SwitchOn 0x8069e5d8: spikes in, a spin blows him away). With
+ *   MP_DEBUG_BOSS_GATE_HOW=H as well: while the part is in neither nerve, the
+ *   attack is H instead, from MP_DEBUG_BOSS_GATE_UP (default 400) above
+ *   (Topmaniac: H=2, a ground pound on his head switches it on).
+ *   With HOW=1 and MP_DEBUG_BOSS_BEHIND, the attacker stands on the far
+ *   side of the target from the boss (a spin sends it at the boss).
  * Logs:
  *   "fight t=N player P attacks <target> (how) nrv X, D from it"
  *   "fight t=N | demo D | p1 life L lives X | p2 life M lives Y parked P out
@@ -31,8 +47,43 @@
  *   (MP_DEBUG_BOSS_STAR_WHO: 1 or 2, default the attacker; 2 for WHO=3) is
  *   put on it every 10 frames
  *   "fight t=N: star get started", then "fight: next scene <stage>"
- * The test ends ("test done: fight") 120 frames into the scene after the
- * star-get.
+ *   "fight t=N a star <star> nrv X hidden H at (x y z) | demo D": the first
+ *   live Power Star's nerve (hidden or not), on change, every 10 frames until
+ *   the star-get (its appear cutscene: WaitStartAppear 0x806a0be0, Rise
+ *   0x806a0be4, Move 0x806a0be8, Koopa 0x806a0bec, then Wait 0x806a0bf0).
+ *   A Grand Star has no "body" sensor (body1 to body6): it counts too.
+ *   "fight t=N safe spots: ..." and "fight t=N movement states: ..." every 5
+ *   seconds (respawn.cpp's safe spots, each player's ground flag and raw
+ *   movement state words: where a player down would come back)
+ *   "fight t=N story cutscene in <stage>: started S, name (Shift JIS) ...":
+ *   the Observatory's story cutscenes after a star (StorySequenceExecutor,
+ *   hooked at 0x803BB7F0, debug builds with MP_DEBUG_BOSS_FIGHT only), and
+ *   "... no DemoExecutor for it" when the stage lacks it (debug runs have no
+ *   save: after some Grand Stars AstroGalaxy scenario 1 lacks their return
+ *   cutscene, and the game writes through a null DemoExecutor).
+ * MP_DEBUG_BOSS_KOOPA in Bowser 3 also plays his first two battles
+ * (KoopaSequencerVs3::mBattleLv1/Lv2): the spin's message to his face while
+ * he rolls (battle 1), a blow's message while he rolls (battle 2), then his
+ * tail and body as in the other fights.
+ * MP_DEBUG_BOSS_FOLLOW: the last attack's target is logged every 4 frames
+ * for 40 frames after the attack ("fight t=N +S target nrv X step ..."),
+ * and whether cutscenes may start (MR::canStartDemo) and why not, on change
+ * ("fight t=N cutscenes may start C | demo D, p1 not free F, p1 confronts
+ * death X (damaging H, life L)").
+ * MP_DEBUG_BOSS_LIVES=N: both players' lives are kept at N at least while
+ * the fight runs (scripted players stand in harm's way; a long fight would
+ * end in a game over).
+ * MP_DEBUG_BOSS_POLTA (Bouldergeist), without MP_DEBUG_BINDS: player 2 wins
+ * the fight as a player does: catches a free Bomb Boo (150 beside it and a
+ * spin), stands MP_DEBUG_BOSS_POLTA_RING (default 550) from what may be hit
+ * (his body while it has health, then his core) so the Boo swinging round
+ * player 2 runs into it, and swings it at him once it may be let go. Logs
+ * "player 2 goes for the Bomb Boo", "boo nrv ... from his Body1/Core",
+ * "Bouldergeist: battle B ... body hp H" (battle 1, then 2 after his
+ * power-up cutscene), "no Bomb Boo to catch" (every 300 frames).
+ * The test ends ("test done: fight") MP_DEBUG_BOSS_AFTER frames (default
+ * 120) into the scene after the star-get (with player 2 in it, frames since
+ * player 2 appeared).
  * MP_DEBUG_BOSS_LOSE (with the above, no attacks): the fight lost and won
  * back. Once the fight runs (the last spot, then 300 frames with no
  * cutscene): both players are killed in the same frame; 400 frames later
@@ -68,8 +119,12 @@ void mpDebugBossesInput() {
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include <revolution/os.h>
+#ifdef MP_DEBUG_BOSS_TARANTOX
+#include "Game/System/NerveExecutor.hpp"
+#endif
 
 #ifndef MP_DEBUG_BOSS_WHO
 #define MP_DEBUG_BOSS_WHO 2
@@ -98,6 +153,18 @@ void mpDebugBossesInput() {
 #endif
 #ifndef MP_DEBUG_BOSS_SENSOR
 #define MP_DEBUG_BOSS_SENSOR "body"
+#endif
+#if defined(MP_DEBUG_BOSS_GATE) && !defined(MP_DEBUG_BOSS_GATE_NRV2)
+#define MP_DEBUG_BOSS_GATE_NRV2 MP_DEBUG_BOSS_GATE_NRV
+#endif
+#ifndef MP_DEBUG_BOSS_GATE_UP
+#define MP_DEBUG_BOSS_GATE_UP 400.0f
+#endif
+#if defined(MP_DEBUG_BOSS_TBYTE) && !defined(MP_DEBUG_BOSS_TBYTE_VALUE)
+#define MP_DEBUG_BOSS_TBYTE_VALUE 0
+#endif
+#ifndef MP_DEBUG_BOSS_AFTER
+#define MP_DEBUG_BOSS_AFTER 120  // frames of the scene after the star-get before the test ends
 #endif
 #ifndef MP_DEBUG_BOSS_STAR_WHO
 #if MP_DEBUG_BOSS_WHO == 1
@@ -160,7 +227,8 @@ static LiveActor* findFightTarget(MpState* state) {
 }
 
 // The target may be hit now (its nerve, how near player 1 it is).
-static bool isTargetReady(MpState* state, LiveActor* target) {
+static bool isTargetReady(MpState* state, LiveActor* target, s32* how) {
+    *how = MP_DEBUG_BOSS_HOW;
 #ifdef MP_DEBUG_BOSS_TNRV
     const void* nerve = target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr;
 #ifdef MP_DEBUG_BOSS_TNRV2
@@ -174,6 +242,30 @@ static bool isTargetReady(MpState* state, LiveActor* target) {
 #ifdef MP_DEBUG_BOSS_NEAR
     if (target->mPosition.squared(state->player1->mPosition) > MP_DEBUG_BOSS_NEAR * MP_DEBUG_BOSS_NEAR) {
         return false;
+    }
+#endif
+#ifdef MP_DEBUG_BOSS_TBYTE
+    if (*(reinterpret_cast< const u8* >(target) + MP_DEBUG_BOSS_TBYTE) != MP_DEBUG_BOSS_TBYTE_VALUE) {
+        return false;
+    }
+#endif
+#ifdef MP_DEBUG_BOSS_GATE
+    {
+        // A part of the target (the actor its pointer at offset GATE points
+        // to) in nerve GATE_NRV or GATE_NRV2.
+        const LiveActor* part = *reinterpret_cast< LiveActor* const* >(reinterpret_cast< const char* >(target) + MP_DEBUG_BOSS_GATE);
+        const void* nerve = part != nullptr && part->mSpine != nullptr ? part->mSpine->mCurrNerve : nullptr;
+        if (reinterpret_cast< u32 >(nerve) != state->debug.fightStepFrame) {
+            state->debug.fightStepFrame = reinterpret_cast< u32 >(nerve);  // (logged on change)
+            OSReport("[mp] fight t=%u gate: the target's part %p nrv %p\n", state->debug.stageFrames, part, nerve);
+        }
+        if (nerve != reinterpret_cast< const void* >(MP_DEBUG_BOSS_GATE_NRV) && nerve != reinterpret_cast< const void* >(MP_DEBUG_BOSS_GATE_NRV2)) {
+#ifdef MP_DEBUG_BOSS_GATE_HOW
+            *how = MP_DEBUG_BOSS_GATE_HOW;  // the attack that opens the gate (Topmaniac: a ground pound on his head)
+#else
+            return false;
+#endif
+        }
     }
 #endif
     return true;
@@ -202,9 +294,29 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
         // glands, then his vital spots, in turn; a pod hits only flying at
         // the spot (TombSpiderFunction::isAttackDirection): the attacker's
         // velocity is turned towards it.
-        static const char* const cSpots[] = { "gland_front_l", "gland_front_r", "gland_rear_l", "gland_rear_r",
-                                              "vital_spot_c", "vital_spot_l", "vital_spot_r", "eye" };
-        const char* name = cSpots[debug->fightHits % (sizeof(cSpots) / sizeof(cSpots[0]))];
+        // As the fight is won: his hip while he walks or attacks (DamageHip:
+        // he falls open, ChanceStart), his vital spots while he lies open
+        // (ChanceWait), in turn; not his glands or eye (they only make him
+        // swoon or flinch, and back to walking). His action:
+        // TombSpider::mAction1st (+0x9C) or mAction2nd (+0xA0), by his nerve.
+        static const char* const cSpots[] = { "hip", "hip", "hip", "hip", "vital_spot_c", "vital_spot_l", "vital_spot_r" };
+        u32 bossNerve = reinterpret_cast< u32 >(target->mSpine->mCurrNerve);
+        const NerveExecutor* action =
+            *reinterpret_cast< NerveExecutor* const* >(reinterpret_cast< const char* >(target) + (bossNerve == 0x8069EE44 ? 0xA0 : 0x9C));
+        u32 actionNerve = action != nullptr && action->mSpine != nullptr ? reinterpret_cast< u32 >(action->mSpine->mCurrNerve) : 0;
+        bool chance = actionNerve == 0x8069EE74 || actionNerve == 0x8069EEAC;  // Action1st's, Action2nd's ChanceWait
+        if (actionNerve != debug->fightStepFrame) {
+            debug->fightStepFrame = actionNerve;  // (logged on change, when the script looks)
+            OSReport("[mp] fight t=%u Tarantox: nrv %p, action nrv %p\n", debug->stageFrames, reinterpret_cast< void* >(bossNerve),
+                     reinterpret_cast< void* >(actionNerve));
+        }
+        bool walks = (actionNerve >= 0x8069EE50 && actionNerve <= 0x8069EE5C) ||  // Action1st's Wait, AttackStart, -Loop, -End
+                     (actionNerve >= 0x8069EE88 && actionNerve <= 0x8069EE94);    // Action2nd's
+        if (!chance && !walks) {
+            return;
+        }
+        const char* name = chance ? cSpots[4 + debug->fightStep2 % 3] : cSpots[debug->fightStep2 % 4];
+        debug->fightStep2++;
         HitSensor* sensor = target->getSensor(name);
         HitSensor* from = attacker->getSensor("body");
         bool taken = false;
@@ -212,8 +324,9 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
             attacker->mVelocity = sensor->mPosition - from->mPosition;
             taken = MR::sendArbitraryMsg(0x9E, sensor, from);
         }
-        OSReport("[mp] fight t=%u player %d hits Tarantox's %s (sling pod message): taken %d, %d from it\n", debug->stageFrames,
-                 index + 1, name, taken, sensor != nullptr ? (int)sensor->mPosition.distance(from->mPosition) : -1);
+        OSReport("[mp] fight t=%u player %d hits Tarantox's %s (sling pod message): taken %d, %d from it | action nrv %p\n",
+                 debug->stageFrames, index + 1, name, taken, sensor != nullptr ? (int)sensor->mPosition.distance(from->mPosition) : -1,
+                 reinterpret_cast< void* >(actionNerve));
     } else
 #endif
     if (how == 3) {
@@ -224,8 +337,14 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
                  target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, (int)target->mPosition.distance(attacker->mPosition));
     } else {
         if (how == 1) {
-            // Beside the target, on the attacker's side of it (across "up").
+            // Beside the target, on the attacker's side of it (across "up");
+            // MP_DEBUG_BOSS_BEHIND: on its far side from the boss.
+#ifdef MP_DEBUG_BOSS_BEHIND
+            TVec3f side = state->debug.bossActor != nullptr ? target->mPosition - state->debug.bossActor->mPosition
+                                                            : attacker->mPosition - target->mPosition;
+#else
             TVec3f side = attacker->mPosition - target->mPosition;
+#endif
             side -= up * side.dot(up);
             if (side.squared() < 1.0f) {
                 side.set(up.y, -up.x, 0.0f);
@@ -251,7 +370,40 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
     debug->fightChannel = index;
     debug->fightHitFrame = debug->stageFrames;
     debug->fightHits++;
+    debug->fightTarget = target;
 }
+
+#ifdef MP_DEBUG_BOSS_FOLLOW
+// The last attack's target, every 4 frames for 40 frames after it: what the
+// attack did to it.
+static void followTarget(MpState* state) {
+    MpDebug* debug = &state->debug;
+    // Whether a cutscene may start now (MR::canStartDemo), and why not: on
+    // change.
+    {
+        MarioActor* p1 = state->player1;
+        u32 why = MR::canStartDemo() | MR::isDemoActive() << 1 | !p1->isEnableNerveChange() << 2 | MR::isPlayerConfrontDeath() << 3 |
+                  p1->getMario()->isDamaging() << 4 | (p1->mHealth & 0xF) << 8;
+        if (why != debug->fightCanDemo) {
+            debug->fightCanDemo = why;
+            OSReport("[mp] fight t=%u cutscenes may start %d | demo %d, p1 not free %d, p1 confronts death %d (damaging %d, life %u)\n",
+                     debug->stageFrames, why & 1, (why >> 1) & 1, (why >> 2) & 1, (why >> 3) & 1, (why >> 4) & 1, p1->mHealth);
+        }
+    }
+    LiveActor* target = debug->fightTarget;
+    u32 since = debug->stageFrames - debug->fightHitFrame;
+    MarioActor* attacker = playerByIndex(state, debug->fightChannel);
+
+    if (target == nullptr || debug->fightHitFrame == 0 || since > 40 || since % 4 != 0) {
+        return;
+    }
+    OSReport("[mp] fight t=%u +%u target nrv %p step %ld dead %d at (%d %d %d), %d from p%d (p%d nrv %p)\n", debug->stageFrames, since,
+             target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr, target->mSpine != nullptr ? target->mSpine->mStep : -1,
+             MR::isDead(target), (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z,
+             (int)target->mPosition.distance(attacker->mPosition), debug->fightChannel + 1, debug->fightChannel + 1,
+             attacker->mSpine->mCurrNerve);
+}
+#endif
 
 // Lives, health, parked, split, cutscene: logged on change and every 5 s.
 static void logFight(MpState* state) {
@@ -275,6 +427,16 @@ static void logFight(MpState* state) {
         OSReport("[mp] fight t=%u p1 nrv %p step %ld hidden %d bound %d | p2 nrv %p step %ld hidden %d bound %d\n", debug->stageFrames,
                  p1->mSpine->mCurrNerve, p1->mSpine->mStep, p1->_482, p1->_934, p2->mSpine->mCurrNerve, p2->mSpine->mStep,
                  p2->_482, p2->_934);
+        // respawn.cpp's safe spots (where a player down comes back: above
+        // the partner's).
+        OSReport("[mp] fight t=%u safe spots: p1 ground %d stood %u set %d (%d %d %d) | p2 ground %d stood %u set %d (%d %d %d)\n",
+                 debug->stageFrames, p1->getMovementStates()._1, state->standFrames[0], state->safeSpotSet[0], (int)state->safeSpot[0][0],
+                 (int)state->safeSpot[0][1], (int)state->safeSpot[0][2], p2->getMovementStates()._1, state->standFrames[1],
+                 state->safeSpotSet[1], (int)state->safeSpot[1][0], (int)state->safeSpot[1][1], (int)state->safeSpot[1][2]);
+        OSReport("[mp] fight t=%u movement states: p1 %08x %08x speed %d | p2 %08x %08x speed %d\n", debug->stageFrames,
+                 reinterpret_cast< const u32* >(&p1->getMovementStates())[0], reinterpret_cast< const u32* >(&p1->getMovementStates())[1],
+                 (int)p1->mVelocity.length(), reinterpret_cast< const u32* >(&p2->getMovementStates())[0],
+                 reinterpret_cast< const u32* >(&p2->getMovementStates())[1], (int)p2->mVelocity.length());
     }
 }
 
@@ -284,12 +446,33 @@ static void watchStar(MpState* state) {
     u32 t = debug->stageFrames;
     LiveActor* star = debug->fightStar;
 
-    if (star == nullptr && t % 10 == 0 && debug->bossStep != 0) {
+    if (t % 10 == 0 && debug->bossStep != 0 && !debug->fightStarGet) {
+        // Every live Power Star's nerve, hidden or not (its appear cutscene
+        // may wait), logged on change.
         AllLiveActorGroup* group = MR::getAllLiveActorGroup();
         for (s32 i = 0; i < group->getObjNum(); i++) {
             LiveActor* actor = group->getActor(i);
+            if (*reinterpret_cast< u32* >(actor) != FIGHT_POWER_STAR_VTABLE || MR::isDead(actor) || actor->mSpine == nullptr) {
+                continue;
+            }
+            // (The first live one only.)
+            if (actor != debug->fightStarSeen || actor->mSpine->mCurrNerve != debug->fightStarNerve) {
+                debug->fightStarSeen = actor;
+                debug->fightStarNerve = actor->mSpine->mCurrNerve;
+                OSReport("[mp] fight t=%u a star %p nrv %p hidden %d at (%d %d %d) | demo %d\n", t, actor, actor->mSpine->mCurrNerve,
+                         MR::isHiddenModel(actor), (int)actor->mPosition.x, (int)actor->mPosition.y, (int)actor->mPosition.z,
+                         MR::isDemoActive());
+            }
+            break;
+        }
+    }
+    if (star == nullptr && t % 10 == 0 && debug->bossStep != 0 && !debug->fightStarGet) {
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            // (A Grand Star's sensors are "body1" to "body6": no "body".)
             if (*reinterpret_cast< u32* >(actor) == FIGHT_POWER_STAR_VTABLE && !MR::isDead(actor) &&
-                !MR::isHiddenModel(actor) && actor->getSensor("body") != nullptr) {
+                !MR::isHiddenModel(actor) && (actor->getSensor("body") != nullptr || actor->getSensor("body6") != nullptr)) {
                 star = actor;
                 debug->fightStar = star;
                 debug->fightStarFrame = t;
@@ -305,7 +488,7 @@ static void watchStar(MpState* state) {
         star->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(FIGHT_POWER_STAR_NRV_WAIT)) {
         MarioActor* taker = playerByIndex(state, MP_DEBUG_BOSS_STAR_WHO - 1);
         if (isInPlay(state, MP_DEBUG_BOSS_STAR_WHO - 1) && !taker->_934) {
-            mpWarpPlayer(taker, star->getSensor("body")->mPosition);
+            mpWarpPlayer(taker, star->mPosition);  // (its body sensor's place)
             taker->getMario()->invalidateRelativePosition();
         }
     }
@@ -384,6 +567,14 @@ static void loseFight(MpState* state) {
 #define KOOPA_ESCAPE_RUN 0x8069EBE4       // ... EscapeFind, EscapeEnd: the next two words
 #define KOOPA_TAIL_RUN_START 0x8069EBF0   // ... StartFinal, TailRun, TailRunFinal, TailRunEnd, TailRunEndFinal
 #define KOOPA_TAIL_RUN_END_FINAL 0x8069EC04
+#define KOOPA_VS3_BATTLE_LV1 0x8069EB18       // KoopaSequencerVs3's BattleVs3Lv1
+#define KOOPA_VS3_BATTLE_LV2 0x8069EB20       // ... BattleVs3Lv2
+#define KOOPA_VS3_LV1_CHASE_ROLL KOOPA_NRV(0x8069EA18)  // KoopaBattleVs3Lv1's ChaseRoll
+#define KOOPA_VS3_LV1_DAMAGE KOOPA_NRV(0x8069EA24)      // ... DamageReverse (mStateDamageEscape runs)
+#define KOOPA_VS3_LV2_ATTACK_ROLL KOOPA_NRV(0x8069EA38) // KoopaBattleVs3Lv2's AttackRoll
+#define KOOPA_VS3_LV2_DAMAGE KOOPA_NRV(0x8069EA40)      // ... DamageReverse
+#define KOOPA_VS3_CHASE_ROLL_WAIT 0x8069EBC0  // KoopaStateChaseRoll's WaitToStart (EndAir +16, EndLand +20: he guards)
+#define KOOPA_VS3_ATTACK_ROLL_WAIT 0x8069EB80 // KoopaStateAttackRoll's (the same order)
 
 static const NerveExecutor* koopaState(const void* base, u32 offset) {
     return *reinterpret_cast< NerveExecutor* const* >(reinterpret_cast< const char* >(base) + offset);
@@ -416,14 +607,21 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
     MpDebug* debug = &state->debug;
     u32 t = debug->stageFrames;
     const KoopaSequencer* sequencer = static_cast< Koopa* >(koopa)->mSequencer;
-    // KoopaSequencerVs1/Vs2::mBattleMain (0x28), KoopaSequencerVs3's (0x2C)
-    const NerveExecutor* main = koopaState(sequencer, sequencer->mVs == 3 ? 0x2C : 0x28);
-    const NerveExecutor* hipDrop = koopaState(main, 0x1C);  // KoopaBattleMain::mStateAttackHipDrop
+    u32 sequencerNerve = reinterpret_cast< u32 >(sequencer->mSpine->mCurrNerve);
+    // KoopaSequencerVs1/Vs2::mBattleMain (0x28), KoopaSequencerVs3's (0x2C);
+    // Bowser 3's first two battles are their own: mBattleLv1 (0x24) while
+    // the sequencer is in BattleVs3Lv1, mBattleLv2 (0x28) in BattleVs3Lv2.
+    u32 level3 = sequencer->mVs != 3 ? 0 : sequencerNerve == KOOPA_VS3_BATTLE_LV1 ? 1 : sequencerNerve == KOOPA_VS3_BATTLE_LV2 ? 2 : 0;
+    const NerveExecutor* main = koopaState(sequencer, level3 == 1 ? 0x24 : sequencer->mVs == 3 ? (level3 == 2 ? 0x28 : 0x2C) : 0x28);
+    const NerveExecutor* hipDrop = koopaState(main, 0x1C);  // KoopaBattleMain::mStateAttackHipDrop (Vs3Lv1: mStateChaseRoll; Vs3Lv2: mStateAttackRoll)
     const NerveExecutor* escape = koopaState(main, 0x10);   // KoopaBattleBase::mStateDamageEscape
     const Nerve* mainNerve = main->mSpine->mCurrNerve;
-    const Nerve* nerve = mainNerve == KOOPA_MAIN_HIP_DROP ? hipDrop->mSpine->mCurrNerve
-                         : mainNerve == KOOPA_MAIN_DAMAGE_ESCAPE ? escape->mSpine->mCurrNerve : nullptr;
-    u32 step = mainNerve == KOOPA_MAIN_HIP_DROP ? hipDrop->mSpine->mStep : mainNerve == KOOPA_MAIN_DAMAGE_ESCAPE ? escape->mSpine->mStep : 0;
+    bool escaping = level3 == 1 ? mainNerve == KOOPA_VS3_LV1_DAMAGE : level3 == 2 ? mainNerve == KOOPA_VS3_LV2_DAMAGE
+                                                                                  : mainNerve == KOOPA_MAIN_DAMAGE_ESCAPE;
+    bool rolling = level3 == 1 ? mainNerve == KOOPA_VS3_LV1_CHASE_ROLL : level3 == 2 && mainNerve == KOOPA_VS3_LV2_ATTACK_ROLL;
+    const Nerve* nerve = mainNerve == KOOPA_MAIN_HIP_DROP || rolling ? hipDrop->mSpine->mCurrNerve
+                         : escaping ? escape->mSpine->mCurrNerve : nullptr;
+    u32 step = mainNerve == KOOPA_MAIN_HIP_DROP || rolling ? hipDrop->mSpine->mStep : escaping ? escape->mSpine->mStep : 0;
     MarioActor* attacker = playerByIndex(state, attackerIndex(debug));
     u32 n = reinterpret_cast< u32 >(nerve);
 
@@ -438,7 +636,30 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
     if (!isInPlay(state, attackerIndex(debug))) {
         return;
     }
-    if (mainNerve == KOOPA_MAIN_DAMAGE_ESCAPE) {
+    if (rolling) {
+        // Bowser 3 rolls in his shell: battle 1, a spin at his face
+        // (KoopaStateChaseRoll::tryDamage, "ChaseRollFace"); battle 2, a
+        // blow at him (KoopaStateAttackRoll::isDamage, "AttackRollReceiver":
+        // ACTMES_TO_ENEMY_ATTACK_BLOW). The message the hit sends, every 30
+        // frames while he may be hit (not starting or ending a roll: then he
+        // guards).
+        // (Battle 1: only while he rolls, RollAir +8 or RollGround +12; a
+        // spin at him starting the roll did nothing.)
+        u32 guard = level3 == 1 ? KOOPA_VS3_CHASE_ROLL_WAIT : KOOPA_VS3_ATTACK_ROLL_WAIT;
+        if (n != guard && n != guard + 16 && n != guard + 20 && t >= debug->fightHitFrame + 30 &&
+            (level3 == 2 || n == guard + 8 || n == guard + 12)) {
+            const char* name = level3 == 1 ? "ChaseRollFace" : "AttackRollReceiver";
+            HitSensor* sensor = koopa->getSensor(name);
+            bool taken = sensor != nullptr && MR::sendArbitraryMsg(level3 == 1 ? ACTMES_PLAYER_PUNCH : ACTMES_TO_ENEMY_ATTACK_BLOW, sensor,
+                                                                   attacker->getSensor("body"));
+            OSReport("[mp] fight t=%u player %d: %s message to Bowser's %s (roll nrv %p), taken %d\n", t, attackerIndex(debug) + 1,
+                     level3 == 1 ? "the spin's" : "a blow's", name, nerve, taken);
+            debug->fightHitFrame = t;
+            debug->fightHow = 0;
+        }
+        return;
+    }
+    if (escaping) {
         if (n >= KOOPA_ESCAPE_RUN && n <= KOOPA_ESCAPE_RUN + 8 && t >= debug->fightHitFrame + 40) {
             koopaSpinAt(state, attacker, koopa, "Tail");
         } else if (n >= KOOPA_TAIL_RUN_START && n <= KOOPA_TAIL_RUN_END_FINAL && t >= debug->fightHitFrame + 30 &&
@@ -459,6 +680,9 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
             debug->fightStep2++;
         }
         return;
+    }
+    if (level3 != 0) {
+        return;  // (Bowser 3's first two battles: nothing else to do)
     }
     if (mainNerve == KOOPA_MAIN_HIP_DROP && nerve == KOOPA_HIP_JUMP_WAIT_AIR && step >= 1) {
         if (debug->fightHitFrame != 0xFFFFFFFF) {
@@ -553,22 +777,180 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
 #define BOO_THROW_STEP 195                // a swing lets go from Drift's step 190 (BombTeresa::exeDrift)
 #define BOO_THROW_COS 0.7f                // the Boo flies within about 45 degrees of Bouldergeist
 
-// Bouldergeist's state: the battle's current action (PoltaActionSequencer
-// at Polta+0x98, its mCurrentAction at +0x10) and the first battle's
-// health (mActionPoltaBattleLv1 at +0x18, its mPoltaHP at +0x20).
+// Bouldergeist's body health in the current battle (PoltaActionSequencer
+// at Polta+0x98, its mCurrentAction at +0x10; mActionPoltaBattleLv1 at
+// +0x18, its mPoltaHP at +0x20; mActionPoltaBattleLv2 at +0x1C, its
+// mPoltaHP at +0x28); -1: no battle runs.
+static s32 poltaHP(LiveActor* boss, s32* level) {
+    const char* sequencer = *reinterpret_cast< char* const* >(reinterpret_cast< const char* >(boss) + 0x98);
+    const char* action = *reinterpret_cast< char* const* >(sequencer + 0x10);
+    const char* lv1 = *reinterpret_cast< char* const* >(sequencer + 0x18);
+    const char* lv2 = *reinterpret_cast< char* const* >(sequencer + 0x1C);
+
+    *level = action == lv1 ? 1 : action == lv2 ? 2 : 0;
+    if (action != nullptr && action == lv1) {
+        return *reinterpret_cast< const s32* >(lv1 + 0x20);
+    }
+    if (action != nullptr && action == lv2) {
+        return *reinterpret_cast< const s32* >(lv2 + 0x28);
+    }
+    return -1;
+}
+
+// Bouldergeist's state: the battle's current action and nerve, its body's
+// health.
 static void logPolta(MpState* state, LiveActor* boss) {
     const char* sequencer = *reinterpret_cast< char* const* >(reinterpret_cast< const char* >(boss) + 0x98);
     const NerveExecutor* action = *reinterpret_cast< NerveExecutor* const* >(sequencer + 0x10);
-    const char* lv1 = *reinterpret_cast< char* const* >(sequencer + 0x18);
-    const Nerve* nerve = action != nullptr ? action->mSpine->mCurrNerve : nullptr;
-    s32 hp = lv1 != nullptr ? *reinterpret_cast< const s32* >(lv1 + 0x20) : -1;
-    u32 watch = reinterpret_cast< u32 >(nerve) ^ (hp << 24);
+    const Nerve* nerve = action != nullptr && action->mSpine != nullptr ? action->mSpine->mCurrNerve : nullptr;
+    s32 level;
+    s32 hp = poltaHP(boss, &level);
+    u32 watch = reinterpret_cast< u32 >(nerve) ^ (hp << 24) ^ (level << 28);
 
     if (watch != state->debug.fightStepFrame) {
         state->debug.fightStepFrame = watch;
-        OSReport("[mp] fight t=%u Bouldergeist: action %p nrv %p body hp %ld\n", state->debug.stageFrames, action, nerve, hp);
+        OSReport("[mp] fight t=%u Bouldergeist: battle %ld action %p nrv %p body hp %ld\n", state->debug.stageFrames, level, action,
+                 nerve, hp);
     }
 }
+
+#ifndef MP_DEBUG_BINDS
+#define BOO_VTABLE 0x80566BB4          // __vt__10BombTeresa
+#define BOO_NRV_APPEAR 0x8069F3A0      // ... Appear
+#define BOO_NRV_WAIT 0x8069F3AC        // ... Wait, Wander, Chase, AttackTongueFailed, DirectTackleSign, DirectTackle: the next five words
+#define BOO_NRV_CHASE 0x8069F3C0
+// A Bomb Boo a spin catches (BombTeresa::isEnableDrift).
+#define BOO_CATCHABLE(n) ((n) == BOO_NRV_APPEAR || ((n) >= BOO_NRV_WAIT && (n) <= BOO_NRV_CHASE))
+#define BOO_NRV_EXPLOSION 0x8069F3D0
+#ifndef MP_DEBUG_BOSS_POLTA_RING
+#define MP_DEBUG_BOSS_POLTA_RING 550.0f  // player 2 this far from Bouldergeist's target sensor while the Boo swings
+#endif
+
+// The fight as it is won, with player 2: catch one of his Bomb Boos (stand
+// beside it, spin), stand MP_DEBUG_BOSS_POLTA_RING from what may be hit
+// (his body while it has health, then his core) so the Boo swinging round
+// player 2 runs into it (a Boo explodes on an enemy while it swings or
+// flies: BombTeresa::isEnableHitExplosionToEnemy); a swing once it may be
+// let go and flies towards him (step 190 on) throws it.
+static void swingBoo(MpState* state, LiveActor* boss) {
+    MpDebug* debug = &state->debug;
+    MarioActor* p2 = state->player2;
+    LiveActor* boo = debug->fightBoo;
+    u32 t = debug->stageFrames;
+    s32 level;
+    s32 hp = poltaHP(boss, &level);
+    HitSensor* aim = boss->getSensor(hp > 0 ? "Body1" : "Core");
+    u32 nerve = boo != nullptr && boo->mSpine != nullptr ? reinterpret_cast< u32 >(boo->mSpine->mCurrNerve) : 0;
+    TVec3f up = -p2->getAirGravityVec();
+
+    if (level == 0 || aim == nullptr || MR::isDemoActive() || !isInPlay(state, 1) || p2->_934) {
+        return;
+    }
+    if (boo != nullptr && nerve >= BOO_NRV_DRIFT && nerve <= BOO_NRV_DRIFT + 4) {
+        // Caught (Drift), or thrown (DriftRelease).
+        TVec3f to = aim->mPosition - boo->mPosition;
+        if (t % 10 == 0) {
+            OSReport("[mp] fight t=%u boo nrv %p step %ld, %d from his %s, %d from p2, speed %d | p2 %d from it\n", t,
+                     boo->mSpine->mCurrNerve, boo->mSpine->mStep, (int)to.length(), hp > 0 ? "Body1" : "Core",
+                     (int)boo->mPosition.distance(p2->mPosition), (int)boo->mVelocity.length(),
+                     (int)p2->mPosition.distance(aim->mPosition));
+        }
+        if (nerve == BOO_NRV_DRIFT && boo->mSpine->mStep == 20) {
+            // On the ring round the target, on player 2's side of it.
+            TVec3f side = p2->mPosition - aim->mPosition;
+            side -= up * side.dot(up);
+            if (side.squared() < 1.0f) {
+                side.set(up.y, -up.x, 0.0f);
+            }
+            side.setLength(MP_DEBUG_BOSS_POLTA_RING);
+            TVec3f pos = aim->mPosition + side;
+            pos -= up * (aim->mPosition - p2->mPosition).dot(up);  // (at player 2's height)
+            OSReport("[mp] fight t=%u player 2 stands %d from Bouldergeist's %s with the Boo\n", t, (int)MP_DEBUG_BOSS_POLTA_RING,
+                     hp > 0 ? "Body1" : "Core");
+            mpWarpPlayer(p2, pos);
+            p2->getMario()->invalidateRelativePosition();
+        }
+        if (nerve == BOO_NRV_DRIFT && boo->mSpine->mStep >= BOO_THROW_STEP && t >= debug->fightHitFrame + 40 &&
+            boo->mVelocity.squared() > 1.0f) {
+            TVec3f velocity = boo->mVelocity;
+            velocity.setLength(1.0f);
+            to.setLength(1.0f);
+            if (velocity.dot(to) >= BOO_THROW_COS) {
+                OSReport("[mp] fight t=%u player 2 swings: the Bomb Boo goes towards Bouldergeist (cos %d/100)\n", t,
+                         (int)(velocity.dot(to) * 100.0f));
+                debug->fightHow = 1;
+                debug->fightChannel = 1;
+                debug->fightHitFrame = t;
+                debug->fightHits++;
+            }
+        }
+        return;
+    }
+    if (boo != nullptr && (!BOO_CATCHABLE(nerve) || MR::isDead(boo) || t >= debug->fightBooFrame + 300)) {
+        OSReport("[mp] fight t=%u boo %p done: nrv %p dead %d\n", t, boo, reinterpret_cast< void* >(nerve), MR::isDead(boo));
+        boo = nullptr;
+        debug->fightBoo = nullptr;
+    }
+    if (boo == nullptr && t % 5 == 0) {
+        // The nearest free Bomb Boo within 4000 of him.
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        f32 best = 4000.0f * 4000.0f;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            u32 n;
+            if (*reinterpret_cast< u32* >(actor) != BOO_VTABLE || MR::isDead(actor) || actor->mSpine == nullptr ||
+                MR::isHiddenModel(actor)) {
+                continue;
+            }
+            n = reinterpret_cast< u32 >(actor->mSpine->mCurrNerve);
+            if (BOO_CATCHABLE(n) && actor->mPosition.squared(boss->mPosition) < best) {
+                best = actor->mPosition.squared(boss->mPosition);
+                boo = actor;
+            }
+        }
+        if (boo == nullptr && t % 300 == 0) {
+            // None to catch: what the live ones do (up to 6 nerves).
+            u32 nerves[6];
+            s32 n = 0;
+            s32 dead = 0;
+            for (s32 i = 0; i < group->getObjNum(); i++) {
+                LiveActor* actor = group->getActor(i);
+                if (*reinterpret_cast< u32* >(actor) != BOO_VTABLE || actor->mSpine == nullptr) {
+                    continue;
+                }
+                if (MR::isDead(actor)) {
+                    dead++;
+                } else if (n < 6) {
+                    nerves[n++] = reinterpret_cast< u32 >(actor->mSpine->mCurrNerve);
+                }
+            }
+            OSReport("[mp] fight t=%u no Bomb Boo to catch: %ld dead, %ld live, nerves %08x %08x %08x %08x %08x %08x\n", t, dead, n,
+                     n > 0 ? nerves[0] : 0, n > 1 ? nerves[1] : 0, n > 2 ? nerves[2] : 0, n > 3 ? nerves[3] : 0,
+                     n > 4 ? nerves[4] : 0, n > 5 ? nerves[5] : 0);
+        }
+        if (boo != nullptr) {
+            debug->fightBoo = boo;
+            debug->fightBooFrame = t;
+            OSReport("[mp] fight t=%u player 2 goes for the Bomb Boo %p, %d from Bouldergeist (battle %ld, body hp %ld)\n", t, boo,
+                     (int)boo->mPosition.distance(boss->mPosition), level, hp);
+        }
+    }
+    if (boo != nullptr && (t - debug->fightBooFrame) % 20 == 0) {
+        // Beside it, then a spin (it is caught: Drift).
+        TVec3f side = p2->mPosition - boo->mPosition;
+        side -= up * side.dot(up);
+        if (side.squared() < 1.0f) {
+            side.set(up.y, -up.x, 0.0f);
+        }
+        side.setLength(150.0f);
+        mpWarpPlayer(p2, boo->mPosition + side);
+        p2->getMario()->invalidateRelativePosition();
+        debug->fightHow = 1;
+        debug->fightChannel = 1;
+        debug->fightHitFrame = t;
+    }
+}
+#endif
 
 // Item: player 2 throws a Bomb Boo they caught (MP_DEBUG_BINDS's target)
 // at Bouldergeist: Wii Remote 2 is shaken once the Boo may be let go
@@ -627,22 +1009,58 @@ static bool isBurrowsDown(LiveActor* boss) {
 }
 #endif
 
+#include "Game/Demo/DemoFunction.hpp"
+
+// The Observatory's story cutscenes after a star-get (StorySequenceExecutor),
+// logged with whether the game has the cutscene (a missing one is a null
+// DemoExecutor: MR::tryStartTimeKeepDemoMarioPuppetable writes through it).
+static bool logStoryDemo(NameObj* obj, const char* name, const char* part) {
+    bool started;
+
+    if (DemoFunction::findDemoExecutor(name) == nullptr) {
+        OSReport("[mp] fight t=%u story cutscene: no DemoExecutor for it in %s (scenario %ld)\n", mpState()->debug.stageFrames,
+                 MR::getCurrentStageName(), MR::getCurrentScenarioNo());
+    }
+    started = MR::tryStartTimeKeepDemoMarioPuppetable(obj, name, part);
+    OSReport("[mp] fight t=%u story cutscene in %s: started %d, name (Shift JIS) %s\n", mpState()->debug.stageFrames,
+             MR::getCurrentStageName(), started, name);
+    return started;
+}
+
+kmBranch(0x803BB7F0, logStoryDemo);  // StorySequenceExecutor::tryStartDemo's tail call to MR::tryStartTimeKeepDemoMarioPuppetable
+
 void mpDebugBossesFrame(MpState* state) {
     MpDebug* debug = &state->debug;
     LiveActor* target;
+    s32 how;
 
+    if (state->player2 == nullptr || debug->stageFrames <= 1) {
+        // A new scene (or none yet): this file's own pointers into the last
+        // one are gone (mpDebugSceneEnd resets the rest).
+        debug->fightBoo = nullptr;
+        debug->fightTarget = nullptr;
+        debug->fightStarSeen = nullptr;
+    }
     if (state->player2 == nullptr) {
         // The scene after the star-get (no player 2: the dome, the
-        // Observatory's result): 120 frames end the test.
-        if (debug->fightStarGet == 1 && ++debug->fightAfterFrames == 120) {
+        // Observatory's result): MP_DEBUG_BOSS_AFTER frames end the test.
+        if (debug->fightStarGet == 1 && ++debug->fightAfterFrames == MP_DEBUG_BOSS_AFTER) {
             OSReport("[mp] fight: next scene %s, no player 2\n", MR::getCurrentStageName());
             debug->fightStarGet = 2;
             mpDebugTestDone("fight");
         }
         return;
     }
-    if (debug->fightStarGet == 1 && debug->stageFrames == 120) {
-        OSReport("[mp] fight: next scene %s, player 2 in it, p2 parked %d\n", MR::getCurrentStageName(), state->player2Parked);
+    if (debug->fightStarGet == 1 && debug->stageFrames <= 1) {
+        // The scene after the star-get, with player 2 (the Observatory):
+        // no boss spots here (debug.cpp's debugBoss puts the players at
+        // them while bossStep is below their count).
+        debug->fightStarGet = 3;
+        debug->bossStep = 0xFF;
+        OSReport("[mp] fight: next scene %s, player 2 in it\n", MR::getCurrentStageName());
+    }
+    if (debug->fightStarGet == 3 && debug->stageFrames == MP_DEBUG_BOSS_AFTER) {
+        OSReport("[mp] fight: next scene %s, t=%u, p2 parked %d\n", MR::getCurrentStageName(), debug->stageFrames, state->player2Parked);
         debug->fightStarGet = 2;
         mpDebugTestDone("fight");
     }
@@ -651,13 +1069,31 @@ void mpDebugBossesFrame(MpState* state) {
     }
     logFight(state);
     watchStar(state);
+#ifdef MP_DEBUG_BOSS_FOLLOW
+    followTarget(state);
+#endif
+#ifdef MP_DEBUG_BOSS_LIVES
+    // Lives topped up to MP_DEBUG_BOSS_LIVES (the script's players stand in
+    // harm's way; a long fight would end in a game over).
+    if (GameDataFunction::getPlayerLeft() < MP_DEBUG_BOSS_LIVES) {
+        GameDataFunction::addPlayerLeft(MP_DEBUG_BOSS_LIVES - GameDataFunction::getPlayerLeft());
+    }
+    if (state->player2Lives < MP_DEBUG_BOSS_LIVES && !state->player2Out) {
+        state->player2Lives = MP_DEBUG_BOSS_LIVES;
+    }
+#endif
 #ifdef MP_DEBUG_BOSS_POLTA
     if (debug->bossActor != nullptr) {
         logPolta(state, debug->bossActor);
 #ifdef MP_DEBUG_BINDS
         throwBoo(state, debug->bossActor);
-        return;
+#else
+        if (!debug->fightStarGet && debug->fightStar == nullptr && !state->player2Parked &&
+            debug->stageFrames >= debug->bossFrame + MP_DEBUG_BOSS_START) {
+            swingBoo(state, debug->bossActor);
+        }
 #endif
+        return;
     }
 #endif
 #ifdef MP_DEBUG_BOSS_LOSE
@@ -698,8 +1134,8 @@ void mpDebugBossesFrame(MpState* state) {
                  (int)target->mPosition.distance(state->player1->mPosition));
     }
 #endif
-    if (target != nullptr && isTargetReady(state, target)) {
-        attack(state, target, MP_DEBUG_BOSS_HOW, MP_DEBUG_BOSS_UP);
+    if (target != nullptr && isTargetReady(state, target, &how)) {
+        attack(state, target, how, how == MP_DEBUG_BOSS_HOW ? MP_DEBUG_BOSS_UP : MP_DEBUG_BOSS_GATE_UP);
     }
 #endif
 }

@@ -21,10 +21,12 @@
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Map/HitInfo.hpp"
+#include "Game/MapObj/ClipAreaHolder.hpp"
 #include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Util/ActorSwitchUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 
 /* --- switch areas --------------------------------------------------------- */
@@ -290,3 +292,42 @@ static void loadPlayerLight(const ActorLightCtrl* registered) {
 }
 
 kmCall(0x80187DA0, loadPlayerLight);
+
+/* --- the clip field switch ------------------------------------------------ */
+
+/* Matter Splatter's hidden platforms hold a player only while "the player
+ * is inside a clip area": the stage's ClipFieldSwitch turns its switch by
+ * that, and the platforms (ClipFieldMapParts, SimpleClipPartsObj) turn
+ * their collision on and off by the switch. It asked about player 1 only:
+ * with player 1 outside every clip area, player 2 inside one had no floor.
+ * The collision is the platform's, not a player's, so with either player
+ * inside it holds both (a player outside the areas can then stand where
+ * the game alone would let them fall: the lesser fault).
+ */
+// ClipFieldSwitch's vtable entry for control: either player.
+static void controlClipFieldSwitch(LiveActor* field) {
+    const MarioActor* player2 = mpActivePlayer2();
+    bool inside = MR::isInClipArea(*MR::getPlayerPos(), 5.0f);
+
+    field->mPosition = *MR::getPlayerPos();
+    if (!inside && player2 != nullptr && MR::isInClipArea(player2->mPosition, 5.0f)) {
+        inside = true;
+        field->mPosition = player2->mPosition;
+    }
+    if (MR::isValidSwitchA(field)) {
+        if (inside) {
+            MR::onSwitchA(field);
+        } else {
+            MR::offSwitchA(field);
+        }
+    }
+    if (MR::isValidSwitchB(field)) {
+        if (inside) {
+            MR::offSwitchB(field);
+        } else {
+            MR::onSwitchB(field);
+        }
+    }
+}
+
+kmWritePointer(0x8057D3B8, controlClipFieldSwitch);
