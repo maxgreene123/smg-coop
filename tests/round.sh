@@ -18,6 +18,13 @@
 #                   for the test, and a contact sheet from the first to the last
 # Then judge the round: sh tests/judge.sh
 #
+# As a real Wii's CPU would see it (it faults on a float read or written at
+# an address that is no multiple of 4; Dolphin does so only on its
+# interpreter cores, which are about five times slower):
+#   SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh
+# SCALE multiplies every time limit; EXTRA_D adds build options to every test
+# (here: memory filled with rubbish at boot, as a Wii has it).
+#
 # A test is skipped while a Dolphin of the user's runs (CLAUDE.md, hard rule 1).
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo" || exit 1
@@ -39,12 +46,12 @@ while read -r name secs frames opts; do
 		continue
 	fi
 	# ($opts unquoted: one word per option.)
-	if ! "$python" scripts/build.py -D MP_DEBUG $opts > "$out/$name.build.txt" 2>&1; then
+	if ! "$python" scripts/build.py -D MP_DEBUG $opts ${EXTRA_D:-} > "$out/$name.build.txt" 2>&1; then
 		say "$name: BUILD FAILED"
 		grep -i -A3 error "$out/$name.build.txt" | head -8
 		continue
 	fi
-	stopped=$(UNTIL='test done' FRAMES=$frames sh scripts/dolphin-test.sh run "$secs" 2>&1 < /dev/null | tail -1)
+	stopped=$(UNTIL='test done|crash screen' FRAMES=$frames sh scripts/dolphin-test.sh run "$((secs * ${SCALE:-1}))" 2>&1 < /dev/null | tail -1)
 	grep -a "\[mp\]" "$log" | sed 's/.*N\[OSREPORT\]: //' > "$out/$name.txt"
 	keep=$(sed -n "s/^$name //p" tests/keep.txt)
 	if [ "$frames" != 0 ] && [ -n "$keep" ]; then
@@ -53,6 +60,6 @@ while read -r name secs frames opts; do
 		done
 		"$python" -I scripts/frames.py "$frames_dir" "$out/$name.png" 12 "${keep%% *}" "${keep##* }" > /dev/null 2>&1
 	fi
-	say "$name: errors $(grep -aciE 'invalid (read|write)|exception|panic' "$log"), created $(grep -c 'created next' "$out/$name.txt"), last $(grep -o '^\[mp\] t=[0-9]*' "$out/$name.txt" | tail -1 | cut -c6-), $(echo "$stopped" | sed 's/a log line matched //; s/ (limit.*//')"
+	say "$name: errors $(grep -aciE 'invalid (read|write)|exception|panic|crash screen: error' "$log"), created $(grep -c 'created next' "$out/$name.txt"), last $(grep -o '^\[mp\] t=[0-9]*' "$out/$name.txt" | tail -1 | cut -c6-), $(echo "$stopped" | sed 's/a log line matched //; s/ (limit.*//')"
 done < "$list"
 echo "LIST DONE"

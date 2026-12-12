@@ -64,6 +64,9 @@ f=z-pull-p1.txt;                   ok pull-p1 all "[ \$(count $f 'p1 \(-16[0-9][
 f=z-pull-both.txt;                 ok pull-both all "[ \$(count $f 'p1 \(-16[0-9][0-9] .* bound 1 .*p2 \(-16[0-9][0-9] .* bound 1') -ge 5 ]"
 f=z-collide.txt;                   ok collide all "has $f 'test done: collide'"
 f=z-input.txt;                     ok input all "has $f 'test done: input'"
+f=m-talk-drop.txt;                 ok talk-drop all "has $f 'player 2 talks'" "has $f 't=1291 p2 life 3 hidden 1 parked 1'" "has $f 't=14[0-9][0-9] cutscene ends'" "has $f 'player 2 joins'" "hasnot $f 'crash screen: error'" "has $f 'test done: talk'"
+f=g-pit-out1.txt;                 ok pit-out1 all "has $f 'test done: pit out'" "hasnot $f 'player 1 down: respawning'" "[ \$(count $f 'created next') -eq 2 ]" "has $f 't=1300 pit out: pending 0 0 lives 3/3'" "hasnot $f 'lives 2/'"
+f=g-pit-out2.txt;                  ok pit-out2 all "has $f 'test done: pit out'" "has $f 'player 1 down: respawning'" "has $f 't=1106 pit out: pending 0 0 lives 3/0'" "[ \$(count $f 'created next') -eq 1 ]" "hasnot $f 'lives 2/'"
 f=z-pit-same.txt;                  ok pit-same all "has $f 'test done: pit'" "[ \$(count $f 'respawning at partner') -ge 2 ]" "[ \$(count $f 'created next') -eq 1 ]"
 f=z-areas4.txt;                    ok areas4 all "has $f 'flip panel .*p2 on it 1, nerve changed 1'"
 f=z-areas6.txt;                    ok areas6 all "has $f 'fire bars'" "has $f 'p2 .*life 2'"
@@ -98,12 +101,24 @@ f=p-upcan2.txt;    ok upcan2 all "has $f 'player 2 fires a cannon'"
 f=y-camarea.txt;   ok camera-area all "has $f 't=1160 inside: .*c:0451 zone 10 type 0 .*dot 999'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1350 inside: .*dot 99[0-9]'" "has $f 't=1460 outside: .*camera \(-?[0-9]+ 0 -9[0-9][0-9]\)/1000 dot -9999'" "has $f 't=1700 p1 camera: .*dot 999'" "has $f 'test done: camera area'"
 # (Tests added on 2026-12-10, after the first crash on a real Wii.)
 f=m-newgame.txt;   ok newgame all "has $f 'cutscene starts'" "has $f 'cutscene ends'" "has $f 'player 2 joins'" "has $f 'test done'"
-# (x-hang hangs on purpose: its run ends at its time limit, by design.)
+# (x-hang hangs on purpose: its run ends at the hang detector's crash screen, and the round counts 1 error line for it.)
 f=x-hang.txt;      ok hang all "has $f 'hanging on purpose'" "has $f 'crash screen: error 0 at 0x804[0-9a-f]+ .*address 0xd5'" "has $f 'crash screen: stack .* lr 0x806[cd]'"
 # (2026-12-10, from play on the Wii: player 2's camera is its own; the Gateway Galaxy's story; player 2 starts the bunnies' chase.)
 f=y-follow.txt;    ok follow all "has $f 'test done: follow'" "[ \$(count $f 'follow r=') -ge 45 ]" "[ \$(count $f 'follow r=') -eq \$(count $f 'follow r=.* turned 1000') ]" "[ \$(grep 'follow r=' $f | sed 's/.*cam back //; s/ fwd.*//' | sort -u | wc -l) -eq 1 ]"
 f=p-gateway.txt;   ok gateway all "[ \$(count $f 'cutscene starts') -ge 3 ]" "has $f 'explanation window'" "has $f 'spin permission 1'" "has $f 'last cutscene is over: may spin p1 1 p2 1'"
 f=p-bunny.txt;     ok bunny all "has $f 'player 2 beside the bunny'" "[ \$(count $f 'cutscene starts') -ge 2 ]" "hasnot $f 'no cutscene'"
+# (2026-12-11: a camera area whose camera stands at a fixed point.)
+f=y-campoint.txt;  ok camera-point all "has $f 't=1200 inside: .*type 5 point \(-6148 -17004 -14931\) .*dot 999 eye \(-6148 -17004 -14931\)'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1340 inside: .*dot 99[0-9]'" "has $f 't=1700 p1 camera: .*dot (999|1000) eye \(-6148 -17004 -14931\)'" "has $f 'test done: camera area'"
+# (2026-12-11: player 1's place and camera, from the opening's end to the
+# script's end, are the unmodified game's to the unit: with player 2 standing
+# (y-follow), and with player 2 running, jumping and turning their own camera
+# (y-follow2). y-follow0 is the game without player 2.)
+p1cam() { grep 'follow ' "$1" 2>/dev/null | sed 's/ | p2.*//'; }
+f=y-follow0.txt;   ok follow-vanilla all "has $f 'test done: follow'" "[ \$(count $f 'follow ') -ge 55 ]"
+f=y-follow2.txt;   ok follow-busy all "has $f 'test done: follow'" "[ \"\$(p1cam y-follow2.txt)\" = \"\$(p1cam y-follow0.txt)\" ]"
+f=y-follow.txt;    ok follow-same all "[ \"\$(p1cam y-follow.txt)\" = \"\$(p1cam y-follow0.txt)\" ]"
+# (2026-12-11: a daredevil comet: either player's hit is the game's miss.)
+f=u-menus6.txt;    ok daredevil all "has $f 'start 1, daredevil 1'" "has $f 'daredevil comet: player 2 down'" "[ \$(count $f 'sits out the miss') -eq 2 ]" "[ \$(count $f 'the comet.s retry, yes') -eq 2 ]" "hasnot $f 'respawning at partner'" "has $f 'test done: menus 6'"
 } > judge.txt
 cat judge.txt
 echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done'" round.txt

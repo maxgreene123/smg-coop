@@ -24,8 +24,8 @@
  * come near and start the chase, and player 2 is put 300 beside it (player
  * 1 stays where they are). A pass: a cutscene starts
  * ("gateway: player 2 beside the bunny ...", then "cutscene starts"), and
- * the test ends when player 1 is free again. With -D MP_DEBUG_TALK_NEAR_OFF
- * (player 1 only, as the game): "no cutscene at step 1".
+ * the test ends when player 1 is free again. (Without talk.cpp's hook, as
+ * in the game: "no cutscene at step 1".)
  */
 #include "kamek.h"
 #include "mp.hpp"

@@ -1,4 +1,4 @@
-/* Frame time on a real Wii (see docs/research/wii.md, section 6).
+/* Frame time on a real Wii (see docs/wii-audit.md, section 6).
  *
  *   python scripts/build.py wbfs -D MP_PROFILE
  *

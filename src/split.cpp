@@ -377,16 +377,27 @@ static void player1Forward(f32* forward, const CameraContext* context) {
     forward[2] = -context->mViewInv.mMtx[2][2];
 }
 
-// A camera area (CubeCamera) at that spot whose camera looks one fixed way
-// (CAM_TYPE_XZ_PARA, CameraParallel: the most common camera of the areas):
-// the way it looks, from the camera to the player, goes in forward. The
-// areas for walking (category Normal), whatever the game's camera follows
-// now for player 1 (under water: Swim). CameraManGame::setCubeChunk finds
-// the area's camera so: chunk "c:%04x" of its ID in its zone.
-static bool cameraAreaForward(f32* forward, const TVec3f& position) {
+// A camera area (CubeCamera) at that spot, of one of two kinds:
+//   1  its camera looks one fixed way (CAM_TYPE_XZ_PARA, CameraParallel:
+//      the most common camera of the areas): that way, from the camera to
+//      the player, goes in out;
+//   2  its camera stands at a fixed point and turns to the player
+//      (CAM_TYPE_EYEPOS_FIX, CameraFixedPoint: rooms of the Comet
+//      Observatory, corners of many stages): that point goes in out.
+// 0: no such area. The areas for walking (category Normal), whatever the
+// game's camera follows now for player 1 (under water: Swim).
+// CameraManGame::setCubeChunk finds the area's camera so: chunk "c:%04x" of
+// its ID in its zone.
+#define AREA_NONE 0
+#define AREA_HEADING 1
+#define AREA_POINT 2
+
+static s32 cameraArea(f32* out, const TVec3f& position) {
     s32 category = CubeCameraArea::sCubeCategory;
     CubeCameraArea* area;
     CameraParamChunk* chunk;
+    const CameraGeneralParam* param;
+    const f32(*zone)[4];
     // A CameraParamChunkID as getChunk reads it (its zone and name only).
     struct {
         void* vtable;
@@ -399,33 +410,42 @@ static bool cameraAreaForward(f32* forward, const TVec3f& position) {
     area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", position));
     CubeCameraArea::sCubeCategory = category;
     if (area == nullptr) {
-        return false;
+        return AREA_NONE;
     }
     sprintf(name, "c:%04x", static_cast< u16 >(area->mObjArg0));
     id.zone = area->mZoneID;
     id.name = name;
     chunk = MR::getCameraDirector()->mChunkHolder->getChunk(reinterpret_cast< const CameraParamChunkID& >(id));
-    // (Type 0: CAM_TYPE_XZ_PARA, the first of CameraHolder's table.)
-    if (chunk == nullptr || chunk->mCameraTypeIndex != 0) {
-        return false;
+    if (chunk == nullptr) {
+        return AREA_NONE;
     }
-    // CamTranslatorParallel::setParam and CameraParallel::calcIdealPose:
-    // the camera is at polarToCross(angleB, angleA - 90 degrees) from the
-    // player, turned by its zone's placement.
-    {
-        const CameraGeneralParam* param = chunk->mGeneralParam;
+    param = chunk->mGeneralParam;
+    zone = MR::getZonePlacementMtx(area->mZoneID)->mMtx;
+    // (The types are indices into CameraHolder's table.)
+    if (chunk->mCameraTypeIndex == 5) {
+        // CAM_TYPE_EYEPOS_FIX. CameraFixedPoint::calc: the point, placed by
+        // its zone.
+        PSMTXMultVec(zone, &param->mWPoint, reinterpret_cast< Vec* >(out));
+        return AREA_POINT;
+    }
+    if (chunk->mCameraTypeIndex == 0) {
+        // CAM_TYPE_XZ_PARA. CamTranslatorParallel::setParam and
+        // CameraParallel::calcIdealPose: the camera is at
+        // polarToCross(angleB, angleA - 90 degrees) from the player, turned
+        // by its zone's placement.
         TVec3f look;
 
         MR::polarToCross(reinterpret_cast< const TVec3f& >(gZeroVec), &look, -1.0f, param->mAngleB, param->mAngleA - HALF_PI);
-        PSMTXMultVecSR(MR::getZonePlacementMtx(area->mZoneID)->mMtx, &look, reinterpret_cast< Vec* >(forward));
+        PSMTXMultVecSR(zone, &look, reinterpret_cast< Vec* >(out));
+        return AREA_HEADING;
     }
-    return true;
+    return AREA_NONE;
 }
 
 #ifdef MP_DEBUG
 // debug_camera.cpp (MP_DEBUG_CAMERA_AREA): the same for any spot.
-bool mpDebugCameraAreaForward(f32* forward, const TVec3f& position) {
-    return cameraAreaForward(forward, position);
+s32 mpDebugCameraArea(f32* out, const TVec3f& position) {
+    return cameraArea(out, position);
 }
 #endif
 
@@ -606,17 +626,39 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     f32 normal[3] = { mario->_6A0.x, mario->_6A0.y, mario->_6A0.z };  // the plane's (either way round)
     bool sameView = false;  // ... and player 1's camera views that plane head-on too
     bool fixed = plane;
+    bool atPoint = false;  // a camera area's fixed point: the camera stands there
+    f32 point[3];
 
     gravityUp(up, split, player2);
-    // A camera area whose camera looks one fixed way (cameraAreaForward;
-    // not in the first-person view, which looks where player 2 turns): the
-    // camera turns to its heading, as the game's does for player 1 there
+    // A camera area (cameraArea; not in the first-person view, which looks
+    // where player 2 turns), as the game's camera does for player 1 there.
+    // One whose camera looks a fixed way: the camera turns to its heading
     // (the way in normal: unused outside a 2D section; levelled, so that a
-    // camera looking steeply down turns this one as fast). In both, the
-    // D-pad and C do not turn it.
-    if (!fixed && !mpState()->p2FirstPerson && cameraAreaForward(normal, player2->mPosition)) {
-        fixed = true;
-        levelForward(normal, up);
+    // camera looking steeply down turns this one as fast). One whose camera
+    // stands at a fixed point: the camera goes there and looks at player 2
+    // (not from straight above or below: this camera needs a level heading).
+    // In both, as in a 2D section, the D-pad and C do not turn it.
+    if (!fixed && !mpState()->p2FirstPerson) {
+        s32 kind = cameraArea(normal, player2->mPosition);
+
+        if (kind == AREA_POINT) {
+            f32 len2;
+
+            copy(point, normal);
+            normal[0] = position[0] - point[0];
+            normal[1] = position[1] - point[1];
+            normal[2] = position[2] - point[2];
+            d = dot(normal, up);
+            len2 = dot(normal, normal);
+            atPoint = len2 - d * d > 0.04f * len2;
+            if (!atPoint) {
+                kind = AREA_NONE;
+            }
+        }
+        if (kind != AREA_NONE) {
+            fixed = true;
+            levelForward(normal, up);
+        }
     }
     if (plane) {
         // From the side player 1's camera is on, with its "up", if that
@@ -753,6 +795,9 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     goal[0] = split->p2Target[0] - split->p2Forward[0] * split->p2Back + up[0] * split->p2Height;
     goal[1] = split->p2Target[1] - split->p2Forward[1] * split->p2Back + up[1] * split->p2Height;
     goal[2] = split->p2Target[2] - split->p2Forward[2] * split->p2Back + up[2] * split->p2Height;
+    if (atPoint) {
+        copy(goal, point);
+    }
     if (cut) {
         copy(split->p2Eye, goal);
     } else {
@@ -789,12 +834,18 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         }
         return;
     }
-#ifndef MP_DEBUG_CAMERA_WALL_OFF  // A/B tests: the camera's line only
     if (!plane) {  // (a 2D section's invisible walls are no reason to move)
         keepNearPlaneClear(eye, split->p2Target, up);
     }
-#endif
     C_MTXLookAt(split->p2View, eye, up, split->p2Target);
+}
+
+// A matrix that maps to the whole screen's width (row 0: x, row 2: w) maps
+// to half of it: x' = 0.5 x + offset w.
+static void squeezeToHalf(f32 m[3][4], f32 offset) {
+    for (s32 i = 0; i < 4; i++) {
+        m[0][i] = 0.5f * m[0][i] + offset * m[2][i];
+    }
 }
 
 /* --- mirror reflections ------------------------------------------------- */
@@ -808,7 +859,6 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
 // into the half (normalised x' = 0.5 x + (half - 0.5)).
 static void updateMirror(s32 half) {
     MirrorCamera* mirror;
-    f32 offset = half - 0.5f;
 
     if (!MR::isExistMirrorCamera() || !MR::isPlayerInAreaObj("MirrorArea")) {
         return;
@@ -816,9 +866,7 @@ static void updateMirror(s32 half) {
     mirror = MR::getMirrorCamera();
     mirror->updateViewMtx();
     mirror->updateModelTexMtx();
-    for (s32 i = 0; i < 4; i++) {
-        mirror->mModelTexMtx.mMtx[0][i] = 0.5f * mirror->mModelTexMtx.mMtx[0][i] + offset * mirror->mModelTexMtx.mMtx[2][i];
-    }
+    squeezeToHalf(mirror->mModelTexMtx.mMtx, half - 0.5f);
 }
 
 /* --- frame loop (frame.cpp) ---------------------------------------------- */
@@ -846,6 +894,12 @@ static bool autoEveryFrame(MpSplit* split) {
         u32 t = mpState()->debug.stageFrames;
         slow = t >= 1300 && t <= 1302;
     }
+#endif
+#ifdef MP_DEBUG_SLOW
+    // Debug builds: every frame counts as slow, as on a Wii that cannot
+    // draw this place twice in a TV frame: 30 fps from the third frame of
+    // every split, three frames at 60 fps every ten seconds.
+    slow = true;
 #endif
     if (split->fallbackFrames != 0) {
         if (--split->fallbackFrames == 0) {
@@ -924,13 +978,11 @@ void mpSplitBeforeCalcAnim() {
     // What calcAnim bakes into texture matrices (reloadBakedTexMtx): J3D's
     // view matrix, made the CameraContext's, as when the camera was updated
     // (30 fps mode: the view just swapped in); and the mirror matrix.
-#ifndef MP_DEBUG_WATER_OFF
     MR::loadViewMtx();
     memcpy(split->bakedView, j3dSys.mViewMtx, sizeof(split->bakedView));
     if (MR::isExistMirrorCamera()) {
         memcpy(split->bakedMirror, &MR::getMirrorCamera()->mModelTexMtx, sizeof(split->bakedMirror));
     }
-#endif
 }
 
 static inline bool isDrawingBothHalves(const MpSplit* split) {
@@ -1185,17 +1237,13 @@ kmBranch(0x80097288, splitAspect);
 static void splitTexProjection(const f32 mtx[3][4], u32 id, GXTexMtxType type) {
     const MpSplit* split = &mpState()->split;
     f32 m[3][4];
-    f32 offset;
 
     if (!split->active || split->drawHalf < 0) {
         GXLoadTexMtxImm(mtx, id, type);
         return;
     }
     memcpy(m, mtx, sizeof(m));
-    offset = split->drawHalf ? 0.5f : 0.0f;
-    for (s32 i = 0; i < 4; i++) {
-        m[0][i] = 0.5f * m[0][i] + offset * m[2][i];
-    }
+    squeezeToHalf(m, split->drawHalf * 0.5f);
     GXLoadTexMtxImm(m, id, type);
 }
 
@@ -1210,44 +1258,12 @@ static void splitParticleProjection(f32 m[3][4], f32 fovY, f32 aspect, f32 scale
     const MpSplit* split = &mpState()->split;
 
     C_MTXLightPerspective(m, fovY, aspect, scaleS, scaleT, transS, transT);
-#ifndef MP_DEBUG_WATER_OFF
     if (split->active && split->drawHalf >= 0) {
-        f32 offset = split->drawHalf ? 0.5f : 0.0f;
-        for (s32 i = 0; i < 4; i++) {
-            m[0][i] = 0.5f * m[0][i] + offset * m[2][i];
-        }
+        squeezeToHalf(m, split->drawHalf * 0.5f);
     }
-#endif
 }
 
 kmCall(0x800C9470, splitParticleProjection);
-
-#ifdef MP_DEBUG_WATER_LOG
-// Log the first 16 baked texture matrices changed for a split half (one line
-// per packet in a row): where each comes from, how its texture coordinate
-// is generated, and whether the scene draws mirror reflections.
-static void logReload(J3DShapePacket* packet, u32 address, u32 count, u32 index, s32 half, const f32 baked[3][4]) {
-    MpDebug* debug = &mpState()->debug;
-    J3DTexGenBlock* block = packet->getShape()->getMaterial()->getTexGenBlock();
-    J3DTexCoord* coord = block->getTexCoord(index);
-
-    if (debug->waterReloads >= 16 || debug->waterPacket == packet) {
-        return;
-    }
-    debug->waterReloads++;
-    debug->waterPacket = packet;
-    OSReport("[mp] water: packet %p model data %p half %d diff %x texMtxObj %p xf %x count %u matrix %u gen (type %u src %u "
-             "mtx %u) j3d flags %x row0 %d %d %d %d /1000 mirror %d in area %d\n",
-             packet, packet->getModel()->getModelData(), half, packet->mDiffFlag, packet->getTexMtxObj(), address, count, index,
-             coord->getTexGenType(), coord->getTexGenSrc(), coord->getTexGenMtx(), j3dSys.mFlags, (int)(baked[0][0] * 1000.0f),
-             (int)(baked[0][1] * 1000.0f), (int)(baked[0][2] * 1000.0f), (int)(baked[0][3] * 1000.0f), MR::isExistMirrorCamera(),
-             MR::isExistMirrorCamera() && MR::isPlayerInAreaObj("MirrorArea"));
-}
-
-#define WATER_LOG_RELOAD logReload(packet, address, count, index, split->drawHalf, baked);
-#else
-#define WATER_LOG_RELOAD
-#endif
 
 // Texture matrices that calcAnim bakes for one view of the scene.
 //
@@ -1374,7 +1390,6 @@ static void reloadBakedTexMtx(J3DShapePacket* packet, const MpSplit* split) {
                 PSMTXConcat(baked, change, m);
                 GXLoadTexMtxImm(m, address >= 0x500 ? GX_PTTEXMTX0 + index * 3 : GX_TEXMTX0 + index * 3,
                                 count == 8 ? GX_MTX2x4 : GX_MTX3x4);
-                WATER_LOG_RELOAD
             }
         } else if (command == 0) {
             p++;
@@ -1395,14 +1410,12 @@ static void reloadBakedTexMtx(J3DShapePacket* packet, const MpSplit* split) {
 static void prepareAndReload(J3DShapePacket* packet);
 
 static void prepareShapeDraw(J3DShapePacket* packet) {
-#ifndef MP_DEBUG_WATER_OFF
     const MpSplit* split = &mpState()->split;
 
     if (split->active && split->drawHalf >= 0 && (packet->mDiffFlag & 0xF00) != 0) {
         prepareAndReload(packet);
         return;
     }
-#endif
     packet->prepareDraw();
 }
 

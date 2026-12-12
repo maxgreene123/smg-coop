@@ -212,8 +212,6 @@ struct MpDebug {
     u32 aimChoices[2];                 // aiming.cpp: its frames aimed at player 1 / player 2
     u32 aimReads;                      // aiming.cpp: player reads answered with player 2
     u32 hazardTest[32];                // debug_hazards.cpp's state (MP_DEBUG_HAZARD)
-    u8 waterReloads;                   // MP_DEBUG_WATER_LOG: baked texture matrices logged (split.cpp)
-    const void* waterPacket;           // ... the last one's shape packet
     LiveActor* bindTarget;             // MP_DEBUG_BINDS: the object under test (debug_binds.cpp)
     u32 bindLogs;                      // ... bind requests logged so far (interaction.cpp)
     u32 bindScopes;                    // ... times its logic ran as player 2's (binds.cpp)
@@ -280,6 +278,13 @@ struct MpDebug {
     u32 gateFrames;                    // ... frames in this step
     u8 gateStep;                       // ... the step
     bool gateDemo;                     // ... its cutscene has started
+    u16 fuzzParked;                    // MP_DEBUG_FUZZ (debug_fuzz.cpp): frames player 2 has been parked with player 1 free
+    u16 fuzzPending[2];                // ... per player: frames a respawn has been pending
+    u16 fuzzHeld;                      // ... frames player 1 has been held (sitting out, listening) with no cutscene
+    bool fuzzAsked;                    // ... MP_DEBUG_FUZZ_TOUR: the next galaxy has been asked for
+    u8 fuzzStages;                     // ... stages left so far
+    u16 fuzzFrozen;                    // ... frames player 1's update has not run, with no cutscene
+    s32 fuzzStep;                      // ... player 1's nerve step last frame
 };
 #endif
 
@@ -369,6 +374,7 @@ struct MpState {
     bool p2FirstPerson;
     f32 p2LookAngle[2];
     f32 p2LookSpeed[2];
+    bool missPending;       // respawn.cpp: a daredevil comet, player 2 went down: the game's miss, from player 1's next update
 };
 
 inline MpState* mpState() {
@@ -457,6 +463,7 @@ bool mpSpendLife(s32 index);   // lives.cpp: a death costs a life; false if none
 void mpDebugFrame();     // every frame, before the game's update
 void mpDebugSceneEnd();  // the stage goes away
 void mpDebugTitleStarted();  // the title screen's stage is being set up (player2.cpp)
+bool mpDebugSceneRuns();  // a scene runs and no change of scene is under way: a stage asked for now is loaded
 void mpDebugTestDone(const char* name);  // logs "[mp] test done: <name>": the scripted test is over (the test run stops there)
 void mpDebugAreasFrame(u32 stageFrames);  // debug_areas.cpp (MP_DEBUG_AREAS)
 void mpDebugAreasSceneEnd();
@@ -478,7 +485,7 @@ void mpDebugPodsInput();
 void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL, MP_DEBUG_CAMERA_AREA), likewise
 void mpDebugCameraInput();
 void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
-bool mpDebugCameraAreaForward(f32* forward, const TVec3f& position);  // split.cpp: a camera area's fixed direction there
+s32 mpDebugCameraArea(f32* out, const TVec3f& position);  // split.cpp: the camera area there (1: its fixed direction in out; 2: its fixed point)
 void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
 void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise
@@ -488,6 +495,9 @@ void mpDebugFollowFrame(MpState* state);  // debug_follow.cpp (MP_DEBUG_FOLLOW):
 void mpDebugFollowInput();
 void mpDebugGatewayFrame(MpState* state);  // debug_gateway.cpp (MP_DEBUG_GATEWAY): likewise
 void mpDebugGatewayInput();
+void mpDebugFuzzFrame(MpState* state);  // debug_fuzz.cpp (MP_DEBUG_FUZZ): both players play at random
+void mpDebugFuzzInput();
+bool mpDebugFuzzPadGone();  // ... Wii Remote 2 has dropped out just now (input.cpp)
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read
 bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane
 bool mpDebugChooseYesNo(s32 channel, bool yes, u32 t);  // ... a talk's yes/no with that Wii Remote (true while it shows)

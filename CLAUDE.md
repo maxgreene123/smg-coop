@@ -4,7 +4,7 @@
 
 Read first: `PLAN.md` (where we are, next steps), `docs/WIP.md` (open work), `docs/architecture.md` (how it works), `docs/testing.md` (build options, log format, pass rules), `docs/test-recipes.md` (commands that work).
 
-Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md` (test checklist per game system), `docs/gaps.md` (co-op gaps and what became of each), `docs/design/` (designs of the larger features), `docs/wii-first-session.md` (first session on a real Wii), `docs/history.md` (findings, user reports, past agents). Index of all docs: `docs/README.md`.
+Then as needed: `docs/features.md` (what is done and tested), `docs/checklist.md` (test checklist per game system), `docs/design/` (designs of the larger features), `docs/wii-first-session.md` (first session on a real Wii), `docs/wii-audit.md` (real-Wii audit, memory per galaxy), `docs/history.md` (findings, user reports, past agents). Index of all docs: `docs/README.md`.
 
 Skill `galaxy-coop-testing` holds the full procedure. Load it if you have it.
 
@@ -45,8 +45,11 @@ UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100   # test run: stop
 FRAMES=1 ...                                              # the same with frame dumps: about 3x slower, only when frames are judged
 python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png 8 1325 2225
 sh scripts/sweep.sh EggStarGalaxy HoneyBeeKingdomGalaxy   # each galaxy to t=2400 (END=N), 150 s at most
+sh scripts/fuzz.sh EggStarGalaxy HoneyBeeKingdomGalaxy:2  # random play per GALAXY[:SCENARIO] (SEED=n END=t): "errors 0" and "test done", or a find
+TOUR=1500 STAGES=10 SEED=2 sh scripts/fuzz.sh EggStarGalaxy  # random play through 10 galaxies in one run (what one stage leaves behind for the next)
 sh tests/round.sh [LIST [NAMES]]                          # every test of tests/round.txt (or those whose name matches NAMES): build, run, log to build/round/
 sh tests/judge.sh                                         # PASS, FAIL or NONE per test of the round, by its log lines
+SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh   # the round as a Wii's CPU sees it (about 4 hours; docs/testing.md, "Wii-like runs")
 python -I scripts/check_hooks.py --all                    # every hook against the untouched main.dol (9 known flagged sites)
 python -I scripts/where.py ADDRESS...                     # the function at each address of a crash screen (mod: build/mod.map of that very build)
 sh scripts/sandbox.sh NAME                                # own workspace for a parallel agent
@@ -68,7 +71,7 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 64 KB for release. Build prints the size. Release is at 60.4 KB (0xEBC0). Debug builds have 80 KB (own layout in `include/mp.hpp`).
+- Code limit 64 KB for release. Build prints the size. Release is at 60.8 KB (0xED60); 63.2 KB (0xF6C0) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 80 KB (own layout in `include/mp.hpp`).
 - A log line of the mod itself (not of a test): `mpLog(...)`, not `OSReport`. Release builds compile it to nothing (1 KB saved); `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds log. Inside `#ifdef MP_DEBUG`: `OSReport`.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.
@@ -76,7 +79,9 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - Scripted input goes in `debugInput` (after the remotes are read), not in `mpDebugFrame`.
 - Mario's "up": `getAirGravityVec()`. Not `getGravityVec()`.
 - One test option per debug build.
-- C string `\n` inside a Python heredoc becomes a real newline. Use the Edit tool for string literals.
+- A backslash in a Bash or Python heredoc gets eaten: a C string's `\n` becomes a real newline. Use the Edit tool for string literals and regular expressions.
+- A float is read or written only at an address that is a multiple of 4 (copy odd bytes with `memcpy` first). Anything else is an exception on a Wii; Dolphin's JIT does not show it.
+- Code an interrupt may call (the game's Wii Remote callbacks, draw-sync callbacks, alarms) must not depend on player 2's scope: it can land inside one.
 - Each behaviour lives in the module that owns it. Table in `docs/architecture.md`.
 
 ## Parallel agents
@@ -94,4 +99,4 @@ Agent report must give: changed files, each hook (address, what it replaces), ne
 
 Merge: review the diff, check hook clashes and code size, apply to main, build, run the regression plus the agent's own test, update `PLAN.md` and the docs (`docs/README.md`, "Which file to update"), remove the sandbox.
 
-A sandbox has no `docs/`: an agent reads the docs in the main folder. Its `PLAN.main.md` is a copy of `PLAN.md` from when the sandbox was made.
+A sandbox's `docs/`, `tests/` and `PLAN.main.md` (a copy of `PLAN.md`) are copies from when the sandbox was made: the main folder's are the ones kept up to date.

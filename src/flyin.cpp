@@ -22,7 +22,11 @@
 #include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
 
-#define FLY_SIDE 120.0f  // player 2 flies this far to player 1's side
+// Player 2 flies this far to player 1's side: shoulder to shoulder. (It was
+// 120: on the small landing spot of Topmaniac's saucer that put player 2 on
+// the electric rail round it, a hit at every start; on its daredevil comet,
+// a miss at every start.)
+#define FLY_SIDE 80.0f
 
 // Where the starter puts player 2: where it puts player 1, moved sideways.
 static void placePlayer2(ScenarioStarter* starter, MarioActor* player2) {

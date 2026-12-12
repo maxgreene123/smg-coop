@@ -7,7 +7,8 @@
  * lives left, player 1 gets the game's own miss and player 2 sits out the
  * stage. Both going down within a frame of each other respawn too, each
  * above where the other last stood. Only a partner who is already in the
- * game's own miss (or not free to act) means the game's miss for both.
+ * game's own miss (or not free to act) means the game's miss for both; and
+ * on a daredevil comet every death is the game's miss.
  *
  * Death starts either at MarioActor::forceKill (falling out of the stage
  * and other instant kills) or by switching to one of MarioActor's game-over
@@ -66,12 +67,26 @@ static bool catchDeath(const LiveActor* actor) {
     if (index < 0 || !state->settings.respawnAtPartner || state->player2Parked || state->retryKill) {
         return false;
     }
+    // A daredevil comet (one health, no way to get more): a hit on either
+    // player is the game's own miss, and the stage starts again. The miss
+    // only runs from player 1's death: player 2's is held back here, and
+    // player 1 goes down in their place at their next update
+    // (mpRespawnIfPending); player 2 then sits the miss out as any other.
+    if (MR::isGalaxyDarkCometAppearInCurrentStage()) {
+        if (index == 0) {
+            return false;
+        }
+        state->missPending = true;
+        return true;
+    }
     partner = index == 0 ? state->player2 : MR::getMarioHolder()->getMarioActor();
     // The partner is in the game's own miss already (or otherwise not
     // free): the game's miss for both. A partner who is only waiting for
     // their own respawn (both went down within a frame of each other) is no
     // reason: each then comes back above where the other last stood.
-    if (!partner->isEnableNerveChange()) {
+    // So is a player 2 who went down with no lives left on this very frame
+    // (out, but not parked yet): nobody to come back to.
+    if (!partner->isEnableNerveChange() || (index == 0 && state->player2Out)) {
         return false;
     }
     if (!state->respawnPending[index]) {
@@ -218,6 +233,18 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
     s32 other = index ^ 1;
     TVec3f pos;
 
+    if (index == 0 && state->missPending) {
+        state->missPending = false;
+        if (actor->isEnableNerveChange()) {
+            mpLog("[mp] daredevil comet: player 2 down, the miss is player 1's too\n");
+            actor->mHealth = 0;
+            // As a hit at no health: the fall-down animation (the miss waits
+            // for its end), then the game-over state (not through catchDeath).
+            actor->changeGameOverAnimation();
+            actor->mSpine->setNerve(&NrvMarioActor::MarioActorNrvGameOver::sInstance);
+        }
+        return;
+    }
     if (!state->respawnPending[index]) {
         return;
     }

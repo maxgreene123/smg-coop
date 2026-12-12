@@ -423,9 +423,6 @@ static bool isNearPlayerTalk(const TalkMessageCtrl* ctrl, f32 distance) {
     if (ctrl->isNearPlayer(distance)) {
         return true;
     }
-#ifdef MP_DEBUG_TALK_NEAR_OFF  // A/B tests: player 1 only, as the game
-    return false;
-#endif
     if (mpActivePlayer2() == nullptr) {
         return false;
     }

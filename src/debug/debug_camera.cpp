@@ -104,10 +104,19 @@ static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, c
         }
         sprintf(text, "%s zone %ld type %ld", name, (s32)area->mZoneID, type);
     }
-    if (!mpDebugCameraAreaForward(dir, pos)) {
+    switch (mpDebugCameraArea(dir, pos)) {
+    case 0:
         return -9999;
+    case 2:
+        // A fixed point: the camera looks from there to the spot.
+        sprintf(text + strlen(text), " point (%d %d %d)", (int)dir[0], (int)dir[1], (int)dir[2]);
+        dir[0] = pos.x - dir[0];
+        dir[1] = pos.y - dir[1];
+        dir[2] = pos.z - dir[2];
+        break;
     }
     look.set(dir[0], dir[1], dir[2]);
+    MR::normalize(&look);
     sprintf(text + strlen(text), " dir (%d %d %d)/1000", (int)(look.x * 1000.0f), (int)(look.y * 1000.0f),
             (int)(look.z * 1000.0f));
     levelled(&look, up);
@@ -122,9 +131,10 @@ static void logPlayer2(MpState* state, const char* what) {
     char text[96];
     s32 dot = areaDot(p2->mPosition, up, forward, text);
 
-    OSReport("[mp] camera area t=%u %s: p2 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld\n",
+    OSReport("[mp] camera area t=%u %s: p2 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld eye (%d %d %d)\n",
              state->debug.stageFrames, what, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z, text,
-             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot);
+             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot, (int)state->split.p2Eye[0],
+             (int)state->split.p2Eye[1], (int)state->split.p2Eye[2]);
 }
 
 // Player 1's camera (the game's): its direction from the view matrix
@@ -140,9 +150,12 @@ static void logPlayer1(MpState* state) {
 
     MR::normalize(&up);
     dot = areaDot(p1->mPosition, up, forward, text);
-    OSReport("[mp] camera area t=%u p1 camera: p1 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld\n",
+    OSReport("[mp] camera area t=%u p1 camera: p1 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld eye (%d %d %d)\n",
              state->debug.stageFrames, (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, text,
-             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot);
+             (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot,
+             (int)-(view[0][0] * view[0][3] + view[1][0] * view[1][3] + view[2][0] * view[2][3]),
+             (int)-(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
+             (int)-(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
 }
 
 void mpDebugCameraFrame(MpState* state) {
@@ -155,6 +168,7 @@ void mpDebugCameraFrame(MpState* state) {
         return;
     }
     if (t == 1150) {
+        state->landingFrames = 0;  // (flyin.cpp's landing guard would take a player 2 far below player 1 back)
         mpWarpPlayer(p2, spot);
         OSReport("[mp] camera area t=%u: player 2 put at the spot\n", t);
     }

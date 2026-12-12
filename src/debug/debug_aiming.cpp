@@ -15,7 +15,6 @@
  * much its front faces each (100 = straight at), how many of its logic runs
  * aimed at player 1 / player 2 since the last line, player reads answered
  * with player 2 (all actors), both players' life.
- * MP_DEBUG_AIMING_OFF leaves aiming.cpp's choke point out (A/B tests).
  * MP_DEBUG_AIMING_AHEAD: the near player is put in front of the target (its
  * front vector) instead of on its side away from the other player (enemies
  * that see the player in a fan in front of them: Goombas, Koopas).

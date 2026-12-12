@@ -73,11 +73,9 @@
  *       Wii Remote 2's D-pad turns player 2's camera half a circle, to look
  *       where player 1's camera does not (clipping)
  *   MP_DEBUG_AIMING=VTABLE [MP_DEBUG_AIMING_NEAR=d] [MP_DEBUG_AIMING_FAR=d]
- *   [MP_DEBUG_AIMING_OFF]
  *       debug_aiming.cpp: player 2 is put beside the nearest enemy with that
  *       vtable and player 1 far away, then the other way round: the enemy
- *       should face/chase/shoot the nearer player (aiming.cpp); _OFF builds
- *       without aiming.cpp's hooks, for A/B runs
+ *       should face/chase/shoot the nearer player (aiming.cpp)
  *   MP_DEBUG_HAZARD [MP_DEBUG_HAZARD_WHO=1|2] [MP_DEBUG_HAZARD_ONLY=kind]
  *   [MP_DEBUG_HAZARD_SHOCK]
  *       debug_hazards.cpp: a player (default player 2) is held in the path
@@ -89,18 +87,16 @@
  *       D-pad right pressed twice (the game's camera turns a step each,
  *       where it may): to look at water beside the players. Negative N:
  *       D-pad left, -N frames
- *   MP_DEBUG_WATER_LOG (split.cpp)
- *       logs the first 16 screen-mapped texture matrices changed for a
- *       split half: the packet, the half, where in the display list
- *   MP_DEBUG_WATER_OFF (split.cpp)
- *       leaves screen-mapped texture matrices, indirect particles and
- *       second-pass mirrors alone (the bug, to compare)
  *   MP_DEBUG_PIT
  *       t=1100: both players are put high in the air; player 1 is killed
  *       (as a pit would) at t=1105 and player 2 at t=1110 (with
  *       MP_DEBUG_PIT_SAME: both at t=1105): each should come
  *       back above where the other last stood (near the ground, not high
  *       up), lives 3/3, and no further deaths
+ *   ... MP_DEBUG_PIT_OUT=1|2
+ *       both are killed at t=1105, player 2 with no lives left, player 2
+ *       first (1: the game's miss for player 1, once; the stage starts
+ *       again) or player 1 first (2: player 1 respawns, player 2 is out)
  *   MP_DEBUG_AREAS=1..7
  *       areas.cpp and air meter tests (see debug_areas.cpp)
  *   MP_DEBUG_COLLIDE
@@ -155,6 +151,25 @@
  *       book, Peach's letter and the arrival at the castle, which the plain
  *       jump to PeachCastleGardenGalaxy leaves out. Wii Remote 1's A is
  *       pressed every 40 frames (pages, the letter)
+ *   MP_DEBUG_FUZZ=SEED [MP_DEBUG_FUZZ_TOUR=N [MP_DEBUG_FUZZ_STAGES=K]]
+ *       debug_fuzz.cpp: both players play at random (sh scripts/fuzz.sh);
+ *       with _TOUR each stage is left for another galaxy at a random moment
+ *   MP_DEBUG_PAD2_GONE=N (goes with any test)
+ *       Wii Remote 2 drops out at t=N for two seconds (input.cpp)
+ *   MP_DEBUG_KEEP_SLEEP
+ *       the Wii Remotes' auto sleep stays as the game sets it (debug builds
+ *       switch it off: scripted input does not keep a remote awake)
+ *   MP_DEBUG_SLOW (goes with any test)
+ *       split mode Auto counts every frame as slow, as on a Wii that cannot
+ *       draw the place twice in a TV frame: 30 fps from the third frame of
+ *       every split (split.cpp)
+ *   MP_DEBUG_CRASH=N [MP_DEBUG_CRASH_ALIGN]
+ *       a crash on purpose at t=N: a write through a null pointer (Dolphin
+ *       needs EXTRA_C='Dolphin.Core.MMU=True'), or with _ALIGN a float read
+ *       at an odd address (Dolphin needs an interpreter core:
+ *       EXTRA_C='Dolphin.Core.CPUCore=5'). Logs "crash screen: error ..."
+ *   MP_DEBUG_HANG=N [MP_DEBUG_HANG_WAIT] (with -D MP_DIAG)
+ *       a hang on purpose at t=N, for the hang detector (crash.cpp)
  *   MP_DEBUG_END=N
  *       logs "[mp] test done: t=N" at t=N (frames since player 2 appeared):
  *       where a run with no script (a look at a stage) can stop
@@ -213,7 +228,7 @@
 #endif
 // The debug stage is loaded this many frames after the title screen's
 // stage has been set up (its Mario created: player2.cpp tells), or later:
-// once the title screen runs (sceneRuns).
+// once the title screen runs (mpDebugSceneRuns).
 #ifndef MP_DEBUG_STAGE_DELAY
 #define MP_DEBUG_STAGE_DELAY 60
 #endif
@@ -230,7 +245,7 @@
 #elif defined(MP_DEBUG_COLLIDE)
 #define TEST_END 1421
 #define TEST_NAME "collide"
-#elif defined(MP_DEBUG_PIT)
+#elif defined(MP_DEBUG_PIT) && !defined(MP_DEBUG_PIT_OUT)
 #define TEST_END 1301
 #define TEST_NAME "pit"
 #elif defined(MP_DEBUG_INPUT)
@@ -290,7 +305,7 @@ void mpDebugTitleStarted() {
 // A scene runs and no change of scene is under way: a stage asked for now
 // is loaded. (Asked for while the title screen is still being set up, the
 // request is lost: the set-up's next step takes its place.)
-static bool sceneRuns() {
+bool mpDebugSceneRuns() {
     const GameSystemSceneController* controller = (*reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE))->mSceneController;
 
     return controller->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SCENE_CONTROLLER_NRV_NORMAL) &&
@@ -308,6 +323,23 @@ static void skipStrapScreen(LogoScene* scene) {
 }
 
 kmBranch(0x803405CC, skipStrapScreen);
+
+// Replaces MR::setAutoSleepTimeWiiRemote (at every scene's start the game
+// sets the time after which an idle Wii Remote switches itself off: 5
+// minutes, 15 in a few scenes): never, in debug builds. Scripted input is
+// written after the remotes are read, so their idle timers never saw it:
+// five minutes of game time into a run Wii Remote 2 dropped out (player 2
+// parked), then Wii Remote 1 (the game's own "reconnect" window, the stage
+// paused). (MP_DEBUG_KEEP_SLEEP: as the game has it.)
+#ifndef MP_DEBUG_KEEP_SLEEP
+extern "C" void WPADSetAutoSleepTime(u8 minutes);
+
+static void neverSleep(bool) {
+    WPADSetAutoSleepTime(0);  // 0: no auto sleep (WPAD.c)
+}
+
+kmBranch(0x803AB6AC, neverSleep);
+#endif
 
 #ifdef MP_DEBUG_LUIGI_SAVE
 // Replaces MR::isPlayerLuigi (the save's character): a Luigi save, so
@@ -1100,6 +1132,35 @@ static void debugPit(MpState* state) {
     MarioActor* p2 = state->player2;
     u32 t = state->debug.stageFrames;
 
+#ifdef MP_DEBUG_PIT_OUT
+    // Both go down on one frame, player 2 with no lives left (the first time
+    // through: the game's lives still at their start, 4).
+    //   1  player 2 first: player 1 has nobody to come back to: the game's
+    //      miss, once (lives 3), and the stage starts again, player 2 back
+    //      with lives ("test done" in that second start)
+    //   2  player 1 first: player 1 respawns (lives 3) though player 2 is out
+    //      from then on; no miss
+    if (t == 1105 && !state->player2Parked && GameDataFunction::getPlayerLeft() == 4) {
+        state->player2Lives = 0;
+#if MP_DEBUG_PIT_OUT == 1
+        p2->forceKill(0);
+        p1->forceKill(0);
+#else
+        p1->forceKill(0);
+        p2->forceKill(0);
+#endif
+        OSReport("[mp] debug: both killed, player %d first, player 2 with no lives\n", MP_DEBUG_PIT_OUT == 1 ? 2 : 1);
+    }
+    if (t >= 1100 && t <= 1300 && (t % 20 == 0 || t <= 1110)) {
+        OSReport("[mp] t=%u pit out: pending %d %d lives %ld/%ld | p2 out %d parked %d | p1 free %d health %d\n", t,
+                 state->respawnPending[0], state->respawnPending[1], GameDataFunction::getPlayerLeft(), state->player2Lives,
+                 state->player2Out, state->player2Parked, p1->isEnableNerveChange(), (int)p1->mHealth);
+    }
+    if (t == 1300 && (MP_DEBUG_PIT_OUT != 1 || !state->player2Out)) {
+        mpDebugTestDone("pit out");
+    }
+    return;
+#else
     if (state->player2Parked) {
         return;
     }
@@ -1131,6 +1192,7 @@ static void debugPit(MpState* state) {
                  (int)p2->mPosition.z, state->respawnPending[0], state->respawnPending[1],
                  GameDataFunction::getPlayerLeft(), state->player2Lives);
     }
+#endif
 }
 #endif
 
@@ -1188,7 +1250,7 @@ void mpDebugFrame() {
     // Once: MP_DEBUG_STAGE_DELAY frames after the title screen's stage was
     // set up, and not before its scene runs.
     if (state->debug.titleFrame != 0 && state->debug.titleFrame != STAGE_ASKED &&
-        state->debug.frame - state->debug.titleFrame >= MP_DEBUG_STAGE_DELAY && sceneRuns()) {
+        state->debug.frame - state->debug.titleFrame >= MP_DEBUG_STAGE_DELAY && mpDebugSceneRuns()) {
         OSReport("[mp] debug: loading %s scenario %d (%u frames after the title screen's set-up)\n", TO_STRING(MP_DEBUG_STAGE),
                  MP_DEBUG_SCENARIO, state->debug.frame - state->debug.titleFrame);
         state->debug.titleFrame = STAGE_ASKED;
@@ -1213,6 +1275,7 @@ void mpDebugFrame() {
     mpDebugMenusFrame(state);  // debug_menus.cpp (MP_DEBUG_MENUS)
     mpDebugFollowFrame(state);  // debug_follow.cpp (MP_DEBUG_FOLLOW)
     mpDebugGatewayFrame(state);  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
+    mpDebugFuzzFrame(state);  // debug_fuzz.cpp (MP_DEBUG_FUZZ)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1236,7 +1299,16 @@ void mpDebugFrame() {
         // The crash screen's text to the log as well (JUTException::sConsole,
         // JUTConsole::mOutput: 1 the screen, 2 OSReport).
         (*reinterpret_cast< u32** >(0x806A2830))[0x58 / 4] = 3;
+#ifdef MP_DEBUG_CRASH_ALIGN
+        // A float read at an address that is no multiple of 4: an alignment
+        // exception on a Wii. Dolphin raises it only on its interpreter
+        // cores (EXTRA_C='Dolphin.Core.CPUCore=5'); its JIT reads on.
+        state->debug.followForward[0] =
+            *reinterpret_cast< volatile f32* >(reinterpret_cast< u8* >(state->debug.followForward) + 1);
+        OSReport("[mp] t=%u debug: the unaligned read went through\n", state->debug.stageFrames);
+#else
         *reinterpret_cast< volatile u32* >(0x10) = 1;
+#endif
     }
 #endif
 #ifdef MP_DEBUG_HANG
@@ -1387,6 +1459,7 @@ static void debugInput() {
     mpDebugCameraInput();  // debug_camera.cpp (MP_DEBUG_CAMERA_AREA)
     mpDebugFollowInput();  // debug_follow.cpp (MP_DEBUG_FOLLOW)
     mpDebugGatewayInput();  // debug_gateway.cpp (MP_DEBUG_GATEWAY)
+    mpDebugFuzzInput();  // debug_fuzz.cpp (MP_DEBUG_FUZZ)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

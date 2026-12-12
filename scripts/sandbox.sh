@@ -1,6 +1,6 @@
 #!/bin/sh
 # A sandbox for one agent working in parallel with others: its own copy of
-# the mod's source (src/, include/, scripts/) and its own build output,
+# the mod's source (src/, include/, scripts/, tests/) and its own build output,
 # extracted game (sys/ copied, the 3.2 GB files/ shared through a junction)
 # and Dolphin test profile, under agents/NAME/. Inside it, scripts/build.py
 # and scripts/dolphin-test.sh work as in the main folder without touching
@@ -60,7 +60,7 @@ name=$1
 box="$repo/agents/$name"
 [ ! -e "$box" ] || { echo "$box exists" >&2; exit 1; }
 mkdir -p "$box/build/smg1"
-cp -r "$repo/src" "$repo/include" "$repo/scripts" "$box/"
+cp -r "$repo/src" "$repo/include" "$repo/scripts" "$repo/tests" "$box/"  # (tests/: a round can run in a sandbox)
 cp "$repo/PLAN.md" "$box/PLAN.main.md"
 cp -r "$repo/docs" "$repo/CLAUDE.md" "$box/"
 junction "$box/Petari" "$repo/Petari"

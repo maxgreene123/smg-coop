@@ -21,6 +21,27 @@ static WPad* getWPadForPlayer(WPadHolder* holder, s32 channel) {
 
 kmCall(0x803AB584, getWPadForPlayer);
 
+// Replaces MR::getWPad in the game's three Wii Remote callbacks (a remote
+// connects or drops out, its extension changes, its battery level arrives).
+// They come from the Wii Remote library's interrupt, at any moment: one that
+// lands inside player 2's update would get the other remote, and mark that
+// one as connected, gone or without its Nunchuk. They name a real channel:
+// no swap. (Only on a real Wii: Dolphin's remotes connect at boot.)
+static WPad* getWPadOfChannel(s32 channel) {
+    MpState* state = mpState();
+    bool context = state->p2Context;
+    WPad* pad;
+
+    state->p2Context = false;
+    pad = MR::getWPad(channel);
+    state->p2Context = context;
+    return pad;
+}
+
+kmCall(0x803AA420, getWPadOfChannel);  // WPad::connectCallback
+kmCall(0x803AA480, getWPadOfChannel);  // WPad::extensionCallback
+kmCall(0x803AA500, getWPadOfChannel);  // WPad::getInfoCallback
+
 // WPadButton's (private) words: +0x04 held, +0x08 just pressed.
 static inline u32* padButtons(s32 channel) {
     WPad* pad = MR::getWPad(channel);
@@ -94,7 +115,25 @@ bool mpPadConnected(s32 channel) {
         return false;
     }
 #endif
-    return pad != nullptr && pad->mIsConnected;
+#ifdef MP_DEBUG_PAD2_GONE
+    // Debug: Wii Remote 2 drops out at t=N for two seconds (in the middle of
+    // what the test has player 2 doing then: a talk, a ride).
+    if (channel == 1 && mpState()->debug.stageFrames - MP_DEBUG_PAD2_GONE < 120u) {
+        return false;
+    }
+#endif
+#ifdef MP_DEBUG_FUZZ
+    // Random play (debug_fuzz.cpp): Wii Remote 2 drops out now and then, at
+    // whatever moment that is for player 2 (on a pole, in a talk, in the
+    // air, down).
+    if (channel == 1 && mpDebugFuzzPadGone()) {
+        return false;
+    }
+#endif
+    // Player 2 needs the Nunchuk (the stick): a Wii Remote 2 without one
+    // leaves player 2 out, as a Wii Remote 2 that is off does, and its
+    // pointer stays the game's co-star pointer. Plugged in, player 2 joins.
+    return pad != nullptr && pad->mIsConnected && (channel == 0 || pad->mIsSubPadConnected);
 }
 
 /* Pointer menus: the pause menu's buttons, a talk's yes/no choice, the

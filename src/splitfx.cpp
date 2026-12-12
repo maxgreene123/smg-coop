@@ -93,13 +93,11 @@ static inline bool isPlayer2Talk() {
 static void updateBalloonPos(TalkMessageCtrl* ctrl) {
     bool view = false;
 
-#ifndef MP_DEBUG_BEAK_OLD
     if (isPlayer2Talk()) {
         const TalkState* talk = MR::getSceneObj< TalkDirector >(SceneObj_TalkDirector)->mTalkState;
 
         view = talk != nullptr && talk->_04 == ctrl;
     }
-#endif
     if (view) {
         mpUsePlayer2View();
     }
@@ -125,11 +123,7 @@ static s32 beakScreenWidth() {
     const MpState* state = mpState();
     s32 width = MR::getScreenWidth();
 
-#ifdef MP_DEBUG_BEAK_OLD
-    return state->split.active ? width / 2 : width;
-#else
     return state->split.active && !state->talkPlayer2 ? width / 2 : width;
-#endif
 }
 
 kmCall(0x8029D750, beakScreenWidth);
@@ -375,11 +369,9 @@ static void drawFilter(const WaterCameraFilter* filter, const TVec3f& center, f3
     captureScreen(filter->mScreenTex, 0, 0, GX_TF_RGB565, false, 0);
     GXSetCopyFilter(GX_FALSE, mode->sample_pattern, GX_TRUE, mode->vfilter);
     writable->mWaterAlpha = alpha;  // loadMaterial puts both in the tint colour
-#ifndef MP_DEBUG_WATER_OLD  // A/B tests: the game's tint (player 1's camera's) and camera-in-water answer
     writable->mWaterColor.mGXColor.r = tint;
     writable->mWaterColor.mGXColor.g = tint;
     writable->mWaterColor.mGXColor.b = 0;
-#endif
     filter->loadMaterial();
     writable->mWaterAlpha = gameAlpha;
     writable->mWaterColor.mGXColor = gameColor;
@@ -439,9 +431,7 @@ static bool isCameraInWater() {
     return WaterAreaFunction::isCameraInWaterForCameraUtil();
 }
 
-#ifndef MP_DEBUG_WATER_OLD
 kmBranch(0x803C8A3C, isCameraInWater);
-#endif
 
 /* --- the dark-matter void ------------------------------------------------- */
 

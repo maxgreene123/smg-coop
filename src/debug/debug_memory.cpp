@@ -1,4 +1,4 @@
-/* Memory checks for the real Wii (see docs/research/wii.md, section 1).
+/* Memory checks for the real Wii (see docs/wii-audit.md, section 1).
  *
  *   -D MP_DEBUG_MEMORY
  *       log each scene's heaps once it is set up and when it ends:

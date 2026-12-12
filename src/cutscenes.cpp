@@ -359,7 +359,13 @@ void mpPlayer1Listens(MarioActor* player1, MarioActor* player2) {
             state->player1Listening = true;
         }
     } else if (!talking && state->player1Listening) {
-        mario->endTalk();
+        // (The talk can have ended as player 1's: player 2 was parked in
+        // the middle of it, by a cutscene it started or a Wii Remote 2 that
+        // dropped out, and the game then ended player 1's talk state itself.
+        // Ending it a second time writes through a null pointer.)
+        if (mario->isStatusActive(MarioStatus_Talk)) {
+            mario->endTalk();
+        }
         state->player1Listening = false;
     }
 }

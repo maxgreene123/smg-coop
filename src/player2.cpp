@@ -48,7 +48,11 @@
 
 #define INIT_ANIMATION_NORMAL 1  // MarioActor::init2: standing, no stage-in animation
 #define LANDED_FRAMES 30          // player 1 on the ground this long: intro over
-#define APPEAR_SIDE 50.0f         // player 2 appears this far beside player 1 (on its footing)
+// Player 2 appears this far beside player 1 (on its footing): clear of
+// player 1's body (2 x BODY_RADIUS). It was 50: the push apart moved player
+// 1 by 15 units after every cutscene, and the game's camera, at rest until
+// then, started to follow.
+#define APPEAR_SIDE 85.0f
 #define APPEAR_HEIGHT 60.0f       // ... and this far above
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
@@ -240,8 +244,11 @@ static void movePlayer(MarioActor* actor) {
         mpRememberSafeSpot(player1, 0);
         mpCelebrate(player1);
         mpPlayer1Listens(player1, player2);
+        // (Also with player 2 parked since the respawn was marked: by a
+        // cutscene, a Wii Remote 2 that dropped out, their last life. Left
+        // pending, the respawn had cost a life and the game's miss followed.)
+        mpRespawnIfPending(player1, 0, player2);
         if (!state->player2Parked) {
-            mpRespawnIfPending(player1, 0, player2);
             tryTeleport(player1, player2, 0);
             pushPlayersApart(player1, player2);
         }
@@ -355,12 +362,14 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     mpParkPlayer2(player2);
     state->player1LandedFrames = 0;
     state->player2FlyIn = false;
+    state->landingFrames = 0;  // (a stage left within three seconds of its fly-in)
     // MarioActor::init2 sets the global "is Luigi" flag that later model
     // setup (power-up suits) reads: back to player 1's.
     state->player1Luigi = MR::isPlayerLuigi();
     gIsLuigi = state->player1Luigi;
     state->respawnPending[0] = false;
     state->respawnPending[1] = false;
+    state->missPending = false;
     state->safeSpotSet[0] = false;
     state->safeSpotSet[1] = false;
     state->standFrames[0] = 0;
@@ -399,6 +408,7 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->player2 = nullptr;
     state->player1 = nullptr;
     state->pullBeam2 = nullptr;
+    state->explainPlayer2 = nullptr;
     // The stage's HUD goes with it (stages are torn down on a background
     // thread while frames still run: nothing may be left pointing into the
     // old stage; split.cpp looks its camera up each time).

@@ -21,6 +21,8 @@ After any change to players, lives, respawn, input or the frame loop: the first 
 |---|---|---|---|---|---|---|
 | Regression | EggStarGalaxy | `-D MP_DEBUG_FEATURES` | `test done: features` | 0 | 100 | The six steps in `docs/testing.md` |
 | Players are solid | EggStarGalaxy | `-D MP_DEBUG_COLLIDE` | `test done: collide` | 0 | 100 | `collide: 80 apart` within 10 frames of `put inside`; walking in: never under about 69 apart, player 1's position changes |
+| Wii Remote 2 drops out in Luigi's talk, Mario closes it (`m-talk-drop`) | HoneyBeeKingdomGalaxy | `-D MP_DEBUG_TALK -D MP_DEBUG_TALK_BOTH -D MP_DEBUG_PAD2_GONE=1290` | `test done: talk` | 0 | 200 | `player 2 talks` t=1217, `t=1291 p2 ... parked 1`, `cutscene ends` t=1462, `player 2 joins`; 0 errors (without the fix: `Invalid write to 0x00000008`, and with `EXTRA_C='Dolphin.Core.MMU=True'` a `crash screen: error 2 at 0x802f4098`) |
+| Both down on one frame, player 2 on no lives (`g-pit-out1`: player 2 first; `g-pit-out2`: player 1 first, `=2`) | EggStarGalaxy | `-D MP_DEBUG_PIT -D MP_DEBUG_PIT_OUT=1` | `test done: pit out` | 0 | 200 | 1: `player 2 down with no lives left`, no `player 1 down: respawning`, lives 4/0 then 3/0 (one miss), a second `created` line, `t=1300 pit out: pending 0 0 lives 3/3`. 2: `player 1 down: respawning at partner`, `t=1106 pit out: pending 0 0 lives 3/0`, one `created` line |
 | Both fall in a pit | EggStarGalaxy | `-D MP_DEBUG_PIT` | `test done: pit` | 0 | 100 | t=1106: player 1 about 250 above the ground where player 2 stood (y≈-12838), t=1111: player 2 likewise; lives 3/3; no further `down` lines |
 | Fly-in landing on a small platform | HellProminenceGalaxy | `-D MP_DEBUG_SPLIT=2 -D MP_DEBUG_END=1200` | `test done: t=1200` | 0 | 100 | `player 2 joins` (t≈914), then `player 2 missed the landing spot: put above player 1`; no `p2 life 2` line after it (before 2026-12-06: `p2 life 2` t≈984, `life 1` t≈1003, `player 2 down`: Luigi came down past the platform's edge into the lava) |
 | Co-op gaps: pause from Wii Remote 2, spin, music, comet time-up | EggStarGalaxy, `-D MP_DEBUG_SCENARIO=4` | `-D MP_DEBUG_GAPS` | `test done: gaps` | 0 | 200 | `gaps t=6: may spin p1 0 p2 0`, `t=11: may spin p1 1 p2 1`; `pause menu appears` t=1111, `pause menu closes (Wii Remote 1 0, 2 1)` t=1160, `appears` t=1211, `closes (Wii Remote 1 1, 2 0)` t=1250; `both Fire`, `power-up music: kept (p1 mode 2, p2 mode 2)`, `power-up music: stops (p1 mode 0, p2 mode 2)`; `comet timer ... set to 120 frames left` t=1580, then `player 2 sits out the miss` and lives 4/4 to 3/4 once (t≈1822), no `respawning at partner` (main folder `m-gaps`). Before the time-up fix: four `player 1 down` lines t=1640-1643, lives to 0/4, GAME OVER |
@@ -89,7 +91,7 @@ The boss fights themselves: the group "Bosses" below. A boss test (`MP_DEBUG_BOS
 
 | Test | Stage | Options | Until | Frames | Limit | What a pass shows |
 |---|---|---|---|---|---|---|
-| Enemy aiming | EggStarGalaxy (Octoomba) / KoopaJrShipLv1Galaxy (Magikoopa) | `-D MP_DEBUG_AIMING=0x80570B6C` / `=0x8056A510` (add `-D MP_DEBUG_AIMING_OFF` for the A/B run) | `test done: aiming` | 0 | 160 | phase 1 (t=1200+): `aimed p1 0 p2 40`, `face2` near 99; phase 2 (t=1800+): the other way round. On 2026-12-06 the count was 60 per line, same pattern. The `aim` lines hold " nrv ": grep `\[mp\] aim` in the whole log, not the filtered lines |
+| Enemy aiming | EggStarGalaxy (Octoomba) / KoopaJrShipLv1Galaxy (Magikoopa) | `-D MP_DEBUG_AIMING=0x80570B6C` / `=0x8056A510` | `test done: aiming` | 0 | 160 | phase 1 (t=1200+): `aimed p1 0 p2 40`, `face2` near 99; phase 2 (t=1800+): the other way round. On 2026-12-06 the count was 60 per line, same pattern. The `aim` lines hold " nrv ": grep `\[mp\] aim` in the whole log, not the filtered lines |
 | Torpedo Ted homes on player 2 | OceanFloaterLandGalaxy | `-D MP_DEBUG_AIMING=0x80568B60 -D MP_DEBUG_AIMING_FRONT=4000.0f -D MP_DEBUG_AIMING_NEAR=900.0f` | `test done: aiming` | 0 | 300 | `8 launchers started`; `a shot comes out at (-2837 -4216 -2919): player 2 900 in front, player 1 4000 behind`; MoveStart `0x8069f5e4` t=1220, ChaseStart `0x8069f5ec` t=1250, Chase `0x8069f5f0` t=1310, `aimed p1 0 p2 30` in every line, d2 800 → 128, `face2` 92-99; `p2 life 2` t=1359, Break `0x8069f5f8` (main folder `r11`). `player 1 down` at t=1150 is expected: the spot behind is deadly; player 1 comes back at player 2's safe spot, 7000 away |
 | Torpedo Ted homes on player 1 | OceanFloaterLandGalaxy | the row above and `-D MP_DEBUG_AIMING_SWAP=0` | `test done: aiming` | 0 | 300 | the same shot with `player 1 900 in front`; `aimed p1 30 p2 0`, d1 800 → 139, `face1` 94-99 (sandbox `rides`) |
 | Dino Piranha | EggStarGalaxy | `-D MP_DEBUG_BOSS_X=-8400.0f -D MP_DEBUG_BOSS_Y=-2559.0f -D MP_DEBUG_BOSS_Z=-37800.0f` | `test done: boss` | 0 | 150 | cutscene t≈1082-1442, player 2 joins after, `split 1` through the fight |
@@ -99,6 +101,25 @@ The boss fights themselves: the group "Bosses" below. A boss test (`MP_DEBUG_BOS
 ## Bosses
 
 Recipes of the bosses agent (2026-12-06). All need a scenario: `-D MP_DEBUG_SCENARIO=N` after the stage. Frame numbers are for new runs (t=0 is about dumped frame 175). Where the pass needs more of the fight than `test done: boss` waits for, the row ends the run with `MP_DEBUG_END`. Players are idle: nobody damages a boss, so no later phase or defeat is tested. What starts each fight, the vtables and more: notes below, under "Bosses".
+
+Where each boss is (the game's stage name and scenario, from each galaxy's `ScenarioData.bcsv` zone masks):
+
+| Boss | Galaxy | Stage, scenario |
+|---|---|---|
+| Dino Piranha | Good Egg | `EggStarGalaxy` 1 (also 4, speed run) |
+| Fiery Dino Piranha | Melty Molten | `HellProminenceGalaxy` 3 |
+| King Kaliente | Good Egg; Bowser Jr.'s Lava Reactor | `EggStarGalaxy` 3; `FloaterOtakingGalaxy` 1 |
+| Bowser Jr.'s airship | Bowser Jr.'s Airship Armada | `KoopaJrShipLv1Galaxy` 1 |
+| Megaleg | Bowser Jr.'s Robot Reactor | `TriLegLv1Galaxy` 1 |
+| Kingfin | Bonefin | `SkullSharkGalaxy` 1 |
+| Topmaniac | Battlerock; Dreadnought | `BattleShipGalaxy` 3 (4: daredevil); `CannonFleetGalaxy` 3 |
+| Bouldergeist | Ghostly | `PhantomGalaxy` 3 |
+| Tarantox | Space Junk | `StarDustGalaxy` 3 |
+| Kamella | Space Junk; Deep Dark | `StarDustGalaxy` 2; `OceanPhantomCaveGalaxy` 1 |
+| Major Burrows | Gusty Garden | `CosmosGardenGalaxy` 2 |
+| Baron Brrr | Freezeflame | `IceVolcanoGalaxy` 1 |
+| Bugaboom | Honeyhive | `HoneyBeeKingdomGalaxy` 3 |
+| Bowser 1, 2, 3 | Bowser's Star Reactor, Dark Matter Plant, Galaxy Reactor | `KoopaBattleVs1Galaxy`, `KoopaBattleVs2Galaxy`, `KoopaBattleVs3Galaxy`, each 1 |
 
 | Test | Stage | Options | Until | Frames | Limit | What a pass shows |
 |---|---|---|---|---|---|---|
@@ -193,20 +214,25 @@ The pause row above ("Pause menu, split settings") no longer needs `-D MP_DEBUG_
 | Test | Stage | Options | Until | Frames | Limit | What a pass shows |
 |---|---|---|---|---|---|---|
 | Frame timing text | EggStarGalaxy | `-D MP_PROFILE -D MP_DEBUG_PAUSE` (`-D MP_DEBUG_MEMORY` adds the heap log) | `test done: pause` | 1 | 110 | `[mp] profile 2P: ...` lines; frames: three lines under the galaxy name in the pause menu |
-| Memory per stage | EggStarGalaxy | `-D MP_DEBUG_MEMORY -D MP_DEBUG_END=1300` | `test done: t=1300` | 0 | 120 | `memory: player 2 costs 994 KB MEM1, 41 KB MEM2`; `player 2's life meter costs 23 KB`, `lives counter ... 10 KB`, `air meter ... 8 KB`, `pull star beam costs 6 KB` (MEM1); `memory EggStarGalaxy 1 start: MEM1 scene 2049/8472 KB free, MEM2 scene 687/3826 KB free, file cache 1534/16640 KB free`, `120 of 320 file requests`; the same free memory at t=1300 (main folder `x-memory`). Add `-D MP_DEBUG_NO_PLAYER2` for the game's own figures. The full table of 44 galaxies: [research/wii.md](research/wii.md) |
+| Memory per stage | EggStarGalaxy | `-D MP_DEBUG_MEMORY -D MP_DEBUG_END=1300` | `test done: t=1300` | 0 | 120 | `memory: player 2 costs 994 KB MEM1, 41 KB MEM2`; `player 2's life meter costs 23 KB`, `lives counter ... 10 KB`, `air meter ... 8 KB`, `pull star beam costs 6 KB` (MEM1); `memory EggStarGalaxy 1 start: MEM1 scene 2049/8472 KB free, MEM2 scene 687/3826 KB free, file cache 1534/16640 KB free`, `120 of 320 file requests`; the same free memory at t=1300 (main folder `x-memory`). Add `-D MP_DEBUG_NO_PLAYER2` for the game's own figures. The full table of 44 galaxies: [wii-audit.md](wii-audit.md) |
 
 ## Notes
 
-### From play on the Wii (2026-12-10)
+### From play on the Wii (2026-12-10) and the hunt for its crash (2026-12-11)
 
 | Test | Build options (on top of `-D MP_DEBUG`) | Until, limit | Pass |
 |---|---|---|---|
 | `y-follow`: Luigi's camera is his own | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_FOLLOW -D MP_DEBUG_SPLIT=2` | `test done`, 120 s | Every `follow r=` line (51) has the same `cam back N height M` and `turned 1000` |
-| The same for Mario's camera | add `-D MP_DEBUG_NO_PLAYER2` for the game's own run; `MP_DEBUG_SPLIT=1` or `0` for the other modes | `test done`, 120 s | The `p1 ... cam ... fwd ...` parts of the first 13 lines are the same in every run (later the runs drift apart: Mario meets a bunny or a hole a frame sooner or later) |
+| `y-follow0`, `y-follow2`: Mario's place and camera are the unmodified game's | `y-follow0`: `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_FOLLOW -D MP_DEBUG_NO_PLAYER2` (the game alone). `y-follow2`: `-D MP_DEBUG_FOLLOW=2` (player 2 runs, jumps, spins, turns their camera) | `test done`, 120 s | `tests/judge.sh` compares player 1's part of every `follow` line (place, camera, distance: 59 lines from the opening's end to r=1500) of `y-follow` and `y-follow2` with `y-follow0`: equal to the unit |
 | `p-gateway`: the Gateway story to the Luma hand-over | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY` | `test done`, 200 s | Three `cutscene starts`, `explanation window`, `spin permission 1`, `the last cutscene is over: may spin p1 1 p2 1` |
-| `p-bunny`: Luigi starts the bunnies' chase | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY=2` | `test done`, 120 s | `player 2 beside the bunny`, then a second `cutscene starts`; with `-D MP_DEBUG_TALK_NEAR_OFF`: `no cutscene at step 2` |
+| `p-bunny`: Luigi starts the bunnies' chase | `-D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY=2` | `test done`, 120 s | `player 2 beside the bunny`, then a second `cutscene starts` |
 | `m-newgame`: a new file's opening | `-D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000` | `test done`, 200 s | `cutscene starts`, `cutscene ends`, `player 2 joins` |
 | `x-hang`: the hang detector | `-D MP_DIAG -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_HANG=200 -D MP_DEBUG_HANG_WAIT` | its limit (25 s), by design | `crash screen: error 0 at 0x804...`, `address 0xd5...`, a stack line in the mod |
+| `y-campoint`: a camera area with a fixed point | `-D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_CAMERA_AREA -D MP_DEBUG_CAMERA_AREA_X=-4756.0f -D MP_DEBUG_CAMERA_AREA_Y=-16600.0f -D MP_DEBUG_CAMERA_AREA_Z=-16294.0f` | `test done`, 100 s | `t=1200 inside: ... type 5 point (-6148 -17004 -14931) ... dot 999 eye (-6148 -17004 -14931)`: Luigi's camera stands at the area's point; the D-pad does not turn it; `t=1700 p1 camera: ... eye (-6148 -17004 -14931)`: the game's camera for Mario at the same spot stands there too |
+| `u-menus6`: a daredevil comet | `-D MP_DEBUG_STAGE=BattleShipGalaxy -D MP_DEBUG_SCENARIO=4 -D MP_DEBUG_MENUS=6` | `test done`, 250 s | `start 1, daredevil 1`; player 2 hurt: `daredevil comet: player 2 down, the miss is player 1's too`, `player 2 sits out the miss`, `the comet's retry, yes`; start 2: player 1 hurt, the same without the daredevil line; no `respawning at partner`; `test done: menus 6` in the third start |
+| Random play | `sh scripts/fuzz.sh GALAXY[:SCENARIO]...` (`SEED=n END=t`) | `test done`, 240 s each | `errors 0` and `stopped: 'test done...'` per galaxy (`docs/testing.md`, "The random-play test") |
+| Random play, a tour of galaxies | `TOUR=1500 STAGES=10 SEED=n sh scripts/fuzz.sh GALAXY` | `test done: tour`, 900 s | `errors 0`, `stage starts` at least STAGES, `stopped: 'test done...'` |
+| The round as a Wii's CPU sees it | `SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh` | about four hours | As the round: `sh tests/judge.sh` (`docs/testing.md`, "Wii-like runs") |
 
 ### Harness
 
@@ -224,7 +250,7 @@ The pause row above ("Pause menu, split settings") no longer needs `-D MP_DEBUG_
 
 - Bowser's fight starts from the staircase switch (spot 0), then the arena-centre cylinder (spot 1). A warp to the arena alone starts nothing. Its talk needs A held: debug builds press Wii Remote 1's A through cutscenes.
 - The boss warp waits for t>=900 with player 1 on the ground; each later spot comes 120 frames after.
-- Before 2026-12-06 (the rows in "Bosses" replace this for the fights they cover): boss warp spots (`docs/research/bosses.md`, run 165 s each, 2026-12-05). Start their fight: Major Burrows (cutscene t=1003-1303, player 2 joins after), Topmaniac (cutscene, then the fight in both halves; idle players lose every life: game over by frame 5700), Fiery Dino Piranha (cutscene t=1012-1372, fight in both halves, player 2 hit and respawned), Bowser 3 (cutscene t=901-2076, player 2 joins after). Start nothing: King Kaliente, Tarantox, Bugaboom, Kamella, Bowser Jr.'s airship, Bowser 2. Kill the players: Bouldergeist, Baron Brrr. Those need the fight's real trigger (a second spot with `MP_DEBUG_BOSS2_*`, as Bowser 1 and Kingfin have).
+- Before 2026-12-06 (the rows in "Bosses" replace this for the fights they cover): boss warp spots (the first research's zone start points, run 165 s each, 2026-12-05). Start their fight: Major Burrows (cutscene t=1003-1303, player 2 joins after), Topmaniac (cutscene, then the fight in both halves; idle players lose every life: game over by frame 5700), Fiery Dino Piranha (cutscene t=1012-1372, fight in both halves, player 2 hit and respawned), Bowser 3 (cutscene t=901-2076, player 2 joins after). Start nothing: King Kaliente, Tarantox, Bugaboom, Kamella, Bowser Jr.'s airship, Bowser 2. Kill the players: Bouldergeist, Baron Brrr. Those need the fight's real trigger (a second spot with `MP_DEBUG_BOSS2_*`, as Bowser 1 and Kingfin have).
 - What starts each fight (galaxy coordinates; found by the bosses agent, 2026-12-06):
   - King Kaliente: `SwitchCylinder` at (28699, 21823, -33723), radius and height 2360, switch 61; a `TimerSwitch` turns switch 62 on 50 frames later; `OtaKing` listens to 62. The rim's ground is at y≈22115, about 2100 from the centre. The old spot was the zone's start point on the planet's underside (y=20277).
   - Bugaboom: `SwitchCylinder` at (-29520, 10700, -27760), radius 4000, height 2600, zone switch 0; `BossStinkBug` listens to it. Ground at y=10860.
@@ -255,7 +281,6 @@ The pause row above ("Pause menu, split settings") no longer needs `-D MP_DEBUG_
 - Cannon tests (`MP_DEBUG_BINDS_CANNON`, cannon vtable `0x805847FC`): from t=1260 the player's pointer is in the middle of their half, moved by `MP_DEBUG_BINDS_CANNON_X/Y` screen units; A at t=1500 fires. Player 1's run needs a higher aim (`_Y=210`): the game's own aim camera narrows to fovy 40 and pans by raw Wii Remote data. A/B in BattleShipGalaxy scenario 2 with a centred pointer: the game's aim (player 1) and the mod's view (player 2) landed 13 units apart (sandbox `cannon`).
 - Rides options (debug_binds.cpp): `MP_DEBUG_BINDS_SEED` (a vine is a seed until spun at: t=1060-1099 the player is held 120 beside the seed and shakes every 15 frames; use with `MP_DEBUG_BINDS_FRAME` so the vine has grown before the walk), `_CLIMB` (with `_WALK`: shaken every 20 frames while bound), `_GO` (held at the spot from t=1100 until the target is looked for; the target is the live one nearest the spot), `_ESCAPE=T` (Nunchuk Z at t=T), `_BLOW` (once caught, t=1300-1499: A held and the pointer 400 units right of the bubble in the player's half), `_HOLD` (no shaking until one shake at t=1400: held things are picked up by touch and thrown by a shake). `MP_DEBUG_NO_TUTORIAL` (debug.cpp): the Star Ball and manta ray tutorials count as seen; without it the tutorial Luma's talk starts as player 2's when player 2 lands near it and the ball waits in StandByTutorial `0x806a1b28`.
 - interaction.cpp's bind request log also logs accepted requests after its first 40 (a player standing in reach asks every frame).
-- Bubbles ride-along (`-D MP_DEBUG_RIDE_ALONG_BUBBLE`, debug only): the whole-stage rule also takes `BigBubble`; it works mechanically (sandbox `rides`), but is not used: each bubble maker gives each player a bubble.
 
 ### Enemies
 

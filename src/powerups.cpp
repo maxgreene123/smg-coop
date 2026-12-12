@@ -210,14 +210,23 @@ static bool standsOn(MarioActor* player, const LiveActor* actor) {
     return on;
 }
 
+// Player 1, also in a stage the mod adds no player 2 to (MpState::player1
+// is null there: the domes, the Library, a test build's "no player 2"
+// start; a read through it would be an exception on a Wii).
+static MarioActor* stagePlayer1() {
+    MarioActor* player1 = mpState()->player1;
+
+    return player1 != nullptr ? player1 : MR::getMarioHolder()->getMarioActor();
+}
+
 // BeeFlowerHover::exeSoftTouchWait: the flower holds while everyone on it
 // is a Bee (nobody on it: a Bee just left).
 static bool flowerHolds(const LiveActor* flower) {
-    MpState* state = mpState();
+    MarioActor* player1 = stagePlayer1();
     MarioActor* player2 = mpActivePlayer2();
-    bool on1 = standsOn(state->player1, flower);
+    bool on1 = standsOn(player1, flower);
     bool on2 = standsOn(player2, flower);
-    bool bee1 = state->player1->mPlayerMode == MODE_BEE;
+    bool bee1 = player1->mPlayerMode == MODE_BEE;
     bool bee2 = player2 != nullptr && player2->mPlayerMode == MODE_BEE;
 
     if (on1 && !bee1 || on2 && !bee2) {
@@ -228,10 +237,10 @@ static bool flowerHolds(const LiveActor* flower) {
 
 // WaterLeakPipe::exeFreeze: an Ice player stands on the ice.
 static bool iceHolds(const LiveActor* ice) {
-    MpState* state = mpState();
+    MarioActor* player1 = stagePlayer1();
     MarioActor* player2 = mpActivePlayer2();
 
-    return state->player1->mPlayerMode == MODE_ICE && standsOn(state->player1, ice) ||
+    return player1->mPlayerMode == MODE_ICE && standsOn(player1, ice) ||
            player2 != nullptr && player2->mPlayerMode == MODE_ICE && standsOn(player2, ice);
 }
 

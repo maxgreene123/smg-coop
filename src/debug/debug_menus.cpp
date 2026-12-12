@@ -36,9 +36,11 @@
  *      left; then player 2 waits; "coins" lines; the Power Star appears for
  *      both. Done 600 frames after the last coin (t=3600 at the latest)
  *   6  daredevil comet (BattleShipGalaxy, MP_DEBUG_SCENARIO=4: 1 HP each):
- *      t=1200 player 2 is hurt once: the game's miss for both (a restart),
- *      not a respawn at the partner. After the restart (t=1200 again) player
- *      1 is hurt: the same. "test done: menus 6" at t=600 of the third start
+ *      t=1200 player 2 is hurt once: the game's miss for both, not a
+ *      respawn at the partner (`daredevil comet: player 2 down ...`, `player
+ *      2 sits out the miss`). A comet's miss ends at its "retry?" buttons:
+ *      t=1700 answers Yes. After the restart (t=1200 again) player 1 is
+ *      hurt: the same. "test done: menus 6" at t=600 of the third start
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -72,6 +74,7 @@
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/ObjUtil.hpp"
+#include "Game/Util/SequenceUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -478,18 +481,29 @@ static void purpleTest(MpState* state, u32 t) {
 static void daredevilTest(MpState* state, u32 t) {
     MpDebug* debug = &state->debug;
 
-    if (t == 1) {
+    if (t == 1 && debug->frame - debug->menusFrame > 100) {
+        debug->menusFrame = debug->frame;
         debug->menusStep++;  // the stage's starts: 1, 2 (restart), 3
         OSReport("[mp] menus: start %u, daredevil %d\n", debug->menusStep, MR::isGalaxyDarkCometAppearInCurrentStage());
     }
     if (t == 1200 && debug->menusStep <= 2) {
         MarioActor* hurt = debug->menusStep == 1 ? state->player2 : state->player1;
-        hurt->decLife(0);
-        hurt->setNerve(&NrvMarioActor::MarioActorNrvGameOver::sInstance);  // as the damage state does at 0
-        OSReport("[mp] menus t=%u: player %d hurt\n", t, debug->menusStep == 1 ? 2 : 1);
+        // (Not while a miss runs already: the stage itself may have hit a
+        // player first.)
+        if (hurt->mHealth != 0 && !state->player2Parked && state->player1->isEnableNerveChange()) {
+            hurt->decLife(0);
+            hurt->setNerve(&NrvMarioActor::MarioActorNrvGameOver::sInstance);  // as the damage state does at 0
+            OSReport("[mp] menus t=%u: player %d hurt\n", t, debug->menusStep == 1 ? 2 : 1);
+        }
     }
     if (t >= 1190 && t < 1500 && t % 10 == 0) {
         logLives(state, t, "");
+    }
+    // A comet's miss ends at its "retry?" buttons (CometRetryButton, pointer
+    // buttons): answered here as its Yes does.
+    if (t == 1700 && !state->player1->isEnableNerveChange()) {
+        OSReport("[mp] menus t=%u: player 1 is down, lives %ld: the comet's retry, yes\n", t, GameDataFunction::getPlayerLeft());
+        MR::requestChangeStageAfterMiss();
     }
     if (debug->menusStep >= 3 && t == 600) {
         mpDebugTestDone("menus 6");
@@ -518,9 +532,11 @@ void mpDebugMenusFrame(MpState* state) {
             OSReport("[mp] menus f=%u: no player 2 in %s, demo %d, lives %ld/%ld\n", debug->frame,
                      stage != nullptr ? stage : "-", MR::isDemoActive(), GameDataFunction::getPlayerLeft(), state->player2Lives);
         }
+#if MP_DEBUG_MENUS == 1
         if (debug->menusStep == 1) {
-            debug->menusStep = 2;  // MENUS=1: the game over took the game elsewhere
+            debug->menusStep = 2;  // the game over took the game elsewhere
         }
+#endif
         return;
     }
 #if MP_DEBUG_MENUS == 1

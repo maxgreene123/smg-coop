@@ -231,11 +231,9 @@ static void updateSensors(LiveActor* actor) {
     state->aimPlayer = outer;
 }
 
-#ifndef MP_DEBUG_AIMING_OFF  // A/B tests: the game's own aiming
 kmCall(0x801654FC, updateSpineInMovement);
 kmCall(0x8016551C, controlActorQuick);
 kmCall(0x8016556C, updateSensorsQuick);
-#endif
 
 /* --- the player the game's player reads answer with --------------------- */
 
@@ -297,7 +295,6 @@ kmCall(0x8030251C, aimedHolderActor);
 kmCall(0x80302534, aimedHolderActor);
 // A ground pound or a spin near it (Poihana's shock and waking, Wigglers,
 // Monty Moles, Karikari...).
-#ifndef MP_DEBUG_ENEMIES_POUND_OFF  // A/B tests: player 1's ground pounds and spins only
 kmCall(0x80302564, aimedHolderActor);  // MarioAccess::isHipDropFalling (MR::isPlayerHipDropFalling), 4 reads
 kmCall(0x8030257C, aimedHolderActor);
 kmCall(0x80302594, aimedHolderActor);
@@ -307,7 +304,6 @@ kmCall(0x80302618, aimedHolderActor);  // MarioAccess::isSwingAction (MR::isPlay
 kmCall(0x80302634, aimedHolderActor);
 kmCall(0x80302654, aimedHolderActor);
 kmCall(0x80303EF4, aimedHolderActor);  // MarioAccess::calcSpinPullVelocity (a spun Boo or Li'l Cinder drifts with the spin)
-#endif
 
 /* --- momentary pushes ---------------------------------------------------- */
 
@@ -389,9 +385,7 @@ static void tryPlayerPullActor(HitSensor* sensor) {
     }
 }
 
-#ifndef MP_DEBUG_ENEMIES_PULL_OFF  // A/B tests: the game's own pull
 kmBranch(0x803F2FC4, tryPlayerPullActor);
-#endif
 kmBranch(0x803F2404, jumpPlayer);
 kmBranch(0x803F240C, forceJumpPlayer);
 kmBranch(0x803F2414, forceFlyPlayer);

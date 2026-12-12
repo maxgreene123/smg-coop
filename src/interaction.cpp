@@ -91,9 +91,6 @@ static bool isWarpPod(const LiveActor* actor) {
 static bool isWholeStageRide(const LiveActor* actor) {
     u32 vtable = *reinterpret_cast< const u32* >(actor);
     return vtable == 0x805BC798 ||  // Tamakoro (Star Ball)
-#ifdef MP_DEBUG_RIDE_ALONG_BUBBLE  // test: player 2 rides along in player 1's bubble too
-           vtable == 0x805BA458 ||  // BigBubble
-#endif
            vtable == 0x805BBFEC;    // SurfRay (manta ray)
 }
 
@@ -320,9 +317,7 @@ static void moveClingDirector(KarikariDirector* director) {
     mpLeavePlayer2(&saved);
 }
 
-#ifndef MP_DEBUG_ENEMIES_CLING_OFF  // A/B tests: the game's own clinging
 kmBranch(0x8010E078, getKarikariClingNum);
 kmBranch(0x8010E100, removeAllClingingKarikari);
 kmCall(0x8010D140, registCling);
 kmWritePointer(0x8056B2F8, moveClingDirector);
-#endif

@@ -90,7 +90,5 @@ kmCall(0x80320200, pointerInScreen);  // BigBubble::addAccelPointing
 kmCall(0x80320224, pointerOnBubble);  // BigBubble::addAccelPointing
 kmCall(0x80320244, pointerWorldPos);  // BigBubble::addAccelPointing
 kmCall(0x8031F828, bubbleCursor);     // BigBubble::exeCapture
-#ifndef MP_DEBUG_BINDS_STROKE_OFF  // (A/B switch: Wii Remote 1 spins player 2's beam, as before)
 kmCall(0x801E07C8, strokeMoment);     // GCapture::addRotateAccelPointing
 kmCall(0x801E000C, pointerOnBubble);  // GCapture::exeHold (MR::isStarPointerPointing: the cursor's reaction)
-#endif

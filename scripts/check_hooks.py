@@ -6,7 +6,7 @@ For each hook: the original word at the address (build/main.orig.dol), the
 original instruction decoded as far as needed, and a verdict:
   kmCall        original must be "bl" (flagged otherwise: look at the site;
                 "bctrl" and a few "li"/"lwz" sites are known and safe, see
-                docs/research/wii.md)
+                docs/wii-audit.md)
   kmBranch      address must be the start of a function (symbols.txt)
   kmWritePointer original word must point at the start of a function (vtable slot)
   kmWrite32     printed for a look

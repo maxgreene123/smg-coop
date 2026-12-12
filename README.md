@@ -19,7 +19,8 @@ No game files here. Bring your own disc image.
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt. Either player walking up to a character starts its event (the Gateway bunnies' chase, Rosalina there).
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
 - **Luigi's own camera.** Mario running about does not move it: it keeps its own distance and height and takes the framing of Mario's camera only while Mario stands still beside Luigi (the game's camera at rest, showing the place both are in). 2D sections: head-on, like Mario's.
-- **Fixed camera directions.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way (and cannot be turned there).
+- **Fixed cameras.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way; where it fixes the point the camera stands at, Luigi's camera stands there too. It cannot be turned in such places.
+- **Daredevil comets as in the game.** One hit on either player and the stage starts again.
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
 - **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once. Capsule planets' pull points too.
 - **Star bits for both.** Each player shoots and collects star bits with their own Wii Remote's pointer, in their own half, and feeds Hungry Lumas. The count is shared.
@@ -35,7 +36,7 @@ No game files here. Bring your own disc image.
 | Input | Action |
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
-| Wii Remote 2 + Nunchuk | Luigi |
+| Wii Remote 2 + Nunchuk | Luigi (without the Nunchuk, or with the remote off, Luigi sits out) |
 | D-pad left/right, Wii Remote 2 | Turn Luigi's camera (not where the stage fixes its direction) |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
 | D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
@@ -114,25 +115,24 @@ In the repository:
 | `scripts/window.py` | Puts the test Dolphin's window on the biggest display. Called by `dolphin-test.sh`. |
 | `scripts/frames.py` | Contact sheet of dumped frames. |
 | `scripts/sweep.sh` | Load galaxies one after another. |
+| `scripts/fuzz.sh` | Both players play at random in each galaxy named: a search for crashes and broken two-player rules. |
 | `scripts/check_hooks.py` | Checks every hook against the untouched `main.dol`. |
 | `tests/round.sh`, `tests/judge.sh` | Run the list of scripted tests (`tests/round.txt`: one build and one Dolphin run each), then judge each by its log lines. |
 | `scripts/sandbox.sh` | Separate workspace for a parallel test agent. |
 | `scripts/agent-watch.sh` | Says when a sandbox has gone quiet. |
 | `scripts/stagedata.py`, `stageobjects.py`, `stagesurvey.py` | Read the game's stage archives: what a galaxy places, where an object appears, counts over all stages. |
-| `scripts/player_sites.py` | Counts the game's single-player calls. Writes `docs/player-sites.md`. |
 | `docs/README.md` | Index of the docs and reading order. |
 | `docs/architecture.md` | How the mod works. |
 | `docs/features.md` | What is done and what was tested. |
-| `docs/WIP.md` | Open work. |
+| `docs/WIP.md` | Open work, and what was left as it is (decided). |
 | `docs/testing.md` | How to test. Build options. Log format. Pass rules. |
 | `docs/test-recipes.md` | Test commands known to work. |
 | `docs/checklist.md` | Test checklist per game system. Galaxy sweep results. |
 | `docs/history.md` | Findings per session, user reports, past agents. |
-| `docs/gaps.md` | The co-op gaps review and what became of each gap. |
 | `docs/wii-first-session.md` | What to check, in order, the first time on a real Wii. |
 | `docs/linux.md` | Setting the project up on Linux, from a fresh clone, and working on it there. |
-| `docs/design/` | Designs of the larger features (cannon, glow, star bits, talk prompts, voice). |
-| `docs/research/` | Notes per game system. Addresses, risks. Real-Wii memory per galaxy. |
+| `docs/design/` | Designs of the larger features (cannon, glow, star bits, talk prompts). |
+| `docs/wii-audit.md` | Real-Wii audit: hardware differences, memory per galaxy, frame time. |
 | `PLAN.md` | Where we are, next steps. |
 | `CLAUDE.md` | Rules and commands for coding agents. |
 

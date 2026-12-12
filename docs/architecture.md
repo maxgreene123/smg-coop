@@ -1,8 +1,8 @@
 # How the mod works
 
-For someone about to change `src/`. What is done and tested: [features.md](features.md). What is open: [WIP.md](WIP.md). Addresses and findings per game system, from the first research: [research/](research/).
+For someone about to change `src/`. What is done and tested: [features.md](features.md). What is open: [WIP.md](WIP.md). Real-Wii audit, memory per galaxy: [wii-audit.md](wii-audit.md).
 
-Designs of the larger features, written by the agents that built them (how the game does it, what the mod changes, hooks, tests): [design/cannon.md](design/cannon.md) (player 2 in a cannon), [design/glow.md](design/glow.md) (bloom per half, the split line on ripples), [design/starbits.md](design/starbits.md) (star bits and the per-half pointer depth), [design/talk-prompts.md](design/talk-prompts.md) (two "A" prompts), [design/voice.md](design/voice.md) (player 2's voice: why it is not done). The pull star design was the `pullstar` sandbox's `DESIGN.md` (a copy is in `build/agent-results/pullstar/`, not in git); its summary is in [history.md](history.md), "Agents of session 4".
+Designs of the larger features, written by the agents that built them (how the game does it, what the mod changes, hooks, tests): [design/cannon.md](design/cannon.md) (player 2 in a cannon), [design/glow.md](design/glow.md) (bloom per half, the split line on ripples), [design/starbits.md](design/starbits.md) (star bits and the per-half pointer depth), [design/talk-prompts.md](design/talk-prompts.md) (two "A" prompts). The pull star design was the `pullstar` sandbox's `DESIGN.md` (a copy is in `build/agent-results/pullstar/`, not in git); its summary is in [history.md](history.md), "Agents of session 4".
 
 Game has one player. `MarioHolder` holds one `MarioActor`. Every `MR::*Player*` call reads it. The mod adds a second `MarioActor` and makes the game answer for the right player at the right moment.
 
@@ -100,12 +100,15 @@ Debug files, in `src/debug/` (options and what each test does: [testing.md](test
 | `debug_talk.cpp` | `MP_DEBUG_TALK`: a player talks to a character; `_WHO=3`: each player at their own character. |
 | `debug_memory.cpp` | `MP_DEBUG_MEMORY`: free heap and file requests per stage, the cost of player 2 and of each HUD part. `MP_DEBUG_CIOS_MEM2`: a 2 MB smaller MEM2, a stress test only (not a Wii's layout). |
 | `debug_pods.cpp` | `MP_DEBUG_PODS`: a player uses a sling pod. |
-| `debug_camera.cpp` | `MP_DEBUG_CAMERA_WALL`: player 2's camera clearance beside walls. |
+| `debug_camera.cpp` | `MP_DEBUG_CAMERA_WALL`: player 2's camera clearance beside walls. `MP_DEBUG_CAMERA_AREA`: player 2's camera in a camera area (a fixed direction, a fixed point). |
 | `debug_bosses.cpp` | `MP_DEBUG_BOSS_FIGHT`: scripted attacks that drive a boss fight to its end. |
 | `debug_enemies.cpp` | `MP_DEBUG_ENEMIES=VTABLE`: stomp, spin, kick, ground pound, star bit, grab on one enemy. |
 | `debug_menus.cpp` | `MP_DEBUG_MENUS=1..6`: lives to GAME OVER, pause buttons, skipped fly-in, first-person view, purple coins, daredevil comet; helpers to point at a layout's pane and to answer a yes/no. |
 | `debug_starbits.cpp` | `MP_DEBUG_STARBITS`: star bits shot and collected with each Wii Remote in each half. |
 | `debug_gaps.cpp` | `MP_DEBUG_GAPS`: checks from the co-op gaps review (spin permission, pause from Wii Remote 2, power-up music, comet time-up). |
+| `debug_follow.cpp` | `MP_DEBUG_FOLLOW`: player 1's place and camera over a stick script, to lay beside the game without player 2; `=2`: with player 2 busy. |
+| `debug_gateway.cpp` | `MP_DEBUG_GATEWAY`: the Gateway Galaxy's first-visit story; `=2`: player 2 starts the bunnies' chase. |
+| `debug_fuzz.cpp` | `MP_DEBUG_FUZZ=SEED`: both players play at random, visit random objects, Wii Remote 2 drops out; checks the rules of two-player play every frame; with `MP_DEBUG_FUZZ_TOUR`, leaves each stage for another galaxy (`scripts/fuzz.sh`). |
 
 All debug state is `MpState::debug`.
 

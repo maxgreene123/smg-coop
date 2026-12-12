@@ -1,6 +1,6 @@
 # First session on a real Wii
 
-What to check, in order, the first time the mod runs on the user's Wii. From the real-Wii audit of 2026-12-06 (agent `wii`; findings in [history.md](history.md), "Session 5", and [research/wii.md](research/wii.md)). Nothing here has run on a Wii yet. The shorter standing list is in [WIP.md](WIP.md), "Real Wii checks".
+What to check, in order, the first time the mod runs on the user's Wii. From the real-Wii audit of 2026-12-06 (agent `wii`; findings in [history.md](history.md), "Session 5", and [wii-audit.md](wii-audit.md)). Nothing here has run on a Wii yet. The shorter standing list is in [WIP.md](WIP.md), "Real Wii checks".
 
 ## The build
 
@@ -16,7 +16,7 @@ The first run on the user's Wii (2026-12-10, the image of commit 7b482e9) went b
 2. **The hang detector** (`-D MP_DIAG` builds only). When the game stops running frames for 8 seconds, the same screen appears, headed `SYSTEM RESET`. Do not keep the HOME menu open for longer than that in such a build.
 3. **Safer starts** (`-D MP_DIAG` builds only). Buttons held on Wii Remote 1 from picking the file (or the star) until the stage shows: **1** = no player 2 at all, the game as it is; **2** = split screen Off; **B** = split screen at 30 fps.
 
-Build for this: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (62.8 KB of code).
+Build for this: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (63.2 KB of code).
 
 What to do on the Wii, and what to write down or photograph:
 
