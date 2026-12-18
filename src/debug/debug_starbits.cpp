@@ -45,6 +45,12 @@
  * on the line from player 2's camera instead, so Wii Remote 2's pointer
  * rests on Mario's body: the Luma is not fed (`p2 feeds 0`, `wants` and
  * `count` stay), as with Wii Remote 1's pointer on something in front.
+ * Each `feed` line is followed by a `feed t=N layouts` line: the pointer
+ * guidance's parts shown (frame 1, frame 2, text) and the half it was drawn
+ * in (-1: whole screen), the meter (alive, the Wii Remote it follows) and
+ * the half its counter was drawn in.
+ * MP_DEBUG_STARBITS_FEED_OFF=t: from t on the feeding Wii Remote's pointer
+ * is off the screen (its "point at the screen" guidance shows).
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -66,8 +72,11 @@ void mpDebugStarbitsInput() {
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerGuidance.hpp"
+#include "Game/Screen/FullnessMeter.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/EventUtil.hpp"
+#include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
@@ -268,6 +277,10 @@ static void feedFrame(MpState* state) {
                  t, luma->_1E0, MR::getStarPieceNum(), luma->_174, luma->_178, MP_DEBUG_STARBITS_FEED_WHO, (int)screen.x,
                  (int)screen.y, onScreen, mpPointerHalf(MP_DEBUG_STARBITS_FEED_WHO - 1), state->feedPlayer2,
                  luma->mSpine->getCurrentNerve());
+        StarPointerGuidance* guidance = StarPointerFunction::getStarPointerDirector()->mGuidance;
+        OSReport("[mp] feed t=%u layouts: guidance frame1 %d frame2 %d text %d drawn in half %d | meter %d follows Wii Remote %d, counter drawn in half %d\n",
+                 t, guidance->isExistFrame1P(), guidance->isExistFrame2P(), guidance->isExistGuidance(),
+                 debug->guidanceHalf, !MR::isDead(luma->mMeter), state->feedHalf + 1, debug->counterHalf);
     }
 }
 #endif
@@ -422,6 +435,14 @@ void mpDebugStarbitsInput() {
         }
     }
 #ifdef MP_DEBUG_STARBITS_FEED
+#ifdef MP_DEBUG_STARBITS_FEED_OFF
+    if (t >= MP_DEBUG_STARBITS_FEED_OFF) {
+        StarPointerController* c = &director->mControllers[debug->starbitsChannel];
+        c->mInfo.mPos.x = 4.0f;
+        c->mInfo.mPos.y = 4.0f;
+        c->mInfo.mInScreen = false;
+    }
+#endif
     {
         u32* held = mpPadButtons(debug->starbitsChannel);  // B held on the feeding Wii Remote
         if (held != nullptr) {

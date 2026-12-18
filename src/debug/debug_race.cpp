@@ -16,6 +16,14 @@
  * the three wipes back to Wait; then the host's talk about the result, its
  * pages turned by the runner's A (every 50 frames); the screen comes back
  * with both players in play; no stage restart.
+ *
+ * MP_DEBUG_RACE_LOSE: the race lost. The runner stays at the start until a
+ * racer of the game's (a penguin) is in ("race t=N: rank R of N"), then is
+ * run to the goal as above: second at best. The host's talk about the
+ * result (pages by the runner's A), then the game's retry: the stage
+ * starts again ("race lost N: the stage starts again"). In the new try,
+ * once player 1 has played 300 frames: "race lost N: again t=T: p1 ...
+ * p2 parked P ..." and "test done: race lost".
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -35,6 +43,7 @@ void mpDebugRaceInput() {
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
 #include <revolution/os.h>
 
@@ -49,6 +58,122 @@ void mpDebugRaceInput() {
 #define MP_DEBUG_RACE_A MP_DEBUG_RACE  // whose A turns the result talk's pages (default: the runner's)
 #endif
 
+#ifdef MP_DEBUG_RACE_GHOST
+#include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/LiveActor/HitSensor.hpp"
+#include "Game/Scene/GameSceneFunction.hpp"
+#include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+
+// Defaults: Honeyhive's Cosmic Mario race (HoneyBeeKingdomGalaxy, scenario
+// 4): beside Cosmic Mario, inside the switch cube that brings him out, and
+// the race's Power Star.
+#ifndef MP_DEBUG_RACE_START_X
+#define MP_DEBUG_RACE_START_X -330.0f
+#define MP_DEBUG_RACE_START_Y -4700.0f
+#define MP_DEBUG_RACE_START_Z 5030.0f
+#endif
+#ifndef MP_DEBUG_RACE_GOAL_X
+#define MP_DEBUG_RACE_GOAL_X 3400.0f
+#define MP_DEBUG_RACE_GOAL_Y -6780.0f
+#define MP_DEBUG_RACE_GOAL_Z 2070.0f
+#endif
+#define GHOST_VTABLE 0x805A3038                                          // __vt__11GhostPlayer
+#define GHOST_NRV_RUN reinterpret_cast< const Nerve* >(0x806A18BC)       // HostTypeNrvRun (Wait A0, WinDemo A4, LostDemo A8, PreStartDemo0-2 AC-B4, StartDemo B8)
+#define GHOST_STAR_FRAMES 240                                            // the test ends this long after the runner took the star
+
+static LiveActor* findGhost() {
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        if (*reinterpret_cast< u32* >(group->getActor(i)) == GHOST_VTABLE) {
+            return group->getActor(i);
+        }
+    }
+    return nullptr;
+}
+
+/* MP_DEBUG_RACE_GHOST: a race against Cosmic Mario (GhostPlayer), run to
+ * its end by player MP_DEBUG_RACE. t=1150 Cosmic Mario is found; t=1200
+ * the runner is put at MP_DEBUG_RACE_START_X/_Y/_Z (his switch cube: he
+ * comes out, the race's cutscene and count-down). Once he runs (Run nerve)
+ * for 120 frames, every 30 frames the runner is put at the race's Power
+ * Star (MP_DEBUG_RACE_GOAL_X/_Y/_Z) until they hold it. Logs: "race t=N:
+ * Cosmic Mario nerve X" on each change, "player W takes the star",
+ * "star-get demo" once it runs; GHOST_STAR_FRAMES later (or as the stage
+ * ends) "test done: cosmic".
+ * Pass: Run, the runner takes the star, Cosmic Mario's LostDemo (0x806a18a8)
+ * and never WinDemo (0x806a18a4), the star-get with the partner celebrating.
+ */
+static void ghostFrame(MpState* state) {
+    MpDebug* debug = &state->debug;
+    u32 t = debug->stageFrames;
+    MarioActor* runner = MP_DEBUG_RACE == 1 ? state->player1 : state->player2;
+    LiveActor* ghost;
+    const Nerve* nerve;
+
+    if (state->player1 == nullptr || state->player2 == nullptr) {
+        if (debug->raceWon && debug->racePlayed < GHOST_STAR_FRAMES) {
+            debug->racePlayed = GHOST_STAR_FRAMES;
+            mpDebugTestDone("cosmic");
+        }
+        debug->raceGhost = nullptr;
+        debug->raceNerve = nullptr;
+        debug->raceFrames = 0;
+        debug->raceWon = 0;
+        debug->racePlayed = 0;
+        return;
+    }
+    if (t == 1150) {
+        debug->raceGhost = findGhost();
+        OSReport("[mp] race: Cosmic Mario %p\n", debug->raceGhost);
+    }
+    if (t == 1200) {
+        mpWarpPlayer(runner, TVec3f(MP_DEBUG_RACE_START_X, MP_DEBUG_RACE_START_Y, MP_DEBUG_RACE_START_Z));
+        runner->getMario()->invalidateRelativePosition();
+        OSReport("[mp] race t=%u: player %d put at the race's start (parked %d)\n", t, MP_DEBUG_RACE, state->player2Parked);
+    }
+    ghost = debug->raceGhost;
+    if (ghost == nullptr) {
+        return;
+    }
+    nerve = ghost->mSpine->getCurrentNerve();
+    if (nerve != debug->raceNerve) {
+        debug->raceNerve = nerve;
+        OSReport("[mp] race t=%u: Cosmic Mario nerve %p dead %d | p1 parked %d p2 parked %d split %d\n", t, nerve,
+                 MR::isDead(ghost), state->player1Parked, state->player2Parked, state->split.active);
+    }
+    if (!debug->raceWon && runner->_934 && runner->_924 != nullptr && runner->_924->isType(ATYPE_POWER_STAR_BIND)) {
+        debug->raceWon = 1;
+        OSReport("[mp] race t=%u: player %d takes the star\n", t, MP_DEBUG_RACE);
+    }
+    if (debug->raceWon) {
+        bool demo = GameSceneFunction::isExecStageClearDemo();
+
+        if (debug->racePlayed < GHOST_STAR_FRAMES) {
+            if (debug->racePlayed == 0 || demo != (debug->raceRank != 0)) {
+                OSReport("[mp] race t=%u: star-get demo %d\n", t, demo);
+            }
+            debug->raceRank = demo;  // (no race manager here: its slot)
+            if (++debug->racePlayed == GHOST_STAR_FRAMES) {
+                mpDebugTestDone("cosmic");
+            }
+        }
+        return;
+    }
+    if (nerve != GHOST_NRV_RUN) {
+        debug->raceFrames = 0;
+        return;
+    }
+    debug->raceFrames++;
+    if (debug->raceFrames >= 120 && debug->raceFrames % 30 == 0 && !runner->_934) {
+        mpWarpPlayer(runner, TVec3f(MP_DEBUG_RACE_GOAL_X, MP_DEBUG_RACE_GOAL_Y, MP_DEBUG_RACE_GOAL_Z));
+        runner->getMario()->invalidateRelativePosition();
+        OSReport("[mp] race t=%u: player %d put at the star\n", t, MP_DEBUG_RACE);
+    }
+}
+#endif
+
 void mpDebugRaceFrame(MpState* state) {
     MpDebug* debug = &state->debug;
     u32 t = debug->stageFrames;
@@ -59,16 +184,51 @@ void mpDebugRaceFrame(MpState* state) {
     f32 length, coord;
     TVec3f pos, dir;
 
+#ifdef MP_DEBUG_RACE_GHOST
+    ghostFrame(state);
+    return;
+#endif
     if (state->player1 == nullptr || state->player2 == nullptr || !MR::isExistSceneObj(SceneObj_RaceManager)) {
+        if (debug->raceWon && debug->raceLost) {
+            OSReport("[mp] race lost %d: the stage starts again\n", debug->raceLost);
+        }
         debug->raceNerve = nullptr;
         debug->raceFrames = 0;
         debug->raceWon = 0;
+        debug->raceRank = 0;
+        debug->racePlayed = 0;
         return;
     }
     race = MR::getSceneObj< RaceManager >(SceneObj_RaceManager);
     nerve = race->mSpine->getCurrentNerve();
-    if (nerve == NERVE_RACE_GOAL) {
+    if (nerve == NERVE_RACE_GOAL && !debug->raceWon) {
         debug->raceWon = 1;
+        if (race->mRank != 1) {
+            debug->raceLost++;
+        }
+    }
+#ifdef MP_DEBUG_RACE_LOSE
+    // The new try after the lost race: both players in play?
+    if (debug->raceLost && !debug->raceWon) {
+        bool free = state->player1->isEnableNerveChange() && !MR::isDemoActive();
+
+        debug->racePlayed = free ? debug->racePlayed + 1 : 0;
+        if (t % 100 == 0 || debug->racePlayed == 300) {
+            OSReport("[mp] race lost %d: again t=%u: p1 free %d (%d %d %d) | p2 parked %d hidden %d (%d %d %d), %d from p1\n",
+                     debug->raceLost, t, free, (int)state->player1->mPosition.x, (int)state->player1->mPosition.y,
+                     (int)state->player1->mPosition.z, state->player2Parked, state->player2->_482,
+                     (int)state->player2->mPosition.x, (int)state->player2->mPosition.y, (int)state->player2->mPosition.z,
+                     (int)state->player2->mPosition.distance(state->player1->mPosition));
+        }
+        if (debug->racePlayed == 300) {
+            mpDebugTestDone("race lost");
+        }
+        return;
+    }
+#endif
+    if (race->mRank != debug->raceRank) {
+        debug->raceRank = race->mRank;
+        OSReport("[mp] race t=%u: rank %lu of %lu, time %lu\n", t, race->mRank, race->mRacerNum, race->mTime);
     }
     if (nerve != debug->raceNerve) {
         debug->raceNerve = nerve;
@@ -90,6 +250,11 @@ void mpDebugRaceFrame(MpState* state) {
     if (debug->raceFrames < 60 || debug->raceFrames % 10 != 0 || runner->_934) {
         return;
     }
+#ifdef MP_DEBUG_RACE_LOSE
+    if (race->mRank == 0) {
+        return;  // a racer of the game's comes in first
+    }
+#endif
     if (coord > length - 6000.0f) {
         // Near the goal: where the judge has the player, and how far past
         // the goal's plane the runner is.

@@ -302,12 +302,20 @@ kmWritePointer(0x805847D8, drawTelescope);
 // split: in player 1's half; only Wii Remote 2's "2P" frame (player 2's
 // cannon) in player 2's half.
 static void drawGuidance(StarPointerGuidance* guidance) {
+    s32 half;
+
     if (!mpState()->split.active || !guidance->isExistGuidanceOrFrame()) {
+#ifdef MP_DEBUG_STARBITS_FEED
+        mpState()->debug.guidanceHalf = -1;
+#endif
         guidance->LayoutActor::draw();
         return;
     }
-    drawInHalf(guidance, guidance->isExistFrame2P() && !guidance->isExistFrame1P() && !guidance->isExistGuidance(),
-               GUIDANCE_SCALE);
+    half = guidance->isExistFrame2P() && !guidance->isExistFrame1P() && !guidance->isExistGuidance();
+#ifdef MP_DEBUG_STARBITS_FEED
+    mpState()->debug.guidanceHalf = half;
+#endif
+    drawInHalf(guidance, half, GUIDANCE_SCALE);
 }
 
 kmWritePointer(0x805C5450, drawGuidance);

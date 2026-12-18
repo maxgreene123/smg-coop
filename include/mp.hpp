@@ -307,7 +307,13 @@ struct MpDebug {
     u8 beakLogs;                       // MP_DEBUG_TALK: `beak` lines logged so far (splitfx.cpp)
     const void* raceNerve;             // MP_DEBUG_RACE: the race's nerve last logged (debug_race.cpp)...
     u32 raceFrames;                    // ... frames the race has run
-    u8 raceWon;                        // ... the race reached its goal
+    u8 raceWon;                        // ... the race reached its goal (won or lost)
+    u8 raceLost;                       // ... MP_DEBUG_RACE_LOSE: races lost so far (kept across the stage's restart)
+    u32 raceRank;                      // ... the race's rank last logged
+    u16 racePlayed;                    // ... frames player 1 has been free in the new try after the lost race (MP_DEBUG_RACE_GHOST: since the star was taken)
+    LiveActor* raceGhost;              // ... MP_DEBUG_RACE_GHOST: Cosmic Mario (GhostPlayer)
+    s8 guidanceHalf;                   // cannon.cpp (MP_DEBUG_STARBITS_FEED): the half the pointer guidance was last drawn in (-1: whole screen)
+    u8 counterHalf;                    // banner.cpp (MP_DEBUG_STARBITS_FEED): the half a Hungry Luma's counter was last drawn in
 };
 #endif
 
@@ -413,6 +419,8 @@ struct MpState {
     f32 worldShake;         // the game's own shake offset (up and down), in both halves
     bool player1Moving;     // player 1's own update runs
     f32 raceCoord[2];      // respawn.cpp: how far along a race's rail each player has come (the judge follows the one further along)
+    const void* feedLuma;  // starbits.cpp: the Hungry Luma Wii Remote 2 fed last (Wii Remote 1 feeding it clears this): its meter and guidance are player 2's
+    u8 feedHalf;           // ... the half of the feeder of the Luma whose meter runs (its counter is drawn there: banner.cpp)
 };
 
 inline MpState* mpState() {
@@ -431,6 +439,7 @@ void mpParkPlayer2(MarioActor* player2);  // player2.cpp: hidden, untouchable, n
 // player 1's miss), or null; parking player 2 for it; player 2 listening
 // to a conversation.
 const char* mpPlayer2Cutscene(const MarioActor* player1);
+bool mpRejoinForStar();  // player2.cpp: a player 2 parked only until player 1 settles joins now (the star-get starts)
 void mpSitOut(const char* what);
 void mpFollowConversation(MarioActor* player2, MarioActor* player1);
 void mpPlayer1Listens(MarioActor* player1, MarioActor* player2);  // ... and player 1 to player 2's (talk.cpp)

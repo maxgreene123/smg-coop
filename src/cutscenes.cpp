@@ -336,6 +336,9 @@ static void startStarGet(bool grandStar) {
     MarioActor* player1 = state->player1;
 
     if (!mpPlayer2TakesStar()) {
+        if (!grandStar) {
+            mpRejoinForStar();  // player2.cpp: a player 2 still waiting after a cutscene joins first
+        }
         if (grandStar || !startCelebration(mpActivePlayer2(), 1)) {
             mpSitOut("star get");
         }

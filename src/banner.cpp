@@ -34,6 +34,12 @@
 // The banner's name (MR::createSimpleLayout's first argument in
 // ScenarioStarter::init, a string in main.dol): "Welcome表示".
 #define WELCOME_LAYOUT_NAME 0x8056376D
+// A Hungry Luma's counter's (MR::createSimpleLayoutTalkParts's first
+// argument in FullnessMeter's constructor): "満腹カウンター".
+#define LUMA_COUNTER_NAME 0x805BFCE6
+// Its box runs past the screen's right edge: in player 1's half it is moved
+// this much further left, clear of the split line.
+#define LUMA_COUNTER_IN 12.0f
 
 // A half's centre in layout units (layouts are LAYOUT_HALF_WIDTH * 2 wide,
 // centred on the screen).
@@ -77,17 +83,41 @@ static void drawTwice(const LayoutActor* layout, f32 scale, f32 x1, f32 x2, f32 
     manager->mLayout->CalculateMtx(*info);
 }
 
+// ... once, at full size, moved right by x.
+static void drawMoved(const LayoutActor* layout, f32 x) {
+    LayoutManager* manager = layout->mLayoutManager;
+    f32(*view)[4] = manager->mDrawInfo.mViewMtx.m;
+
+    view[0][3] = x;
+    manager->mLayout->CalculateMtx(manager->mDrawInfo);
+    layout->LayoutActor::draw();
+    view[0][3] = 0.0f;
+    manager->mLayout->CalculateMtx(manager->mDrawInfo);
+}
+
 // ... once per half, centred in it.
 static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
     drawTwice(layout, scale, -HALF_CENTRE, HALF_CENTRE, y);
 }
 
-// SimpleLayout's vtable entry for draw (every frame, shown or not).
+// SimpleLayout's vtable entry for draw (every frame, shown or not). A Hungry
+// Luma's counter (at the screen's right: player 2's half) goes to the
+// feeder's half, at the same place in it (starbits.cpp's feedHalf).
 static void drawSimpleLayout(const LayoutActor* layout) {
-    if (mpState()->split.active && layout->mName == reinterpret_cast< const char* >(WELCOME_LAYOUT_NAME) &&
-        !MR::isDead(layout)) {
-        drawInEachHalf(layout, 0.5f, 0.0f);
-        return;
+    const MpState* state = mpState();
+
+    if (state->split.active && !MR::isDead(layout)) {
+        if (layout->mName == reinterpret_cast< const char* >(WELCOME_LAYOUT_NAME)) {
+            drawInEachHalf(layout, 0.5f, 0.0f);
+            return;
+        }
+        if (layout->mName == reinterpret_cast< const char* >(LUMA_COUNTER_NAME)) {
+#ifdef MP_DEBUG_STARBITS_FEED
+            mpState()->debug.counterHalf = state->feedHalf;
+#endif
+            drawMoved(layout, state->feedHalf ? 0.0f : -LAYOUT_HALF_WIDTH - LUMA_COUNTER_IN);
+            return;
+        }
     }
     layout->LayoutActor::draw();
 }

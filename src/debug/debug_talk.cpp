@@ -189,6 +189,9 @@ static void putBeside(MarioActor* who, const LiveActor* target, const TVec3f& aw
     }
     pos -= gravity * 60.0f;
     mpWarpPlayer(who, pos);
+    // Standing on moving ground (Ghostly Galaxy's start), the player was
+    // carried straight back to it (Mario::moveRelativePosition).
+    who->getMario()->invalidateRelativePosition();
 }
 
 // WHO=3: 1 or 2 for the two characters, 0 for another one or none.

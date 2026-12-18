@@ -185,6 +185,26 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
     return true;
 }
 
+// The star-get starts (cutscenes.cpp) while player 2 still waits, parked,
+// for player 1 to settle after a cutscene: player 1 took the star before
+// that (the penguin race's star, out at once after the coach's talk, and
+// player 1 jumps into it). Player 2 joins now, beside player 1, to
+// celebrate with them. Not while player 2 stays parked for a reason of its
+// own (off, no Wii Remote 2, travelling, out of lives, a respawn).
+bool mpRejoinForStar() {
+    MpState* state = mpState();
+    MarioActor* player2 = state->player2;
+    MarioActor* player1 = state->player1;
+
+    if (player2 == nullptr || player1 == nullptr || !state->player2Parked || state->player2FlyIn ||
+        !state->settings.player2 || !mpPadConnected(1) || isTravelling(player1) || state->player2Out ||
+        state->respawnPending[1] || player2->mHealth == 0) {
+        return false;
+    }
+    unparkPlayer2(player2, player1);
+    return true;
+}
+
 // Debug and test builds: button 1 on a player's Wii Remote goes to the
 // partner (to catch up in tests; not in the release).
 #if defined(MP_DEBUG) || defined(MP_WARP)
