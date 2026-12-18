@@ -158,29 +158,29 @@ f=t-starline.txt;  ok starline all "has $f 'Wii Remote 2 at \(416 [0-9]+\) half 
 f=t-bomb2.txt;     ok bomb all "has $f 'yes/no decided: yes 1'" "has $f 'a cutscene far from player 1 starts'" "has $f 'cutscene ends: p1 \(29948 7304 21133\)'" "has $f 'watch .*nrv 0x806a12cc'"
 # (2026-12-12: the boss fights of tests/fights.txt, each to its end with player 2 attacking: sh tests/round.sh tests/fights.txt)
 f=bowser1-p2.txt; ok fight-bowser1 all "has $f 'star get started'" "has $f 'test done: fight'"
-f=airship-p2.txt; ok fight-airship all "has $f 'star get started'" "has $f 'test done: fight'"
-f=megaleg-p2.txt; ok fight-megaleg all "has $f 'star get started'" "has $f 'test done: fight'"
+f=airship-p2.txt; ok fight-airship all "has $f 'star get started'" "has $f 'test done: fight'" "[ \$(count $f 'player 2.s shell hits Bowser Jr..s ship \(the game.s collision\)') -ge 3 ]" "hasnot $f 'attacks .*message'"  # (2026-12-18: Koopa shells thrown at the ship)
+f=megaleg-p2.txt; ok fight-megaleg all "has $f 'star get started'" "has $f 'test done: fight'" "has $f 'player 2.s Bullet Bill breaks Megaleg.s dome \(the game.s collision\)'" "has $f 'player 2.s Bullet Bill breaks Megaleg.s core \(the game.s collision\)'" "hasnot $f 'attacks .*message'"  # (2026-12-18: Bullet Bills led into his dome and core)
 f=bowser2-p2.txt; ok fight-bowser2 all "has $f 'star get started'" "has $f 'test done: fight'"
-f=bowser3-p2.txt; ok fight-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'"
+f=bowser3-p2.txt; ok fight-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'" "has $f 'player 2.s spin hits Bowser in battle 1 \(the game.s collision\)'" "has $f 'player 2.s punching mushroom hits Bowser in battle 2 \(the game.s collision\)'" "hasnot $f 'message to Bowser.s (ChaseRollFace|AttackRollReceiver)'"  # (2026-12-18: his rolls, real attacks)
 f=kaliente-p2.txt; ok fight-kaliente all "has $f 'star get started'" "has $f 'test done: fight'"
 f=fierydino-p2.txt; ok fight-fierydino all "has $f 'star get started'" "has $f 'test done: fight'"
 f=topmaniac-p2.txt; ok fight-topmaniac all "has $f 'star get started'" "has $f 'test done: fight'"
 f=bugaboom-p2.txt; ok fight-bugaboom all "has $f 'star get started'" "has $f 'test done: fight'"
 f=undergrunt-p2.txt; ok fight-undergrunt all "[ \$(count $f 'fight t=.* player 2 attacks') -ge 3 ]" "has $f 'boss nrv .* dead 1'" "has $f 'test done: t=2400'"  # (no star in this fight: it ends by MP_DEBUG_END)
-f=tarantox-p2.txt; ok fight-tarantox all "has $f 'star get started'" "has $f 'test done: fight'"
+f=tarantox-p2.txt; ok fight-tarantox all "has $f 'star get started'" "has $f 'test done: fight'" "[ \$(count $f 'player 2.s sling pod hits Tarantox, aimed at his .* \(the game.s collision\)') -ge 5 ]" "hasnot $f 'sling pod message'"  # (2026-12-18: real sling pod shots)
 f=boo-p2.txt; ok fight-boo all "has $f 'star get started'" "has $f 'test done: fight'"
 # (2026-12-12: the same fights with player 1 attacking and taking the star, player 2 beside: sh tests/round.sh tests/fights-p1.txt)
 f=bowser1-p1.txt; ok fight1-bowser1 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
-f=airship-p1.txt; ok fight1-airship all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
-f=megaleg-p1.txt; ok fight1-megaleg all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=airship-p1.txt; ok fight1-airship all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'" "[ \$(count $f 'player 1.s shell hits Bowser Jr..s ship \(the game.s collision\)') -ge 3 ]" "hasnot $f 'player 2.s shell'"
+f=megaleg-p1.txt; ok fight1-megaleg all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'" "has $f 'player 1.s Bullet Bill breaks Megaleg.s dome \(the game.s collision\)'" "has $f 'player 1.s Bullet Bill breaks Megaleg.s core \(the game.s collision\)'"
 f=bowser2-p1.txt; ok fight1-bowser2 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
-f=bowser3-p1.txt; ok fight1-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=bowser3-p1.txt; ok fight1-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'" "has $f 'player 1.s spin hits Bowser in battle 1 \(the game.s collision\)'" "has $f 'player 1.s punching mushroom hits Bowser in battle 2 \(the game.s collision\)'" "hasnot $f 'message to Bowser.s (ChaseRollFace|AttackRollReceiver)'"
 f=kaliente-p1.txt; ok fight1-kaliente all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
 f=fierydino-p1.txt; ok fight1-fierydino all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
 f=topmaniac-p1.txt; ok fight1-topmaniac all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
 f=bugaboom-p1.txt; ok fight1-bugaboom all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
 f=undergrunt-p1.txt; ok fight1-undergrunt all "[ \$(count $f 'fight t=.* player 1 attacks') -ge 3 ]" "has $f 'boss nrv .* dead 1'" "has $f 'test done: t=2400'" "hasnot $f 'player 2 attacks'"
-f=tarantox-p1.txt; ok fight1-tarantox all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=tarantox-p1.txt; ok fight1-tarantox all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'" "[ \$(count $f 'player 1.s sling pod hits Tarantox, aimed at his .* \(the game.s collision\)') -ge 5 ]" "hasnot $f 'player 2.s sling pod'"
 f=boo-p1.txt; ok fight1-boo all "has $f 'star get started'" "has $f 'test done: fight'" "has $f 'player 1 goes for the Bomb Boo'" "hasnot $f 'player 2 goes for'"
 } > judge.txt
 cat judge.txt

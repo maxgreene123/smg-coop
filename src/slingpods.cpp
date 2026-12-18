@@ -9,6 +9,11 @@
  * player 1's camera. Here the pod of player 2 asks Wii Remote 2's pointer,
  * through the camera of the half that pointer is in. (As bubbles.cpp does
  * for bubbles.) Player 1's pods: as the game does.
+ *
+ * Tarantox's sling pods (SlingShooter, on his web) work the same way and
+ * named Wii Remote 1's pointer too: Luigi sat in the pod and could never
+ * pull it (A pressed, the pod stayed in Wait). The same replacements serve
+ * them.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -95,3 +100,12 @@ kmCall(0x8032EA50, pointerInScreen);  // SpaceCocoon::updateHang
 kmCall(0x8032EA70, pointerOnPlane);   // SpaceCocoon::updateHang
 kmCall(0x8032F644, isDragged);        // SpaceCocoon::endCommandStream
 kmCall(0x8032F658, endDrag);          // SpaceCocoon::endCommandStream
+kmCall(0x8032C6BC, pointerOnPod);     // SlingShooter::updateWait
+kmCall(0x8032C6CC, podCursor);        // SlingShooter::updateWait
+kmCall(0x8032C6E0, pointerOnPod);     // SlingShooter::updateWait
+kmCall(0x8032C70C, startDrag);        // SlingShooter::updateWait
+kmCall(0x8032C798, pointerOnPlane);   // SlingShooter::updateWait
+kmCall(0x8032C868, pointerInScreen);  // SlingShooter::updateHang
+kmCall(0x8032C89C, pointerOnPlane);   // SlingShooter::updateHang
+kmCall(0x8032D3DC, isDragged);        // SlingShooter::endCommandStream
+kmCall(0x8032D3F0, endDrag);          // SlingShooter::endCommandStream

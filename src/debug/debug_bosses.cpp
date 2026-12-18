@@ -22,6 +22,22 @@
  *     4  (MP_DEBUG_BOSS_TARANTOX) a sling pod's hit message on Tarantox: his
  *        hip while he walks or attacks (he falls open), a vital spot while
  *        he lies open (ChanceWait), in turn; nothing in other nerves
+ *     5  (MP_DEBUG_BOSS_TARANTOX) the same spots hit for real: the attacker
+ *        gets into the free sling pod (SlingShooter) nearest the spot
+ *        (MP_DEBUG_BOSS_POD_MIN to _POD_MAX from it), the attacker's
+ *        pointer goes on it and A is pressed, the pointer pulls it back
+ *        from where the spot will be, A is let go; the game's collision
+ *        does the hit ("player P's sling pod hits Tarantox, aimed at his S
+ *        (the game's collision)": the pod's AttackSuccess). Without
+ *        MP_DEBUG_BOSS_COCOON his cocoon is shot open the same way
+ *   MP_DEBUG_BOSS_LURE=VTABLE (Megaleg: TripodBossShell, the dome; the
+ *   target: his core): Bullet Bills led into the dome, then the core
+ *   (lureKiller; MP_DEBUG_BOSS_LURE_NEAR, _TOP, _LEAD, _UP, _DIST): "player P's
+ *   Bullet Bill breaks Megaleg's dome/core (the game's collision)"
+ *   MP_DEBUG_BOSS_SHELL (Bowser Jr.'s airship, the target its ship): a Koopa
+ *   is spun into its shell, the shell taken, the attacker turned to the
+ *   ship and the shell thrown (a shake): "player P's shell hits Bowser
+ *   Jr.'s ship (the game's collision)"
  *   Only while the target's nerve is MP_DEBUG_BOSS_TNRV or _TNRV2 (when
  *   given), and only while the target is within MP_DEBUG_BOSS_NEAR of
  *   player 1 (when given; then checked every frame, not every N frames),
@@ -62,9 +78,12 @@
  *   save: after some Grand Stars AstroGalaxy scenario 1 lacks their return
  *   cutscene, and the game writes through a null DemoExecutor).
  * MP_DEBUG_BOSS_KOOPA in Bowser 3 also plays his first two battles
- * (KoopaSequencerVs3::mBattleLv1/Lv2): the spin's message to his face while
- * he rolls (battle 1), a blow's message while he rolls (battle 2), then his
- * tail and body as in the other fights.
+ * (KoopaSequencerVs3::mBattleLv1/Lv2) with real attacks (koopaRoll): a spin
+ * at his face as he rolls at the attacker (battle 1), a punching
+ * mushroom's head spun at him as he rolls by (battle 2): "player P's
+ * spin/punching mushroom hits Bowser in battle B (the game's collision)";
+ * then his tail and body as in the other fights. With
+ * MP_DEBUG_BOSS_KOOPA_MSG: the attacks' messages instead (the old script).
  * MP_DEBUG_BOSS_FOLLOW: the last attack's target is logged every 4 frames
  * for 40 frames after the attack ("fight t=N +S target nrv X step ..."),
  * and whether cutscenes may start (MR::canStartDemo) and why not, on change
@@ -123,7 +142,12 @@ void mpDebugBossesInput() {
 #include "Game/Util/SceneUtil.hpp"
 #include <revolution/os.h>
 #ifdef MP_DEBUG_BOSS_TARANTOX
+#include "Game/Ride/SlingShooter.hpp"
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/System/NerveExecutor.hpp"
+#include "Game/Util/CameraUtil.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
 #endif
 
 #ifndef MP_DEBUG_BOSS_WHO
@@ -281,6 +305,522 @@ static bool isInPlay(MpState* state, s32 index) {
     return index == 0 ? !state->player1Parked : !state->player2Parked;
 }
 
+#ifdef MP_DEBUG_BOSS_TARANTOX
+#define SLING_POD_VTABLE 0x805BB810  // __vt__12SlingShooter (the sling pods on Tarantox's web)
+#define SLING_NRV_FREE 0x806A1A28    // NrvSlingShooter: Free, FreeInvalid +4, Land +8, Wait +12, Aim +16, Attack +20, AttackSuccess +24
+#define SLING_NRV_LAND 0x806A1A30
+#define SLING_NRV_WAIT 0x806A1A34
+#define SLING_NRV_AIM 0x806A1A38
+#define SLING_NRV_ATTACK 0x806A1A3C
+#define SLING_NRV_ATTACK_SUCCESS 0x806A1A40
+#define SLING_DRAG 280.0f            // how far the pod is pulled back (the pod's most: 300)
+#define SLING_SPEED 45.0f            // the pod's speed once let go (SlingShooter's sBindAttackSpeed)
+#ifndef MP_DEBUG_BOSS_POD_MIN
+#define MP_DEBUG_BOSS_POD_MIN 700.0f   // the nearest a pod may be to the spot
+#endif
+#ifndef MP_DEBUG_BOSS_POD_MAX
+#define MP_DEBUG_BOSS_POD_MAX 3500.0f  // the farthest
+#endif
+#define KPAD_A 0x0800
+
+// The spot of Tarantox to hit now, or none: his hip while he walks or
+// attacks, his vital spots while he lies open (ChanceWait), in turn. His
+// action: TombSpider::mAction1st (+0x9C) or mAction2nd (+0xA0), by his
+// nerve (logged on change, in fightStepFrame).
+static const char* tarantoxSpot(LiveActor* target, MpDebug* debug) {
+    static const char* const cSpots[] = { "hip", "hip", "hip", "hip", "vital_spot_c", "vital_spot_l", "vital_spot_r" };
+    u32 bossNerve = reinterpret_cast< u32 >(target->mSpine->mCurrNerve);
+    const NerveExecutor* action =
+        *reinterpret_cast< NerveExecutor* const* >(reinterpret_cast< const char* >(target) + (bossNerve == 0x8069EE44 ? 0xA0 : 0x9C));
+    u32 actionNerve = action != nullptr && action->mSpine != nullptr ? reinterpret_cast< u32 >(action->mSpine->mCurrNerve) : 0;
+    bool chance = actionNerve == 0x8069EE74 || actionNerve == 0x8069EEAC;  // Action1st's, Action2nd's ChanceWait
+    bool walks = (actionNerve >= 0x8069EE50 && actionNerve <= 0x8069EE5C) ||  // Action1st's Wait, AttackStart, -Loop, -End
+                 (actionNerve >= 0x8069EE88 && actionNerve <= 0x8069EE94);    // Action2nd's
+
+    if (actionNerve != debug->fightStepFrame) {
+        debug->fightStepFrame = actionNerve;
+        OSReport("[mp] fight t=%u Tarantox: nrv %p, action nrv %p\n", debug->stageFrames, reinterpret_cast< void* >(bossNerve),
+                 reinterpret_cast< void* >(actionNerve));
+    }
+#ifndef MP_DEBUG_BOSS_COCOON
+    if (bossNerve == 0x8069EE28) {
+        return "cocoon";  // (ActionCocoon: he waits in his cocoon, a pod's hit breaks it)
+    }
+#endif
+    if (!chance && !walks) {
+        return nullptr;
+    }
+    return chance ? cSpots[4 + debug->fightStep2 % 3] : cSpots[debug->fightStep2 % 4];
+}
+
+// The free sling pod nearest the spot, between POD_MIN and POD_MAX from it.
+static LiveActor* findSlingPod(const HitSensor* spot) {
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+    LiveActor* best = nullptr;
+    f32 bestDistance = 0.0f;
+
+    if (spot == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        LiveActor* actor = group->getActor(i);
+        f32 distance = actor->mPosition.squared(spot->mPosition);
+        if (*reinterpret_cast< u32* >(actor) == SLING_POD_VTABLE && !MR::isDead(actor) &&
+            actor->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SLING_NRV_FREE) &&
+            distance > MP_DEBUG_BOSS_POD_MIN * MP_DEBUG_BOSS_POD_MIN && distance < MP_DEBUG_BOSS_POD_MAX * MP_DEBUG_BOSS_POD_MAX &&
+            (best == nullptr || distance < bestDistance)) {
+            best = actor;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+// Where a world point shows in the attacker's half (screen units).
+static void slingPointer(MpDebug* debug, s32 index, const TVec3f& pos) {
+    TVec2f screen;
+
+    if (index == 1) {
+        mpUsePlayer2View();
+    }
+    MR::calcScreenPosition(&screen, pos);
+    if (index == 1) {
+        mpUsePlayer1View();
+    }
+    debug->pointerAim[0] = screen.x;
+    debug->pointerAim[1] = screen.y;
+    debug->pointerAimSet = true;
+}
+
+// The real sling pod shot, one step a frame: the attacker is held in the
+// pod until it holds them (Land, Wait), the pointer goes on the pod and A
+// is pressed (Aim), the pointer pulls the pod back from the spot (where the
+// spot will be when the pod gets there), A is let go (Attack). The game's
+// own collision does the rest (SlingShooter::attackSensor): the pod's
+// AttackSuccess is a hit on a weak spot.
+static void slingPod(MpState* state) {
+    MpDebug* debug = &state->debug;
+    SlingShooter* pod = static_cast< SlingShooter* >(debug->fightPod);
+    LiveActor* boss = debug->fightTarget;
+    s32 index = debug->fightChannel;
+    MarioActor* attacker = playerByIndex(state, index);
+    u32 t = debug->stageFrames;
+    u32 since = t - debug->fightPodFrame;
+    u32 nerve = reinterpret_cast< u32 >(pod->mSpine->mCurrNerve);
+    HitSensor* spot = boss != nullptr ? boss->getSensor(debug->fightPodSpot) : nullptr;
+    TVec3f spotPos = spot != nullptr ? spot->mPosition : pod->mPosition;
+    TVec3f spotSpeed(spotPos.x - debug->fightPodLast[0], spotPos.y - debug->fightPodLast[1], 0.0f);
+
+    debug->fightPodLast[0] = spotPos.x;
+    debug->fightPodLast[1] = spotPos.y;
+    debug->fightPodLast[2] = spotPos.z;
+    debug->pointerAimSet = false;
+    if (reinterpret_cast< const void* >(nerve) != debug->fightPodNerve) {
+        debug->fightPodNerve = reinterpret_cast< const void* >(nerve);
+        OSReport("[mp] fight t=%u sling pod %p nrv %p (phase %d) at (%d %d %d), %d from rest | p%d bound %d at (%d %d %d) | %s %d from it\n", t,
+                 pod, reinterpret_cast< void* >(nerve), debug->fightPodPhase, (int)pod->mPosition.x, (int)pod->mPosition.y,
+                 (int)pod->mPosition.z, (int)pod->mPosition.distance(*pod->mNeutralPos), index + 1, attacker->_934,
+                 (int)attacker->mPosition.x, (int)attacker->mPosition.y, (int)attacker->mPosition.z, debug->fightPodSpot,
+                 (int)spotPos.distance(pod->mPosition));
+        if (nerve == SLING_NRV_ATTACK_SUCCESS && debug->fightPodPhase == 4) {
+            OSReport("[mp] fight t=%u player %d's sling pod hits Tarantox, aimed at his %s (the game's collision)\n", t, index + 1,
+                     debug->fightPodSpot);
+        }
+    }
+    if (MR::isDemoActive() || (debug->fightPodPhase < 4 && since > 300) || (debug->fightPodPhase == 4 && since > 180)) {
+        if (debug->fightPodPhase < 4) {
+            OSReport("[mp] fight t=%u sling pod given up in phase %d, nrv %p\n", t, debug->fightPodPhase, reinterpret_cast< void* >(nerve));
+        }
+        debug->fightPodPhase = 0;
+        debug->fightPodA = 0;
+        return;
+    }
+    if (debug->fightPodPhase == 1) {
+        // Into the pod: held at its bind sensor until it holds the attacker.
+        HitSensor* bind = pod->getSensor("bind");
+        if (since % 30 == 29) {
+            OSReport("[mp] fight t=%u sling pod: p%d not in yet: nrv %p bound %d at (%d %d %d) states %08x %08x | bind sensor (%d %d %d)\n", t,
+                     index + 1, attacker->mSpine->mCurrNerve, attacker->_934, (int)attacker->mPosition.x, (int)attacker->mPosition.y,
+                     (int)attacker->mPosition.z, reinterpret_cast< const u32* >(&attacker->getMovementStates())[0],
+                     reinterpret_cast< const u32* >(&attacker->getMovementStates())[1], bind != nullptr ? (int)bind->mPosition.x : 0,
+                     bind != nullptr ? (int)bind->mPosition.y : 0, bind != nullptr ? (int)bind->mPosition.z : 0);
+        }
+        if (nerve == SLING_NRV_WAIT) {
+            debug->fightPodPhase = 2;
+            debug->fightPodFrame = t;
+        } else if (nerve == SLING_NRV_FREE && !attacker->_934) {
+            mpWarpPlayer(attacker, bind != nullptr ? bind->mPosition : pod->mPosition);
+            attacker->getMario()->invalidateRelativePosition();
+        }
+        return;
+    }
+    if (debug->fightPodPhase == 2) {
+        // The pointer on the pod, A pressed 10 frames later (again every 60
+        // frames: let go for 10 frames).
+        slingPointer(debug, index, pod->mPosition);
+        debug->fightPodA = since % 60 == 10 ? 2 : since % 60 > 10 && since % 60 < 50 ? 1 : 0;
+        if (nerve == SLING_NRV_AIM) {
+            debug->fightPodPhase = 3;
+            debug->fightPodFrame = t;
+        }
+        return;
+    }
+    if (debug->fightPodPhase == 3) {
+        // Pulled back from where the spot will be when the pod gets there.
+        TVec3f rest = *pod->mNeutralPos;
+        TVec3f lead = spotPos + spotSpeed * (spotPos.distance(rest) / SLING_SPEED);
+        TVec3f dir = lead - rest;
+        dir.z = 0.0f;
+        if (dir.squared() < 1.0f) {
+            dir.set(0.0f, 1.0f, 0.0f);
+        }
+        dir.setLength(SLING_DRAG);
+        slingPointer(debug, index, rest - dir);
+        debug->fightPodA = 1;
+        if (since >= 50 && nerve == SLING_NRV_AIM) {
+            debug->fightPodA = 0;
+            debug->fightPodPhase = 4;
+            debug->fightPodFrame = t;
+            OSReport("[mp] fight t=%u player %d lets go of the sling pod: %d from rest, at Tarantox's %s %d away (aimed %d ahead)\n", t, index + 1,
+                     (int)pod->mPosition.distance(rest), debug->fightPodSpot, (int)spotPos.distance(pod->mPosition),
+                     (int)lead.distance(spotPos));
+        } else if (nerve != SLING_NRV_AIM) {
+            debug->fightPodPhase = 0;
+            debug->fightPodA = 0;
+            OSReport("[mp] fight t=%u sling pod let go of the attacker while aimed: nrv %p\n", t, reinterpret_cast< void* >(nerve));
+        }
+        return;
+    }
+    // Flight: until the pod is free again.
+    if (nerve == SLING_NRV_FREE || nerve == SLING_NRV_FREE + 4) {
+        OSReport("[mp] fight t=%u sling pod done after %u frames\n", t, since);
+        debug->fightPodPhase = 0;
+    }
+}
+#endif
+
+#ifdef MP_DEBUG_BOSS_LURE
+#define LURE_KILLER_VTABLE 0x80568B60   // __vt__12HomingKiller (Bullet Bills, Torpedo Teds)
+#define LURE_KILLER_CHASE 0x8069F5F0    // NrvHomingKiller: Chase (GoToTarget +12, Break +8)
+#define LURE_KILLER_MOVE_START 0x8069F5E4  // ... MoveStart, Move +4, ChaseStart +8
+#define LURE_CANNON_VTABLE 0x8055F18C      // __vt__25TripodBossKillerGenerater (Megaleg's Bullet Bill cannons)
+#define LURE_CANNON_READY 0x8069EFBC       // NrvTripodBossKillerGenerater::Ready
+#ifndef MP_DEBUG_BOSS_LURE_LEAD
+#define MP_DEBUG_BOSS_LURE_LEAD 1500.0f  // the attacker this far ahead of a Bill far from the part
+#endif
+#ifndef MP_DEBUG_BOSS_LURE_NEAR
+#define MP_DEBUG_BOSS_LURE_NEAR 3500.0f  // only Bills this near the part (the cannons on Megaleg's top)
+#endif
+#ifndef MP_DEBUG_BOSS_LURE_TOP
+#define MP_DEBUG_BOSS_LURE_TOP 1700.0f  // with no Bill, the attacker this far beside the part, towards a cannon
+#endif
+#ifndef MP_DEBUG_BOSS_LURE_UP
+#define MP_DEBUG_BOSS_LURE_UP 250.0f    // a Bill more than this below the part is led up first
+#endif
+#ifndef MP_DEBUG_BOSS_LURE_DIST
+#define MP_DEBUG_BOSS_LURE_DIST 450.0f  // the attacker this far beyond the target from the Bill
+#endif
+#endif
+
+#if defined(MP_DEBUG_BOSS_LURE) || defined(MP_DEBUG_BOSS_SHELL)
+// The live actor with this vtable nearest a place (with a nerve from lo to
+// hi, when lo is given), or none.
+static LiveActor* nearestActor(u32 vtable, const TVec3f& spot, f32 range, u32 lo = 0, u32 hi = 0) {
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+    LiveActor* best = nullptr;
+    f32 bestDistance = range * range;
+
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        LiveActor* actor = group->getActor(i);
+        f32 distance = actor->mPosition.squared(spot);
+        u32 nerve = reinterpret_cast< u32 >(actor->mSpine != nullptr ? actor->mSpine->mCurrNerve : nullptr);
+        if (*reinterpret_cast< u32* >(actor) == vtable && !MR::isDead(actor) && !MR::isHiddenModel(actor) && distance < bestDistance &&
+            (lo == 0 || (nerve >= lo && nerve <= hi))) {
+            best = actor;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+#endif
+
+#ifdef MP_DEBUG_BOSS_LURE
+// Megaleg's dome and core, every frame (also in cutscenes and stopped
+// scenes): the first frame each is broken (its Break nerve, or dead) is
+// logged. Only a Bill's explosion breaks them in this script (no message
+// is sent).
+static void lureWatch(MpState* state) {
+    MpDebug* debug = &state->debug;
+
+    for (s32 i = 0; i < 2; i++) {
+        LiveActor* part = i == 0 ? debug->fightPod : debug->fightTarget;
+        if (part == nullptr || debug->fightLureNerve[i] != nullptr ||
+            (!MR::isDead(part) && part->mSpine->mCurrNerve != reinterpret_cast< const Nerve* >(i == 0 ? 0x8069F030 : 0x8069EF70))) {
+            continue;
+        }
+        debug->fightLureNerve[i] = part;
+        OSReport("[mp] fight t=%u player %d's Bullet Bill breaks Megaleg's %s (the game's collision)\n", debug->stageFrames,
+                 attackerIndex(debug) + 1, i == 0 ? "dome" : "core");
+    }
+}
+
+// Megaleg as he is beaten: a Bullet Bill led into his dome (TripodBossShell,
+// MP_DEBUG_BOSS_LURE vtable), then into his core (the target). Each frame:
+// with a Bill flying or chasing within LURE_NEAR (a chasing one first), the
+// attacker stands on the line from the Bill through the part (every 10
+// frames): 900 above a Bill more than LURE_UP below the part (led up over
+// Megaleg's rim first), LURE_LEAD ahead of a Bill far from the part, else
+// LURE_DIST beyond the part: the Bill homes in on the attacker, its eye (radius 750)
+// catches the part on the way (HomingKiller's GoToTarget) and it explodes
+// there. With no Bill, the attacker stands on Megaleg's top, LURE_TOP
+// beside the part towards the nearest cannon that may fire (Ready). The part's break is the game's own collision: logged on its
+// nerve change.
+static void lureKiller(MpState* state, LiveActor* core) {
+    MpDebug* debug = &state->debug;
+    s32 index = attackerIndex(debug);
+    MarioActor* attacker = playerByIndex(state, index);
+    u32 t = debug->stageFrames;
+    LiveActor* shell = nearestActor(MP_DEBUG_BOSS_LURE, core->mPosition, 3000.0f);
+
+    if (debug->fightPod == nullptr) {
+        debug->fightPod = shell;  // (for lureWatch)
+        debug->fightTarget = core;
+    }
+    LiveActor* part = shell != nullptr && shell->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(0x8069F02C) ? shell : core;
+    LiveActor* bill = nearestActor(LURE_KILLER_VTABLE, part->mPosition, MP_DEBUG_BOSS_LURE_NEAR, LURE_KILLER_CHASE - 4, LURE_KILLER_CHASE);  // (one that chases, first)
+    if (bill == nullptr) {
+        bill = nearestActor(LURE_KILLER_VTABLE, part->mPosition, MP_DEBUG_BOSS_LURE_NEAR, LURE_KILLER_MOVE_START, LURE_KILLER_MOVE_START + 4);  // (then one that flies)
+    }
+    u32 billNerve = bill != nullptr ? reinterpret_cast< u32 >(bill->mSpine->mCurrNerve) : 0;
+    u32 watch = reinterpret_cast< u32 >(part) ^ reinterpret_cast< u32 >(part->mSpine->mCurrNerve) ^ billNerve << 4;
+    TVec3f up = -attacker->getAirGravityVec();
+    TVec3f away;
+
+    if (watch != debug->fightWatch2) {
+        debug->fightWatch2 = watch;
+        OSReport("[mp] fight t=%u lure: %s %p nrv %p at (%d %d %d) | bill %p nrv %p at (%d %d %d), %d from it | p%d %d from it\n", t,
+                 part == shell ? "dome" : "core", part, part->mSpine->mCurrNerve, (int)part->mPosition.x, (int)part->mPosition.y,
+                 (int)part->mPosition.z, bill, reinterpret_cast< void* >(billNerve), bill != nullptr ? (int)bill->mPosition.x : 0,
+                 bill != nullptr ? (int)bill->mPosition.y : 0, bill != nullptr ? (int)bill->mPosition.z : 0,
+                 bill != nullptr ? (int)bill->mPosition.distance(part->mPosition) : -1, index + 1,
+                 (int)attacker->mPosition.distance(part->mPosition));
+        OSReport("[mp] fight t=%u lure: core at (%d %d %d) | p%d at (%d %d %d) up (%d %d %d)/100\n", t, (int)core->mPosition.x,
+                 (int)core->mPosition.y, (int)core->mPosition.z, index + 1, (int)attacker->mPosition.x, (int)attacker->mPosition.y,
+                 (int)attacker->mPosition.z, (int)(up.x * 100.0f), (int)(up.y * 100.0f), (int)(up.z * 100.0f));
+    }
+    if (t % 600 == 0) {
+        // Megaleg's Bullet Bill cannons (TripodBossKillerGenerater): where,
+        // their nerve (Hide 0x8069EFB4, Ready +8, ShootSetting +12, Shoot +16,
+        // CoolDown +20), how far from each player.
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            if (*reinterpret_cast< u32* >(actor) == LURE_CANNON_VTABLE && !MR::isDead(actor) &&
+                actor->mPosition.distance(part->mPosition) < MP_DEBUG_BOSS_LURE_NEAR) {
+                OSReport("[mp] fight t=%u lure: cannon %p nrv %p at (%d %d %d) | p1 %d p2 %d away\n", t, actor, actor->mSpine->mCurrNerve,
+                         (int)actor->mPosition.x, (int)actor->mPosition.y, (int)actor->mPosition.z,
+                         (int)actor->mPosition.distance(state->player1->mPosition), (int)actor->mPosition.distance(state->player2->mPosition));
+            }
+        }
+        OSReport("[mp] fight t=%u lure: p%d at (%d %d %d) ground %d\n", t, index + 1, (int)attacker->mPosition.x, (int)attacker->mPosition.y,
+                 (int)attacker->mPosition.z, attacker->getMovementStates()._1);
+    }
+    // (Open to a hit: the dome in Wait; the core in Wait or, after the dome's
+    // damage cutscene, Warning.)
+    u32 partNerve = reinterpret_cast< u32 >(part->mSpine->mCurrNerve);
+    if ((part == shell ? partNerve != 0x8069F02C : partNerve != 0x8069EF64 && partNerve != 0x8069EF6C) || !isInPlay(state, index)) {
+        return;  // (not open to a hit, or the attacker is not free)
+    }
+    if (bill != nullptr && billNerve >= LURE_KILLER_MOVE_START && billNerve <= LURE_KILLER_CHASE) {
+        // On the line from the Bill through the part: LURE_LEAD ahead of the
+        // Bill while it is far from the part (it starts its chase within
+        // 2000 of a player and ends it past 3000), else LURE_DIST beyond.
+        if (t % 10 != 0) {
+            return;
+        }
+        // (A Bill from a cannon under Megaleg's rim is first led up, above
+        // itself: straight at the part it ran into the rim.)
+        TVec3f partUp = -part->mGravity;
+        f32 below = (part->mPosition - bill->mPosition).dot(partUp);
+        away = part->mPosition - bill->mPosition;
+        away -= partUp * away.dot(partUp);
+        if (below > MP_DEBUG_BOSS_LURE_UP) {
+            away.setLength(300.0f);
+            mpWarpPlayer(attacker, bill->mPosition + partUp * 900.0f + away);
+        } else if (away.length() > MP_DEBUG_BOSS_LURE_LEAD + MP_DEBUG_BOSS_LURE_DIST) {
+            away.setLength(MP_DEBUG_BOSS_LURE_LEAD);
+            mpWarpPlayer(attacker, bill->mPosition + away);
+        } else {
+            away.setLength(MP_DEBUG_BOSS_LURE_DIST);
+            mpWarpPlayer(attacker, part->mPosition + away);
+        }
+        attacker->getMario()->invalidateRelativePosition();
+        debug->fightHitFrame = t;
+        debug->fightHow = 0;
+        debug->fightChannel = index;
+        return;
+    }
+    // No Bill near: the attacker stands on Megaleg's top, LURE_TOP beside
+    // the part (the cannons there fire at a player within their range),
+    // put again when off the top.
+    if (t % 60 != 0 || (attacker->getMovementStates()._1 && attacker->mPosition.distance(part->mPosition) > MP_DEBUG_BOSS_LURE_TOP - 300.0f &&
+                        attacker->mPosition.distance(part->mPosition) < MP_DEBUG_BOSS_LURE_TOP + 800.0f)) {
+        return;
+    }
+    {
+        // (Towards the nearest cannon that may fire: its Bill comes up over
+        // the rim within the cannon's range.)
+        LiveActor* cannon = nearestActor(LURE_CANNON_VTABLE, part->mPosition, MP_DEBUG_BOSS_LURE_NEAR, LURE_CANNON_READY, LURE_CANNON_READY);
+        away = (cannon != nullptr ? cannon->mPosition : attacker->mPosition) - part->mPosition;
+    }
+    away -= up * away.dot(up);
+    if (away.squared() < 1.0f) {
+        away.set(up.y, -up.x, 0.0f);
+    }
+    away.setLength(MP_DEBUG_BOSS_LURE_TOP);
+    mpWarpPlayer(attacker, part->mPosition + away + up * 300.0f);
+    attacker->getMario()->invalidateRelativePosition();
+    debug->fightHitFrame = t;
+    debug->fightHow = 0;
+    debug->fightChannel = index;
+}
+#endif
+
+#ifdef MP_DEBUG_BOSS_SHELL
+#define SHELL_JET_TURTLE_VTABLE 0x80582464  // __vt__9JetTurtle (a Koopa's shell)
+#define SHELL_KOOPA_VTABLE 0x8056E35C       // __vt__12NokonokoLand (the Koopas on the airship's deck)
+#define SHELL_SHIP_DAMAGE 0x8069F920        // NrvKoopaJrShip::HostTypeDamage
+#define SHELL_TURTLE_THROW_WAIT 0x806A0908  // NrvJetTurtle: ThrowWait (Throwing +4, TakenReserve +8, TakenReserveD +12, TakenStart +16)
+#ifndef MP_DEBUG_BOSS_SHELL_WAIT
+#define MP_DEBUG_BOSS_SHELL_WAIT 20         // frames from taking the shell to the throw
+#endif
+
+// Bowser Jr.'s airship as it is beaten: a Koopa's shell thrown at it
+// (KoopaJrShip::receiveMsgJetTurtleAttack: the shell's own collision). With
+// no shell in hand, the attacker stands beside the nearest Koopa and spins
+// (every 60 frames): its shell goes into the hands of the nearer player
+// (aiming.cpp). With a shell in hand (a JetTurtle near being taken or
+// held), the attacker goes level with the ship along the deck (its x),
+// faces the ship and, MP_DEBUG_BOSS_SHELL_WAIT frames later, shakes: the
+// throw. The ship's Damage nerve within 300 frames of a throw is logged as
+// the hit.
+static void throwShell(MpState* state, LiveActor* ship) {
+    MpDebug* debug = &state->debug;
+    s32 index = attackerIndex(debug);
+    MarioActor* attacker = playerByIndex(state, index);
+    u32 t = debug->stageFrames;
+    // The shell in the attacker's hands: one within 400 being taken or
+    // held (JetTurtle's ThrowWait, TakenReserve, TakenReserveD, TakenStart).
+    LiveActor* shell = nearestActor(SHELL_JET_TURTLE_VTABLE, attacker->mPosition, 400.0f, SHELL_TURTLE_THROW_WAIT, SHELL_TURTLE_THROW_WAIT + 16);
+    TVec3f up = -attacker->getAirGravityVec();
+    const void* shipNerve = ship->mSpine->mCurrNerve;
+
+    if (shipNerve != debug->fightPodNerve) {
+        debug->fightPodNerve = shipNerve;
+        OSReport("[mp] fight t=%u ship nrv %p at (%d %d %d), %d from p%d\n", t, shipNerve, (int)ship->mPosition.x, (int)ship->mPosition.y,
+                 (int)ship->mPosition.z, (int)ship->mPosition.distance(attacker->mPosition), index + 1);
+        if ((shipNerve == reinterpret_cast< const void* >(SHELL_SHIP_DAMAGE) || shipNerve == reinterpret_cast< const void* >(SHELL_SHIP_DAMAGE + 4)) &&
+            debug->fightPodPhase == 3 && t < debug->fightPodFrame + 300) {  // (Damage, or BreakStart: the last hit)
+            OSReport("[mp] fight t=%u player %d's shell hits Bowser Jr.'s ship (the game's collision)\n", t, index + 1);
+            debug->fightPodPhase = 0;
+        }
+    }
+    if (debug->fightPodPhase == 3 && t >= debug->fightPodFrame + 300) {
+        debug->fightPodPhase = 0;  // (the throw missed)
+    }
+    if (shell != nullptr && shell->mSpine->mCurrNerve != reinterpret_cast< const Nerve* >(SHELL_TURTLE_THROW_WAIT + 4) &&
+        !(debug->fightPodPhase == 3 && t < debug->fightPodFrame + 30)) {
+        TVec3f to = ship->mPosition - attacker->mPosition;
+        if (debug->fightPodPhase != 2) {
+            debug->fightPodPhase = 2;
+            debug->fightPodFrame = t;
+            OSReport("[mp] fight t=%u player %d holds a shell %p (nrv %p), the ship %d away\n", t, index + 1, shell, shell->mSpine->mCurrNerve,
+                     (int)to.length());
+            // (Level with the ship along the deck, which runs along x, the
+            // ship off its side: a throw from far along the deck missed.)
+            mpWarpPlayer(attacker, TVec3f(ship->mPosition.x, attacker->mPosition.y + 50.0f, attacker->mPosition.z));
+            attacker->getMario()->invalidateRelativePosition();
+            to = ship->mPosition - attacker->mPosition;
+        }
+        to -= up * to.dot(up);
+        if (to.squared() > 1.0f) {
+            to.setLength(1.0f);
+            attacker->getMario()->setFrontVecKeepUp(to);
+        }
+        if (t >= debug->fightPodFrame + MP_DEBUG_BOSS_SHELL_WAIT && isInPlay(state, index) &&
+            shell->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SHELL_TURTLE_THROW_WAIT)) {  // (in hand: ThrowWait)
+            OSReport("[mp] fight t=%u player %d throws the shell at the ship, %d away\n", t, index + 1,
+                     (int)ship->mPosition.distance(attacker->mPosition));
+            debug->fightHow = 1;  // (a shake)
+            debug->fightChannel = index;
+            debug->fightHitFrame = t;
+            debug->fightHits++;
+            debug->fightPodPhase = 3;
+            debug->fightPodFrame = t;
+        }
+        return;
+    }
+    if (debug->fightPodPhase == 2) {
+        debug->fightPodPhase = 0;  // (dropped)
+    }
+    if (debug->fightPodPhase == 3 || !isInPlay(state, index) || t < debug->fightHitFrame + 60) {
+        return;
+    }
+    {
+        // (A Koopa that took four spins and gave no shell is left alone for
+        // 900 frames: one on the deck's raised edge was never hit.)
+        LiveActor* koopa = nearestActor(SHELL_KOOPA_VTABLE, attacker->mPosition, 8000.0f);
+        if (koopa != nullptr && koopa == debug->fightBoo && debug->fightStep >= 4 && t < debug->fightBooFrame + 900) {
+            AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+            LiveActor* other = nullptr;
+            for (s32 i = 0; i < group->getObjNum(); i++) {
+                LiveActor* actor = group->getActor(i);
+                if (*reinterpret_cast< u32* >(actor) == SHELL_KOOPA_VTABLE && actor != koopa && !MR::isDead(actor) && !MR::isHiddenModel(actor) &&
+                    (other == nullptr || actor->mPosition.squared(attacker->mPosition) < other->mPosition.squared(attacker->mPosition))) {
+                    other = actor;
+                }
+            }
+            if (other != nullptr) {
+                koopa = other;
+            }
+        }
+        if (koopa != debug->fightBoo) {
+            debug->fightBoo = koopa;
+            debug->fightStep = 0;
+        }
+        if (++debug->fightStep % 4 == 0) {
+            debug->fightBooFrame = t;
+        }
+        if (koopa == nullptr) {
+            if (t % 300 == 0) {
+                OSReport("[mp] fight t=%u no Koopa within 8000\n", t);
+            }
+            return;
+        }
+        // (In its way when it walks: it walks into the spin; a spin from
+        // its side often missed one walking along the deck's rail.)
+        TVec3f side = koopa->mVelocity;
+        side -= up * side.dot(up);
+        if (side.squared() < 0.25f) {
+            side = attacker->mPosition - koopa->mPosition;
+            side -= up * side.dot(up);
+        }
+        if (side.squared() < 1.0f) {
+            side.set(up.y, -up.x, 0.0f);
+        }
+        side.setLength(debug->fightHits % 2 == 0 ? 120.0f : 80.0f);
+        debug->fightHits++;
+        OSReport("[mp] fight t=%u player %d spins at the Koopa %p (nrv %p), %d from the ship\n", t, index + 1, koopa, koopa->mSpine->mCurrNerve,
+                 (int)koopa->mPosition.distance(ship->mPosition));
+        mpWarpPlayer(attacker, koopa->mPosition + side + up * 40.0f);
+        attacker->getMario()->invalidateRelativePosition();
+        debug->fightHow = 1;
+        debug->fightChannel = index;
+        debug->fightHitFrame = t;
+    }
+}
+#endif
+
 static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
     MpDebug* debug = &state->debug;
     s32 index = attackerIndex(debug);
@@ -289,34 +829,41 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
     TVec3f pos = target->mPosition;
 
 #ifdef MP_DEBUG_BOSS_TARANTOX
-    if (how == 4) {
-        // A sling pod's hit (ACTMES_SLING_SHOOT_ATTACK) on Tarantox's
-        // glands, then his vital spots, in turn; a pod hits only flying at
-        // the spot (TombSpiderFunction::isAttackDirection): the attacker's
-        // velocity is turned towards it.
+    if (how >= 4) {
         // As the fight is won: his hip while he walks or attacks (DamageHip:
         // he falls open, ChanceStart), his vital spots while he lies open
         // (ChanceWait), in turn; not his glands or eye (they only make him
-        // swoon or flinch, and back to walking). His action:
-        // TombSpider::mAction1st (+0x9C) or mAction2nd (+0xA0), by his nerve.
-        static const char* const cSpots[] = { "hip", "hip", "hip", "hip", "vital_spot_c", "vital_spot_l", "vital_spot_r" };
-        u32 bossNerve = reinterpret_cast< u32 >(target->mSpine->mCurrNerve);
-        const NerveExecutor* action =
-            *reinterpret_cast< NerveExecutor* const* >(reinterpret_cast< const char* >(target) + (bossNerve == 0x8069EE44 ? 0xA0 : 0x9C));
-        u32 actionNerve = action != nullptr && action->mSpine != nullptr ? reinterpret_cast< u32 >(action->mSpine->mCurrNerve) : 0;
-        bool chance = actionNerve == 0x8069EE74 || actionNerve == 0x8069EEAC;  // Action1st's, Action2nd's ChanceWait
-        if (actionNerve != debug->fightStepFrame) {
-            debug->fightStepFrame = actionNerve;  // (logged on change, when the script looks)
-            OSReport("[mp] fight t=%u Tarantox: nrv %p, action nrv %p\n", debug->stageFrames, reinterpret_cast< void* >(bossNerve),
-                     reinterpret_cast< void* >(actionNerve));
-        }
-        bool walks = (actionNerve >= 0x8069EE50 && actionNerve <= 0x8069EE5C) ||  // Action1st's Wait, AttackStart, -Loop, -End
-                     (actionNerve >= 0x8069EE88 && actionNerve <= 0x8069EE94);    // Action2nd's
-        if (!chance && !walks) {
+        // swoon or flinch, and back to walking).
+        const char* name = tarantoxSpot(target, debug);
+        if (name == nullptr) {
             return;
         }
-        const char* name = chance ? cSpots[4 + debug->fightStep2 % 3] : cSpots[debug->fightStep2 % 4];
         debug->fightStep2++;
+        if (how == 5) {
+            // The real attack: the attacker gets into a sling pod, pulls it
+            // back with the pointer and lets go (slingPod, every frame).
+            LiveActor* pod = findSlingPod(target->getSensor(name));
+            if (pod == nullptr) {
+                return;
+            }
+            debug->fightPod = pod;
+            debug->fightPodPhase = 1;
+            debug->fightPodFrame = debug->stageFrames;
+            debug->fightPodSpot = name;
+            debug->fightPodNerve = nullptr;
+            OSReport("[mp] fight t=%u player %d gets into the sling pod %p at (%d %d %d), %d from Tarantox's %s\n", debug->stageFrames,
+                     index + 1, pod, (int)pod->mPosition.x, (int)pod->mPosition.y, (int)pod->mPosition.z,
+                     (int)pod->mPosition.distance(target->getSensor(name)->mPosition), name);
+            debug->fightHow = 0;
+            debug->fightChannel = index;
+            debug->fightHitFrame = debug->stageFrames;
+            debug->fightHits++;
+            debug->fightTarget = target;
+            return;
+        }
+        // HOW=4: a sling pod's hit message (ACTMES_SLING_SHOOT_ATTACK); a pod
+        // hits only flying at the spot (TombSpiderFunction::isAttackDirection):
+        // the attacker's velocity is turned towards it.
         HitSensor* sensor = target->getSensor(name);
         HitSensor* from = attacker->getSensor("body");
         bool taken = false;
@@ -326,7 +873,7 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
         }
         OSReport("[mp] fight t=%u player %d hits Tarantox's %s (sling pod message): taken %d, %d from it | action nrv %p\n",
                  debug->stageFrames, index + 1, name, taken, sensor != nullptr ? (int)sensor->mPosition.distance(from->mPosition) : -1,
-                 reinterpret_cast< void* >(actionNerve));
+                 reinterpret_cast< void* >(debug->fightStepFrame));
     } else
 #endif
     if (how == 3) {
@@ -492,6 +1039,31 @@ static void watchStar(MpState* state) {
             taker->getMario()->invalidateRelativePosition();
         }
     }
+#ifdef MP_DEBUG_BOSS_STAR_X
+    // A scenario star placed elsewhere (the Undergrunt Gunner's, on another
+    // planet): once the boss is dead and no star has come out, the taker
+    // goes to MP_DEBUG_BOSS_STAR_X/Y/Z every 120 frames; logged with the
+    // Power Star nearest the spot (dead or alive, hidden or not).
+    if (star == nullptr && !debug->fightStarGet && t % 120 == 0 && debug->bossActor != nullptr && MR::isDead(debug->bossActor) &&
+        !MR::isDemoActive() && isInPlay(state, MP_DEBUG_BOSS_STAR_WHO - 1)) {
+        TVec3f spot(MP_DEBUG_BOSS_STAR_X, MP_DEBUG_BOSS_STAR_Y, MP_DEBUG_BOSS_STAR_Z);
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        LiveActor* near = nullptr;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            if (*reinterpret_cast< u32* >(actor) == FIGHT_POWER_STAR_VTABLE &&
+                (near == nullptr || actor->mPosition.squared(spot) < near->mPosition.squared(spot))) {
+                near = actor;
+            }
+        }
+        MarioActor* taker = playerByIndex(state, MP_DEBUG_BOSS_STAR_WHO - 1);
+        OSReport("[mp] fight t=%u player %d goes to the star's place | nearest star %p dead %d hidden %d nrv %p, %d from it\n", t,
+                 MP_DEBUG_BOSS_STAR_WHO, near, near != nullptr ? MR::isDead(near) : -1, near != nullptr ? MR::isHiddenModel(near) : -1,
+                 near != nullptr ? near->mSpine->mCurrNerve : nullptr, near != nullptr ? (int)near->mPosition.distance(spot) : -1);
+        mpWarpPlayer(taker, spot);
+        taker->getMario()->invalidateRelativePosition();
+    }
+#endif
     if (!debug->fightStarGet && GameSceneFunction::isExecStageClearDemo()) {
         debug->fightStarGet = 1;
         debug->fightAfterFrames = 0;
@@ -571,6 +1143,7 @@ static void loseFight(MpState* state) {
 #define KOOPA_VS3_BATTLE_LV2 0x8069EB20       // ... BattleVs3Lv2
 #define KOOPA_VS3_LV1_CHASE_ROLL KOOPA_NRV(0x8069EA18)  // KoopaBattleVs3Lv1's ChaseRoll
 #define KOOPA_VS3_LV1_DAMAGE KOOPA_NRV(0x8069EA24)      // ... DamageReverse (mStateDamageEscape runs)
+#define KOOPA_VS3_LV1_SHOCK_WAVE KOOPA_NRV(0x8069EA20)  // ... AttackShockWave
 #define KOOPA_VS3_LV2_ATTACK_ROLL KOOPA_NRV(0x8069EA38) // KoopaBattleVs3Lv2's AttackRoll
 #define KOOPA_VS3_LV2_DAMAGE KOOPA_NRV(0x8069EA40)      // ... DamageReverse
 #define KOOPA_VS3_CHASE_ROLL_WAIT 0x8069EBC0  // KoopaStateChaseRoll's WaitToStart (EndAir +16, EndLand +20: he guards)
@@ -603,6 +1176,111 @@ static void koopaSpinAt(MpState* state, MarioActor* attacker, LiveActor* koopa, 
     state->debug.fightHits++;
 }
 
+#ifndef MP_DEBUG_BOSS_KOOPA_MSG
+#define KOOPA_PUNCHING_KINOKO_VTABLE 0x80587D7C  // __vt__14PunchingKinoko (the punching mushrooms of Bowser 3's second planet)
+#define KOOPA_ROLL_AHEAD 650.0f   // battle 1: the attacker this far ahead of his face
+#define KOOPA_ROLL_SPIN 380.0f    // ... spins once his face is this near
+#define KOOPA_PUNCH_BEHIND 140.0f // battle 2: the attacker this far behind a mushroom's head, from him
+#define KOOPA_PUNCH_SPIN 700.0f   // ... spins once he is this near the head
+
+// Bowser 3 rolling, the real attacks (every frame while he rolls):
+//   battle 1 (KoopaStateChaseRoll): the attacker stands in his way,
+//   KOOPA_ROLL_AHEAD ahead of his face along his motion, and spins when the
+//   face comes near (KoopaStateChaseRoll::tryDamage takes a spin at
+//   "ChaseRollFace" while he rolls on the ground: his rock breaks);
+//   battle 2 (KoopaStateAttackRoll): he is hit by a blow
+//   (ACTMES_TO_ENEMY_ATTACK_BLOW at "AttackRollReceiver"), which only a
+//   punching mushroom sends: the attacker stands behind the mushroom
+//   nearest him, seen from him, and spins at its head when he comes near
+//   (the head flies at him: PunchingKinoko::requestPunch, attackSensor).
+// Logged: each put, each spin, and his battle's nerve going to
+// DamageReverse after it ("... hits Bowser ... (the game's collision)").
+static void koopaRoll(MpState* state, MarioActor* attacker, LiveActor* koopa, u32 level3, u32 n) {
+    MpDebug* debug = &state->debug;
+    u32 t = debug->stageFrames;
+    s32 index = attackerIndex(debug);
+    TVec3f up = -attacker->getAirGravityVec();
+    HitSensor* face = koopa->getSensor(level3 == 1 ? "ChaseRollFace" : "AttackRollReceiver");
+    TVec3f facePos = face != nullptr ? face->mPosition : koopa->mPosition;
+    TVec3f motion(facePos.x - debug->fightPodLast[0], facePos.y - debug->fightPodLast[1], facePos.z - debug->fightPodLast[2]);
+    u32 guard = level3 == 1 ? KOOPA_VS3_CHASE_ROLL_WAIT : KOOPA_VS3_ATTACK_ROLL_WAIT;
+
+    debug->fightPodLast[0] = facePos.x;
+    debug->fightPodLast[1] = facePos.y;
+    debug->fightPodLast[2] = facePos.z;
+    motion -= up * motion.dot(up);
+    if ((level3 == 1 ? n != guard + 12 : (n != guard + 8 && n != guard + 12)) || t < debug->fightHitFrame + 45) {
+        return;  // (battle 1: only rolling on the ground; battle 2: rolling)
+    }
+    if (level3 == 1) {
+        if (debug->fightHow != 5 && motion.squared() > 4.0f) {
+            // In his way.
+            TVec3f ahead = motion;
+            ahead.setLength(KOOPA_ROLL_AHEAD);
+            mpWarpPlayer(attacker, facePos + ahead);
+            attacker->getMario()->invalidateRelativePosition();
+            debug->fightHow = 5;  // (waits for him: no input)
+            debug->fightPodFrame = t;
+            OSReport("[mp] fight t=%u player %d stands in Bowser's way, %d ahead of his face (speed %d)\n", t, index + 1, (int)KOOPA_ROLL_AHEAD,
+                     (int)motion.length());
+        } else if (debug->fightHow == 5 && facePos.distance(attacker->mPosition) < KOOPA_ROLL_SPIN) {
+            OSReport("[mp] fight t=%u player %d spins at Bowser's ChaseRollFace, %d away (roll nrv %p)\n", t, index + 1,
+                     (int)facePos.distance(attacker->mPosition), reinterpret_cast< void* >(n));
+            debug->fightHow = 1;
+            debug->fightChannel = index;
+            debug->fightHitFrame = t;
+            debug->fightHits++;
+        } else if (debug->fightHow == 5 && t > debug->fightPodFrame + 60) {
+            debug->fightHow = 0;  // (he went by: again)
+        }
+        return;
+    }
+    {
+        LiveActor* mushroom = nullptr;
+        AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+        f32 best = 3000.0f * 3000.0f;
+        for (s32 i = 0; i < group->getObjNum(); i++) {
+            LiveActor* actor = group->getActor(i);
+            f32 d = actor->mPosition.squared(facePos);
+            if (*reinterpret_cast< u32* >(actor) == KOOPA_PUNCHING_KINOKO_VTABLE && !MR::isDead(actor) && d < best) {
+                mushroom = actor;
+                best = d;
+            }
+        }
+        HitSensor* head = mushroom != nullptr ? mushroom->getSensor("Head") : nullptr;
+        if (head == nullptr) {
+            if (t % 300 == 0) {
+                OSReport("[mp] fight t=%u no punching mushroom within 3000 of Bowser\n", t);
+            }
+            return;
+        }
+        f32 near = facePos.distance(head->mPosition);
+        if (debug->fightHow != 5 || t % 20 == 0) {
+            // Behind the head, seen from him.
+            TVec3f behind = head->mPosition - facePos;
+            behind -= up * behind.dot(up);
+            behind.setLength(KOOPA_PUNCH_BEHIND);
+            mpWarpPlayer(attacker, head->mPosition + behind);
+            attacker->getMario()->invalidateRelativePosition();
+            if (debug->fightHow != 5) {
+                OSReport("[mp] fight t=%u player %d stands behind the punching mushroom %p, Bowser %d from its head\n", t, index + 1, mushroom,
+                         (int)near);
+            }
+            debug->fightHow = 5;
+            debug->fightPodFrame = t;
+        }
+        if (near < KOOPA_PUNCH_SPIN) {
+            OSReport("[mp] fight t=%u player %d spins at the punching mushroom's head, Bowser %d from it (roll nrv %p)\n", t, index + 1, (int)near,
+                     reinterpret_cast< void* >(n));
+            debug->fightHow = 1;
+            debug->fightChannel = index;
+            debug->fightHitFrame = t;
+            debug->fightHits++;
+        }
+    }
+}
+#endif
+
 static void fightKoopa(MpState* state, LiveActor* koopa) {
     MpDebug* debug = &state->debug;
     u32 t = debug->stageFrames;
@@ -627,6 +1305,13 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
 
     // (fightStepFrame, fightStep: the pair last logged.)
     if (reinterpret_cast< u32 >(mainNerve) != debug->fightStepFrame || n != debug->fightStep) {
+#ifndef MP_DEBUG_BOSS_KOOPA_MSG
+        if (level3 != 0 && escaping && reinterpret_cast< u32 >(mainNerve) != debug->fightStepFrame && debug->fightHow == 1 &&
+            t < debug->fightHitFrame + 120) {
+            OSReport("[mp] fight t=%u player %d's %s hits Bowser in battle %lu (the game's collision)\n", t, attackerIndex(debug) + 1,
+                     level3 == 1 ? "spin" : "punching mushroom", level3);
+        }
+#endif
         debug->fightStepFrame = reinterpret_cast< u32 >(mainNerve);
         debug->fightStep = n;
         OSReport("[mp] fight t=%u Bowser vs%lu lv%lu: battle nrv %p state nrv %p | p1 %d away life %u | p2 %d away life %u\n", t,
@@ -636,7 +1321,28 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
     if (!isInPlay(state, attackerIndex(debug))) {
         return;
     }
+#ifndef MP_DEBUG_BOSS_KOOPA_MSG
+    if (level3 == 1 && (mainNerve == KOOPA_VS3_LV1_SHOCK_WAVE || (rolling && n < KOOPA_VS3_CHASE_ROLL_WAIT + 12)) && t % 15 == 0) {
+        // Battle 1: his shock waves hurt a player on the ground, and a hurt
+        // player stops his roll before it starts (KoopaStateChaseRoll::exeStart,
+        // MR::isPlayerDamaging): the attacker keeps off the ground, 1800
+        // from him, until he rolls on the ground (a player jumps them).
+        TVec3f up = -attacker->getAirGravityVec();
+        TVec3f away = attacker->mPosition - koopa->mPosition;
+        away -= up * away.dot(up);
+        if (away.squared() > 1.0f) {
+            away.setLength(1800.0f);
+            mpWarpPlayer(attacker, koopa->mPosition + away + up * 300.0f);
+            attacker->getMario()->invalidateRelativePosition();
+        }
+    }
     if (rolling) {
+        koopaRoll(state, attacker, koopa, level3, n);
+        return;
+    }
+#endif
+    if (rolling) {
+        // (MP_DEBUG_BOSS_KOOPA_MSG: the attack's message instead.)
         // Bowser 3 rolls in his shell: battle 1, a spin at his face
         // (KoopaStateChaseRoll::tryDamage, "ChaseRollFace"); battle 2, a
         // blow at him (KoopaStateAttackRoll::isDamage, "AttackRollReceiver":
@@ -1043,6 +1749,7 @@ void mpDebugBossesFrame(MpState* state) {
         // one are gone (mpDebugSceneEnd resets the rest).
         debug->fightBoo = nullptr;
         debug->fightTarget = nullptr;
+        debug->fightPod = nullptr;
         debug->fightStarSeen = nullptr;
     }
     if (state->player2 == nullptr) {
@@ -1073,6 +1780,9 @@ void mpDebugBossesFrame(MpState* state) {
     }
     logFight(state);
     watchStar(state);
+#ifdef MP_DEBUG_BOSS_LURE
+    lureWatch(state);
+#endif
 #ifdef MP_DEBUG_BOSS_FOLLOW
     followTarget(state);
 #endif
@@ -1108,10 +1818,36 @@ void mpDebugBossesFrame(MpState* state) {
         fightKoopa(state, debug->bossActor);
     }
 #else
+#ifdef MP_DEBUG_BOSS_TARANTOX
+    if (debug->fightPodPhase != 0 && debug->fightPod != nullptr) {
+        slingPod(state);  // (a sling pod shot under way)
+        return;
+    }
+#endif
+#ifdef MP_DEBUG_BOSS_LURE
+    // (Also while player 2 waits for player 1 to stand: player 1 as the
+    // attacker, left in the air inside Megaleg by his dome's cutscene, is put
+    // back on his top; isInPlay is checked in lureKiller.)
+    if (!debug->fightStarGet && debug->fightStar == nullptr && !MR::isDemoActive() &&
+        debug->stageFrames >= debug->bossFrame + MP_DEBUG_BOSS_START) {
+        target = findFightTarget(state);
+        if (target != nullptr) {
+            lureKiller(state, target);
+        }
+    }
+    return;
+#endif
     if (debug->fightStarGet || debug->fightStar != nullptr || MR::isDemoActive() || state->player2Parked ||
         debug->stageFrames < debug->bossFrame + MP_DEBUG_BOSS_START || !isInPlay(state, attackerIndex(debug))) {
         return;
     }
+#ifdef MP_DEBUG_BOSS_SHELL
+    target = findFightTarget(state);
+    if (target != nullptr) {
+        throwShell(state, target);
+    }
+    return;
+#endif
 #ifdef MP_DEBUG_BOSS_BURROWS
     // Major Burrows: out of the ground (after a ground pound near him), a
     // spin at him; else the ground pounds (below) bring him out.
@@ -1167,6 +1903,25 @@ void mpDebugBossesInput() {
         return;
     }
     channel = debug->fightChannel;
+#ifdef MP_DEBUG_BOSS_TARANTOX
+    if (debug->fightPodPhase != 0) {
+        // The sling pod shot: the attacker's pointer at the aim (the other
+        // one off screen), A as slingPod says.
+        StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
+        if (debug->pointerAimSet) {
+            for (s32 i = 0; i < 2; i++) {
+                StarPointerController* c = &director->mControllers[i];
+                c->mInfo.mPos.x = i == channel ? debug->pointerAim[0] : 4.0f;
+                c->mInfo.mPos.y = i == channel ? debug->pointerAim[1] : 4.0f;
+                c->mInfo.mInScreen = i == channel;
+            }
+        }
+        if (debug->fightPodA != 0) {
+            pressFightPad(channel, KPAD_A, debug->fightPodA == 2);
+        }
+        return;
+    }
+#endif
     if (debug->fightHow == 1 && since < FIGHT_SPIN_FRAMES) {
         WPad* pad = MR::getWPad(channel);
         pad->mCorePadSwing->mIsSwing = true;

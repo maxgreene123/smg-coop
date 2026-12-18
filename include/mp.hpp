@@ -314,6 +314,15 @@ struct MpDebug {
     LiveActor* raceGhost;              // ... MP_DEBUG_RACE_GHOST: Cosmic Mario (GhostPlayer)
     s8 guidanceHalf;                   // cannon.cpp (MP_DEBUG_STARBITS_FEED): the half the pointer guidance was last drawn in (-1: whole screen)
     u8 counterHalf;                    // banner.cpp (MP_DEBUG_STARBITS_FEED): the half a Hungry Luma's counter was last drawn in
+    LiveActor* fightPod;               // MP_DEBUG_BOSS_HOW=5: the sling pod the attacker uses (debug_bosses.cpp)...
+    u32 fightPodFrame;                 // ... when its phase began
+    u8 fightPodPhase;                  // ... 0 none, 1 boarding, 2 grab, 3 drag, 4 flight
+    u8 fightPodA;                      // ... A held on the attacker's Wii Remote (2: pressed this frame)
+    const char* fightPodSpot;          // ... the target sensor's name
+    f32 fightPodLast[3];               // ... where that sensor was the frame before
+    const void* fightPodNerve;         // ... the pod's nerve last logged
+    u32 fightWatch2;                   // MP_DEBUG_BOSS_LURE: what the lure line last logged (debug_bosses.cpp)...
+    const void* fightLureNerve[2];     // ... Megaleg's dome's and core's nerves last seen
 };
 #endif
 
