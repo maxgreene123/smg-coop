@@ -43,6 +43,7 @@
 #include "Game/GameAudio/AudTamakoroBgmCtrl.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/MapObj/BallOpener.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Ride/SurfRay.hpp"
@@ -250,6 +251,19 @@ static void appearBallStar(const NameObj* ball, const TVec3f& pos) {
 
 kmCall(0x80339D24, appearBallStar);
 
+// BallOpener's vtable entry for receiveOtherMsg (a ball rolls into the goal
+// hole): a second ball waits while the hole holds the first. (The hole
+// keeps one ball: it took the newcomer and left the first one in it, its
+// rider stuck on it, its collision off for good.)
+static bool takeBallInHole(BallOpener* hole, u32 msg, HitSensor* sender, HitSensor* receiver) {
+    if (hole->mBoundSensor != nullptr && hole->mBoundSensor != sender) {
+        return false;
+    }
+    return hole->BallOpener::receiveOtherMsg(msg, sender, receiver);
+}
+
+kmWritePointer(0x8057AF60, takeBallInHole);
+
 /* --- the manta ray -------------------------------------------------------- */
 
 // SurfRay's vtable entry for init: with the stage's ray, player 2's.
@@ -432,12 +446,15 @@ void mpRidesFrame() {
         state->ride2Away = false;
     }
     // A ball whose rider was taken off it (a respawn, a cutscene) waits
-    // with its bind sensor still off: the game never needed it again.
+    // with its bind sensor still off: the game never needed it again. Taken
+    // off in the goal hole, it also has its collision off (Tamakoro's
+    // JumpHole: it fell through the ground for ever).
     for (i = 0; i < 2; i++) {
         Tamakoro* ball = ballOf(i);
 
         if (!MR::isDead(ball) && ball->isNerve(NERVE_STAND_BY_BIND)) {
             MR::validateHitSensor(ball, "Bind");
+            MR::onBind(ball);
         }
     }
 }

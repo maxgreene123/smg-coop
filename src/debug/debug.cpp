@@ -135,7 +135,9 @@
  *       and camera input (debug_together.cpp)
  *   MP_DEBUG_RIDES
  *       each player on a Star Ball of their own: tilt, respawn, Wii Remote
- *       2 dropping out, the goal (debug_rides.cpp)
+ *       2 dropping out, the goal (debug_rides.cpp); =3 (player 2 first) or
+ *       =4 (player 1 first): both balls into the goal hole, or the manta
+ *       ray race run to its goal along the race's rail, then the star
  *   MP_DEBUG_NO_TUTORIAL
  *       the Star Ball and manta ray tutorials count as seen (debug runs have
  *       no save): the ball waits to be ridden, the ray starts at once

@@ -323,6 +323,13 @@ struct MpDebug {
     const void* fightPodNerve;         // ... the pod's nerve last logged
     u32 fightWatch2;                   // MP_DEBUG_BOSS_LURE: what the lure line last logged (debug_bosses.cpp)...
     const void* fightLureNerve[2];     // ... Megaleg's dome's and core's nerves last seen
+    LiveActor* ridesHole;              // debug_rides.cpp (MP_DEBUG_RIDES=3/4): the Star Ball's goal hole (BallOpener)...
+    u32 ridesHoleSeen;                 // ... its nerve and the ball it holds, last logged
+    u8 ridesDropped;                   // ... balls put above the hole so far
+    u32 ridesGoalT;                    // ... when the race reached its goal (0: not yet)
+    u32 ridesStarT;                    // ... when the star-get started (0: not yet)
+    const void* ridesRaceNerve;        // ... the race's nerve last logged
+    f32 ridesCoord;                    // ... where on the race's rail the first player's ray was put last (0: not yet)
 };
 #endif
 
