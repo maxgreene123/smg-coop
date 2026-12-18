@@ -163,6 +163,7 @@ f=t-coconut2.txt;  ok coconut all "has $f 'act 3: nrv 0x806a05d0'" "has $f 'act 
 f=t-beeflower2.txt; ok beeflower all "has $f 'p1 mode 0 p2 mode 4'" "[ \$(count $f 'target nrv 0x806a04c8 .* ground 1 mode 4') -ge 30 ]" "hasnot $f 'target nrv 0x806a04cc'" "has $f 'test done: form'"
 f=t-leakpipe2.txt; ok leakpipe all "[ \$(count $f 'target nrv 0x806a10ec step 0 .*dead 0 .* ground 1 mode 3 .*p1 mode 0') -ge 30 ]" "has $f 'test done: form'"
 f=t-mm3-2d.txt;    ok mm3-2d all "has $f 'p2 camera .*up \(37 92 0\)/100 water 0 plane 1 forward \(0 0 99\)/100'" "hasnot $f 'p2 camera .*up \(0 -99 0\)/100 water 0 plane 1'" "hasnot $f 'player 2 down'"
+f=t-dark-2d.txt;   ok dark-2d all "has $f 'spot t=17[0-9]0 p2 .* plane 1 '" "has $f 'spot t=17[0-9]0 p2 camera looks \(-?[0-9] -?[0-9]+ -9[0-9]\)/100'" "hasnot $f 'p2 camera looks \([^ ]+ [^ ]+ [1-9][0-9]\)/100'" "has $f 'test done: areas 8'"  # (WIP 65: Matter Splatter's dark room seen from -z, as its camera area: the reveal volumes show with player 1 far)
 f=t-beam2.txt;     ok beam all "has $f 'hazard RESULT BeamGoRoundBeam: held p2 touched [1-9][0-9]* frames, hit [1-9].*down 1 .*other p1 touched 0, hit 0'" "[ \$(count $f 'player 2 down: respawning') -eq 1 ]"
 f=t-sign2.txt;     ok sign all "has $f 'player 2 talks'" "has $f 'busy 1 p2talk 1 . p2 pose 1 .* p1 pose 1 listening 1'" "has $f 'test done: talk'"
 f=t-signs3.txt;    ok signs all "has $f 'prompt1 1 prompt2 1'" "has $f 'player 1 takes the talk director with A'" "has $f 'starts: player 1 with character 1'" "has $f 'starts: player 2 with character 2'"

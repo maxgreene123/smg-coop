@@ -611,6 +611,14 @@ static void testSpot(u32 t) {
     if (since % 10 == 0) {
         logSpotPlayer(t, 0);
         logSpotPlayer(t, 1);
+        // Where player 2's camera looks (its view's -z; a 2D section: the
+        // side of the plane it views from).
+        if (mpState()->split.p2CameraValid) {
+            const f32(*view)[4] = mpState()->split.p2View;
+
+            OSReport("[mp] spot t=%u p2 camera looks (%d %d %d)/100\n", t, (int)(-view[2][0] * 100.0f),
+                     (int)(-view[2][1] * 100.0f), (int)(-view[2][2] * 100.0f));
+        }
     }
 }
 #endif

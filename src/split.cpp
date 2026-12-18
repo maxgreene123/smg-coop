@@ -881,7 +881,24 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             up[1] = context->mViewInv.mMtx[1][1];
             up[2] = context->mViewInv.mMtx[2][1];
         } else {
+            // Else the side the stage's camera area there looks from (a
+            // fixed heading or point: Matter Splatter's dark room is seen
+            // from -z, and its reveal volumes show only from there); else
+            // the side this camera is on already.
+            f32 way[3];
+            s32 kind = cameraArea(way, player2->mPosition, cameraCategory(mario), up);
+            if (kind == AREA_POINT) {
+                way[0] = position[0] - way[0];
+                way[1] = position[1] - way[1];
+                way[2] = position[2] - way[2];
+            }
             side = dot(split->p2Forward, normal);
+            if (kind == AREA_HEADING || kind == AREA_POINT) {
+                d = dot(way, normal);
+                if (d * d >= 0.25f * dot(way, way)) {  // (within 60 degrees of the normal)
+                    side = d;
+                }
+            }
             if (dot(up, split->p2Up) < -0.5f) {
                 if (split->p2Plane && split->p2SinceCut > P2_SETTLE_FRAMES) {
                     copy(up, split->p2Up);  // gravity flipped in the section: keep

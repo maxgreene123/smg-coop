@@ -268,7 +268,9 @@ static void movePointer(StarPointerController* controller, const f32* projection
         }
         state->pointer2Half = now;
     }
-    if (half < 0 || !controller->mInfo.mDrawReady) {
+    // (Half 0 outside player 2's scope takes the CameraContext's view: only
+    // while the split runs, so with a scene and its camera.)
+    if (half < 0 || !controller->mInfo.mDrawReady || (half == 0 && !split->p2ViewSet && !split->active)) {
         controller->movement(projection, viewport);
         return;
     }

@@ -442,6 +442,11 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->player1 = nullptr;
     state->pullBeam2 = nullptr;
     state->explainPlayer2 = nullptr;
+    state->feedLuma = nullptr;  // starbits.cpp: only compared, but the next stage's Luma may get its address
+    // screenpos.cpp: no half's depth is pending (a remote that dropped
+    // before its pointer moved kept one; with no scene its view is gone).
+    state->pointerReadHalf[0] = -1;
+    state->pointerReadHalf[1] = -1;
     mpRidesSceneEnd();
     // The stage's HUD goes with it (stages are torn down on a background
     // thread while frames still run: nothing may be left pointing into the

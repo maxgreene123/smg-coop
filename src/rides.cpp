@@ -402,7 +402,11 @@ void mpRidesFrame() {
     bool wanted;
     s32 i;
 
-    if (player1 == nullptr) {
+    // Not while the stage loads (player 1 is placed first; the loader
+    // thread still places the rest, the map's collision with it: the ground
+    // probe and the actor list changes below raced it) or after its end was
+    // asked for (MR::isInitializeStateEnd is false from then on).
+    if (player1 == nullptr || !MR::isInitializeStateEnd()) {
         return;
     }
     if (state->ray[1] != nullptr) {
