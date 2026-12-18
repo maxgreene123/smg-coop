@@ -30,8 +30,21 @@
  *                own camera there, to compare with the direction worked out
  * Lines "camera area t=N ...: p2 area A ... dot D": D is the cosine
  * (x1000) between player 2's camera's direction and the area's, both
- * levelled; "p1 camera ... dot" the same for player 1's camera. Ends at
- * t=1700 with "test done: camera area".
+ * levelled; "p1 camera ... dot" the same for player 1's camera. A is
+ * "cat C" (the areas looked up: 1 walking, 2 swimming, 4 at the water's
+ * surface) and the area's chunk and camera type (0 a fixed direction, 1 a
+ * tower, 5 a fixed point...). Ends at t=1700 with "test done: camera area".
+ *
+ * MP_DEBUG_CAMERA_AREA=2 [_X/_Y/_Z] [_STICK_X/_STICK_Y] [_BACK]: player 2
+ * walks (or swims) through camera areas. t=1150 put at the spot; t=1200 to
+ * 1599 Wii Remote 2's stick held (default right: round a tower; _BACK: the
+ * other way from t=1400); t=1620 player 1 put at the spot (the game's
+ * camera there, "p1 camera" lines from t=1640). Lines every 10 frames
+ * ("walk"), on each change of the area's camera type ("area changed") and
+ * for the 10 frames after it ("blend": the direction's turn in the frame,
+ * cosine x1000, and the eye's step); "snap" for a frame whose turn is over
+ * 10 degrees or whose eye jumps more than 2000 (none: a pass); at t=1605
+ * the largest of both.
  *
  * MP_DEBUG_SHAKE (debug builds): camera shakes per half (split.cpp). A
  * strong shake (MR::shakeCameraStrong) is asked for at t=1200 as player 2
@@ -95,8 +108,14 @@ void mpDebugCameraInput() {
 #include "Game/Camera/CameraParamChunk.hpp"
 #include "Game/Camera/CameraParamChunkHolder.hpp"
 #include "Game/Camera/CameraParamChunkID.hpp"
+#include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioState.hpp"
+#include "Game/Player/MarioSwim.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/System/WPad.hpp"
+#include "Game/System/WPadHolder.hpp"
+#include "Game/System/WPadStick.hpp"
 #include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
 #include <revolution/os.h>
@@ -114,20 +133,25 @@ static void levelled(TVec3f* v, const TVec3f& up) {
     MR::normalize(v);
 }
 
-// The area at a spot (category Normal, as split.cpp looks), its camera's
-// type, and the direction split.cpp works out (levelled against up): the
-// cosine (x1000) between that and forward, or -9999 with no such area.
-static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, char* text) {
+// The area at a spot (for that player's state: walking, swimming, at the
+// water's surface, as split.cpp looks), its camera's type, and the
+// direction split.cpp works out (levelled against up): the cosine (x1000)
+// between that and forward, or -9999 with no such area (or one whose
+// camera stays where it is).
+static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, char* text, const MarioActor* player, s32* typeOut) {
     s32 category = CubeCameraArea::sCubeCategory;
     CubeCameraArea* area;
     f32 dir[3];
     TVec3f look;
     TVec3f flat = forward;
     s32 type = -1;
+    const Mario* mario = player->getMario();
+    s32 bits = !mario->isStatusActive(MarioStatus_Swim) ? 1 : (mario->mSwim->isOnWaterSurface() ? 4 : 2);
 
-    CubeCameraArea::sCubeCategory = 1;
+    CubeCameraArea::sCubeCategory = bits;
     area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", pos));
     CubeCameraArea::sCubeCategory = category;
+    text += sprintf(text, "cat %ld ", bits);
     if (area == nullptr) {
         sprintf(text, "none");
     } else {
@@ -149,8 +173,12 @@ static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, c
         }
         sprintf(text, "%s zone %ld type %ld", name, (s32)area->mZoneID, type);
     }
-    switch (mpDebugCameraArea(dir, pos)) {
+    if (typeOut != nullptr) {
+        *typeOut = area == nullptr ? -1 : type;
+    }
+    switch (mpDebugCameraArea(dir, pos, player)) {
     case 0:
+    case 3:
         return -9999;
     case 2:
         // A fixed point: the camera looks from there to the spot.
@@ -169,17 +197,19 @@ static s32 areaDot(const TVec3f& pos, const TVec3f& up, const TVec3f& forward, c
     return (s32)(look.dot(flat) * 1000.0f);
 }
 
-static void logPlayer2(MpState* state, const char* what) {
+static s32 logPlayer2(MpState* state, const char* what) {
     MarioActor* p2 = state->player2;
     TVec3f up(state->split.p2Up[0], state->split.p2Up[1], state->split.p2Up[2]);
     TVec3f forward(state->split.p2Forward[0], state->split.p2Forward[1], state->split.p2Forward[2]);
-    char text[96];
-    s32 dot = areaDot(p2->mPosition, up, forward, text);
+    char text[112];
+    s32 type;
+    s32 dot = areaDot(p2->mPosition, up, forward, text, p2, &type);
 
     OSReport("[mp] camera area t=%u %s: p2 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld eye (%d %d %d)\n",
              state->debug.stageFrames, what, (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z, text,
              (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot, (int)state->split.p2Eye[0],
              (int)state->split.p2Eye[1], (int)state->split.p2Eye[2]);
+    return type;
 }
 
 // Player 1's camera (the game's): its direction from the view matrix
@@ -190,11 +220,11 @@ static void logPlayer1(MpState* state) {
     const f32(*view)[4] = state->split.p2ViewSet ? state->split.p1View : context->mView.mMtx;
     TVec3f up = -p1->getAirGravityVec();
     TVec3f forward(-view[2][0], -view[2][1], -view[2][2]);
-    char text[96];
+    char text[112];
     s32 dot;
 
     MR::normalize(&up);
-    dot = areaDot(p1->mPosition, up, forward, text);
+    dot = areaDot(p1->mPosition, up, forward, text, p1, nullptr);
     OSReport("[mp] camera area t=%u p1 camera: p1 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld eye (%d %d %d)\n",
              state->debug.stageFrames, (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, text,
              (int)(forward.x * 1000.0f), (int)(forward.y * 1000.0f), (int)(forward.z * 1000.0f), dot,
@@ -202,6 +232,58 @@ static void logPlayer1(MpState* state) {
              (int)-(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
              (int)-(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
 }
+
+#if MP_DEBUG_CAMERA_AREA == 2
+#ifndef MP_DEBUG_CAMERA_AREA_STICK_X
+#define MP_DEBUG_CAMERA_AREA_STICK_X 1.0f
+#endif
+#ifndef MP_DEBUG_CAMERA_AREA_STICK_Y
+#define MP_DEBUG_CAMERA_AREA_STICK_Y 0.0f
+#endif
+
+// MP_DEBUG_CAMERA_AREA=2: player 2 walks (or swims) through camera areas.
+// Each frame: how far player 2's camera turned and its eye moved since the
+// frame before (a snap: a turn of more than 10 degrees, or an eye that
+// jumps more than 2000, in one frame); a line whenever the area's camera
+// type changes, and for the 10 frames after it the turn and the eye's step.
+static void walkFrame(MpState* state, u32 t) {
+    MpDebug* debug = &state->debug;
+    const f32* f = state->split.p2Forward;
+    const f32* e = state->split.p2Eye;
+    f32* last = debug->camWalkLast;
+    f32 turn = f[0] * last[0] + f[1] * last[1] + f[2] * last[2];
+    f32 step = PSVECDistance(reinterpret_cast< const Vec* >(e), reinterpret_cast< const Vec* >(last + 3));
+    TVec3f up(state->split.p2Up[0], state->split.p2Up[1], state->split.p2Up[2]);
+    TVec3f forward(f[0], f[1], f[2]);
+    char text[112];
+    s32 type;
+
+    areaDot(state->player2->mPosition, up, forward, text, state->player2, &type);
+    if (t > 1160) {
+        if (turn < debug->camWalkTurn) {
+            debug->camWalkTurn = turn;
+        }
+        if (step > debug->camWalkStep) {
+            debug->camWalkStep = step;
+        }
+        if (turn < 0.985f || step > 2000.0f) {
+            OSReport("[mp] camera area t=%u snap: turn %d/1000 eye step %d\n", t, (int)(turn * 1000.0f), (int)step);
+        }
+        if (type != debug->camWalkKind) {
+            logPlayer2(state, "area changed");
+            debug->camWalkChanged = t;
+        } else if (t - debug->camWalkChanged <= 10) {
+            OSReport("[mp] camera area t=%u blend: turn %d/1000 eye step %d eye (%d %d %d)\n", t, (int)(turn * 1000.0f), (int)step,
+                     (int)e[0], (int)e[1], (int)e[2]);
+        }
+    }
+    debug->camWalkKind = type;
+    for (s32 i = 0; i < 3; i++) {
+        last[i] = f[i];
+        last[i + 3] = e[i];
+    }
+}
+#endif
 
 void mpDebugCameraFrame(MpState* state) {
     u32 t = state->debug.stageFrames;
@@ -217,6 +299,33 @@ void mpDebugCameraFrame(MpState* state) {
         mpWarpPlayer(p2, spot);
         OSReport("[mp] camera area t=%u: player 2 put at the spot\n", t);
     }
+#if MP_DEBUG_CAMERA_AREA == 2
+    // Walking: from t=1200 to 1599 Wii Remote 2's stick held (sideways: round
+    // a tower whose camera looks at its axis); at t=1620 player 1 put at the
+    // spot (the game's camera there, to compare).
+    if (t == 1150) {
+        state->debug.camWalkTurn = 1.0f;
+        state->debug.camWalkStep = 0.0f;
+        state->debug.camWalkChanged = 0;
+    }
+    if (t >= 1150 && t <= 1600) {
+        walkFrame(state, t);
+        if (t % 10 == 0) {
+            logPlayer2(state, "walk");
+        }
+    }
+    if (t == 1605) {
+        OSReport("[mp] camera area walk: largest turn in a frame %d/1000 (cosine), largest eye step %d\n",
+                 (int)(state->debug.camWalkTurn * 1000.0f), (int)state->debug.camWalkStep);
+    }
+    if (t == 1620) {
+        mpWarpPlayer(p1, spot);
+        OSReport("[mp] camera area t=%u: player 1 put at the spot\n", t);
+    }
+    if (t >= 1640 && t % 20 == 0) {
+        logPlayer1(state);
+    }
+#else
     if (t == 1310) {
         // 90 degrees away, about "up": as if walked in looking elsewhere.
         f32* f = state->split.p2Forward;
@@ -243,12 +352,13 @@ void mpDebugCameraFrame(MpState* state) {
         logPlayer2(state, "p2 outside");
         logPlayer1(state);
     }
+#endif
     if (t == 1700) {
         mpDebugTestDone("camera area");
     }
 }
 
-// After the Wii Remotes are read: Wii Remote 2's D-pad left.
+// After the Wii Remotes are read: Wii Remote 2's D-pad left (=2: its stick).
 void mpDebugCameraInput() {
     MpState* state = mpState();
     u32 t = state->debug.stageFrames;
@@ -257,9 +367,24 @@ void mpDebugCameraInput() {
     if (state->player2 == nullptr || buttons == nullptr) {
         return;
     }
+#if MP_DEBUG_CAMERA_AREA == 2
+    if (t >= 1200 && t < 1600) {
+        WPadStick* stick = MR::getWPad(1)->mStick;
+#ifdef MP_DEBUG_CAMERA_AREA_BACK
+        f32 sign = t < 1400 ? 1.0f : -1.0f;  // from t=1400 the other way (back out)
+#else
+        f32 sign = 1.0f;
+#endif
+
+        stick->mStick.x = MP_DEBUG_CAMERA_AREA_STICK_X * sign;
+        stick->mStick.y = MP_DEBUG_CAMERA_AREA_STICK_Y * sign;
+        stick->mSpeed = 1.0f;
+    }
+#else
     if ((t >= 1100 && t < 1136) || (t >= 1260 && t < 1296) || (t >= 1420 && t < 1456)) {
         buttons[1] |= KPAD_LEFT;
     }
+#endif
 }
 #else
 #include "Game/Map/HitInfo.hpp"

@@ -66,7 +66,9 @@
  *   MP_DEBUG_CAMERA_AREA [MP_DEBUG_CAMERA_AREA_X/Y/Z]
  *       debug_camera.cpp: player 2 in a camera area that fixes the camera's
  *       direction (Good Egg's pirate ship): player 2's camera looks that
- *       way and the D-pad does not turn it; outside it does
+ *       way and the D-pad does not turn it; outside it does. =2: player 2
+ *       walks or swims through camera areas (towers, in and out), Wii
+ *       Remote 2's stick held
  *   MP_DEBUG_WARP (with MP_WARP)
  *       scripted pause menu: the Warp row's next destination (Good Egg 1)
  *   MP_DEBUG_TURN

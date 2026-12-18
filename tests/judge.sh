@@ -134,6 +134,10 @@ f=p-gateway.txt;   ok gateway all "[ \$(count $f 'cutscene starts') -ge 3 ]" "ha
 f=p-bunny.txt;     ok bunny all "has $f 'player 2 beside the bunny'" "[ \$(count $f 'cutscene starts') -ge 2 ]" "hasnot $f 'no cutscene'"
 # (2026-12-11: a camera area whose camera stands at a fixed point.)
 f=y-campoint.txt;  ok camera-point all "has $f 't=1200 inside: .*type 5 point \(-6148 -17004 -14931\) .*dot 999 eye \(-6148 -17004 -14931\)'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1340 inside: .*dot 99[0-9]'" "has $f 't=1700 p1 camera: .*dot (999|1000) eye \(-6148 -17004 -14931\)'" "has $f 'test done: camera area'"
+f=y-camtower.txt;  ok camera-tower all "has $f 't=1200 walk: .*c:0028 zone 0 type 1 .*dot 99[0-9]'" "has $f 't=15[89]0 walk: p2 \(-?[0-9]{1,3} .*c:0028 zone 0 type 1 .*dot 99[0-9]'" "hasnot $f ' snap: '" "has $f 't=1700 p1 camera: .*type 1 .*dot 99[0-9]'" "has $f 'test done: camera area'"
+f=y-camwalk.txt;   ok camera-walk all "has $f 't=1[23][0-9][0-9] area changed: .*type 5 point \(8273 2468 -12248\)'" "[ \$(count $f ' blend: turn .* eye step [1-9][0-9]{2} ') -ge 15 ]" "has $f 't=1[45][0-9][0-9] area changed: .*c:0028 zone 0 type 1'" "hasnot $f ' snap: '" "has $f 't=15[89]0 walk: .*c:0028 .*dot 99[0-9]'" "has $f 'test done: camera area'"
+f=y-camswim.txt;   ok camera-swim all "has $f 'area changed: .*cat 4 c:014d zone 3 type 1'" "has $f 't=12[5-9]0 walk: .*cat 4 c:014d .*dot 99[0-9]'" "has $f 't=15[0-5]0 walk: p2 \([0-9]{3} .*cat 4 c:014d .*dot 99[0-9]'" "hasnot $f ' snap: '" "has $f 'test done: camera area'"
+f=y-campointfix.txt; ok camera-pointfix all "has $f 't=1200 inside: .*type 4 point \(-4592 2157 -2252\) .*dot 99[0-9] eye \(-4592 2157 -2252\)'" "has $f 't=1700 p1 camera: .*type 4 .*eye \(-4592 2157 -2252\)'" "has $f 'test done: camera area'"
 # (2026-12-11: player 1's place and camera, from the opening's end to the
 # script's end, are the unmodified game's to the unit: with player 2 standing
 # (y-follow), and with player 2 running, jumping and turning their own camera

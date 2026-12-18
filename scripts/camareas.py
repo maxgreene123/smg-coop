@@ -62,6 +62,12 @@ def view_direction(chunk, rot):
     return -x, -y, -z
 
 
+def offset_of(pos, r, rot):
+    """The zone's offset in the galaxy: the area's galaxy position less its rotated zone position."""
+    x, y, z = stagedata.rotate((r["pos_x"], r["pos_y"], r["pos_z"]), *rot)
+    return pos[0] - x, pos[1] - y, pos[2] - z
+
+
 def areas(galaxy, only_scenario, all_layers):
     """Yield (scenario, zone, layer, row, galaxy position, zone rotation, chunk)."""
     galaxy_rows = stageobjects.zone_rows(galaxy)
@@ -132,6 +138,13 @@ def main():
             if camtype.startswith("CAM_TYPE_XZ_PARA") or not chunk:
                 d = view_direction(chunk or {}, rot)
                 line += f" view ({d[0]:.3f} {d[1]:.3f} {d[2]:.3f})"
+            if chunk and camtype in ("CAM_TYPE_TOWER", "CAM_TYPE_TOWER_POS", "CAM_TYPE_EYEPOS_FIX", "CAM_TYPE_POINT_FIX"):
+                # The tower's axis point (or the fixed point) and axis, in galaxy coordinates.
+                w = stagedata.rotate((chunk.get("wpoint.X", 0.0), chunk.get("wpoint.Y", 0.0), chunk.get("wpoint.Z", 0.0)), *rot)
+                a = stagedata.rotate((chunk.get("axis.X", 0.0), chunk.get("axis.Y", 1.0), chunk.get("axis.Z", 0.0)), *rot)
+                o = offset_of(pos, r, rot)
+                line += (f" wpoint ({w[0] + o[0]:.0f} {w[1] + o[1]:.0f} {w[2] + o[2]:.0f})"
+                         f" axis ({a[0]:.3f} {a[1]:.3f} {a[2]:.3f})")
             print(line)
     for (camtype, category), n in counts.most_common():
         print(f"{n}\t{camtype}\t{category}")

@@ -60,6 +60,7 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioState.hpp"
+#include "Game/Player/MarioSwim.hpp"
 #include "Game/Scene/GameScene.hpp"
 #include "Game/Scene/SceneFunction.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
@@ -470,27 +471,48 @@ static void player1Forward(f32* forward, const CameraContext* context) {
     forward[2] = -context->mViewInv.mMtx[2][2];
 }
 
-// A camera area (CubeCamera) at that spot, of one of two kinds:
+// A camera area (CubeCamera) at that spot, of one of three kinds:
 //   1  its camera looks one fixed way (CAM_TYPE_XZ_PARA, CameraParallel:
-//      the most common camera of the areas): that way, from the camera to
+//      the most common camera of the areas), or circles a tower
+//      (CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS: from outside, on the line from
+//      the tower's axis through the player): that way, from the camera to
 //      the player, goes in out;
 //   2  its camera stands at a fixed point and turns to the player
 //      (CAM_TYPE_EYEPOS_FIX, CameraFixedPoint: rooms of the Comet
-//      Observatory, corners of many stages): that point goes in out.
-// 0: no such area. The areas for walking (category Normal), whatever the
-// game's camera follows now for player 1 (under water: Swim).
-// CameraManGame::setCubeChunk finds the area's camera so: chunk "c:%04x" of
-// its ID in its zone.
+//      Observatory, corners of many stages; CAM_TYPE_POINT_FIX, CameraFix,
+//      whose camera looks at a fixed point too): that point goes in out;
+//   3  its camera stays where it is (CAM_TYPE_EYEPOS_FIX_THERE,
+//      CameraFixedThere) and turns to the player.
+// 0: no such area. category: which areas count (cameraCategory: by the
+// player's state); up: the player's. CameraManGame::setCubeChunk finds the
+// area's camera so: chunk "c:%04x" of its ID in its zone.
 #define AREA_NONE 0
 #define AREA_HEADING 1
 #define AREA_POINT 2
+#define AREA_THERE 3
 
-static s32 cameraArea(f32* out, const TVec3f& position) {
-    s32 category = CubeCameraArea::sCubeCategory;
+// The areas the game's camera would take for that player
+// (CameraManGame::checkStateShift, CameraTargetPlayer::isWaterMode,
+// isOnWaterSurface): swimming, those for swimming or for the water's
+// surface; else those for walking. (Its other two, a Gravity Capture and a
+// flight, have no camera areas of this mod's kinds.)
+static s32 cameraCategory(const Mario* mario) {
+    if (!mario->isStatusActive(MarioStatus_Swim)) {
+        return 1 << CubeCameraArea::ECategory_Normal;
+    }
+    if (mario->mSwim->isOnWaterSurface()) {
+        return 1 << CubeCameraArea::ECategory_WaterSurface;
+    }
+    return 1 << CubeCameraArea::ECategory_Swim;
+}
+
+static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32* up) {
+    s32 saved = CubeCameraArea::sCubeCategory;
     CubeCameraArea* area;
     CameraParamChunk* chunk;
     const CameraGeneralParam* param;
     const f32(*zone)[4];
+    s32 type;
     // A CameraParamChunkID as getChunk reads it (its zone and name only).
     struct {
         void* vtable;
@@ -499,9 +521,9 @@ static s32 cameraArea(f32* out, const TVec3f& position) {
     } id;
     char name[8];
 
-    CubeCameraArea::sCubeCategory = 1 << CubeCameraArea::ECategory_Normal;
-    area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", position));
     CubeCameraArea::sCubeCategory = category;
+    area = static_cast< CubeCameraArea* >(MR::getAreaObj("CubeCamera", position));
+    CubeCameraArea::sCubeCategory = saved;
     if (area == nullptr) {
         return AREA_NONE;
     }
@@ -514,14 +536,64 @@ static s32 cameraArea(f32* out, const TVec3f& position) {
     }
     param = chunk->mGeneralParam;
     zone = MR::getZonePlacementMtx(area->mZoneID)->mMtx;
+    type = chunk->mCameraTypeIndex;
     // (The types are indices into CameraHolder's table.)
-    if (chunk->mCameraTypeIndex == 5) {
+    if (type == 8) {
+        return AREA_THERE;  // CAM_TYPE_EYEPOS_FIX_THERE
+    }
+    if (type == 5 || type == 4) {
         // CAM_TYPE_EYEPOS_FIX. CameraFixedPoint::calc: the point, placed by
-        // its zone.
+        // its zone. CAM_TYPE_POINT_FIX: CamTranslatorFix::setParam and
+        // CameraFix::calc: the camera is polarToCross(dist, axis x, axis y)
+        // from the point it looks at.
+        TVec3f offset(0.0f, 0.0f, 0.0f);
+        f32 turned[3];
+
+        if (type == 4) {
+            MR::polarToCross(offset, &offset, param->mDist, param->mAxis.x, param->mAxis.y);
+        }
         PSMTXMultVec(zone, &param->mWPoint, reinterpret_cast< Vec* >(out));
+        PSMTXMultVecSR(zone, &offset, reinterpret_cast< Vec* >(turned));
+        out[0] += turned[0];
+        out[1] += turned[1];
+        out[2] += turned[2];
         return AREA_POINT;
     }
-    if (chunk->mCameraTypeIndex == 0) {
+    if (type == 1 || type == 10) {
+        // CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS. CameraTower::calcIdealPos (and
+        // CameraTowerPos::calcIdealPose): the camera is out from the axis
+        // (through the point, placed by its zone; none: up) past the player,
+        // so it looks from the player to the axis. Only an axis within 45
+        // degrees of the player's "up": round a tower lying on its side
+        // (Dreadnought's first planet) that way is down, and this camera
+        // needs a level heading.
+        TVec3f axis(param->mAxis);
+        f32 a[3];
+        f32 d;
+
+        if (MR::isNearZero(axis)) {
+            axis.set(0.0f, 1.0f, 0.0f);
+        }
+        PSMTXMultVecSR(zone, &axis, reinterpret_cast< Vec* >(a));
+        PSMTXMultVec(zone, &param->mWPoint, reinterpret_cast< Vec* >(out));
+        if (!normalize(a)) {
+            return AREA_NONE;
+        }
+        d = dot(a, up);
+        if (d * d < 0.5f) {
+            return AREA_NONE;
+        }
+        out[0] -= position.x;
+        out[1] -= position.y;
+        out[2] -= position.z;
+        d = dot(out, a);
+        out[0] -= d * a[0];
+        out[1] -= d * a[1];
+        out[2] -= d * a[2];
+        // (On the axis itself the way is none: the camera stays free.)
+        return dot(out, out) > 1.0f ? AREA_HEADING : AREA_NONE;
+    }
+    if (type == 0) {
         // CAM_TYPE_XZ_PARA. CamTranslatorParallel::setParam and
         // CameraParallel::calcIdealPose: the camera is at
         // polarToCross(angleB, angleA - 90 degrees) from the player, turned
@@ -537,8 +609,11 @@ static s32 cameraArea(f32* out, const TVec3f& position) {
 
 #ifdef MP_DEBUG
 // debug_camera.cpp (MP_DEBUG_CAMERA_AREA): the same for any spot.
-s32 mpDebugCameraArea(f32* out, const TVec3f& position) {
-    return cameraArea(out, position);
+s32 mpDebugCameraArea(f32* out, const TVec3f& position, const MarioActor* player) {
+    const TVec3f& gravity = player->getAirGravityVec();
+    f32 up[3] = { -gravity.x, -gravity.y, -gravity.z };
+
+    return cameraArea(out, position, cameraCategory(player->getMario()), up);
 }
 #endif
 
@@ -732,8 +807,20 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     // (not from straight above or below: this camera needs a level heading).
     // In both, as in a 2D section, the D-pad and C do not turn it.
     if (!fixed && !mpState()->p2FirstPerson) {
-        s32 kind = cameraArea(normal, player2->mPosition);
+        s32 kind = cameraArea(normal, player2->mPosition, cameraCategory(mario), up);
 
+        if (kind == AREA_THERE) {
+            // Where the camera is now: it stays there (not on a cut: that
+            // place is the old one's).
+            delta[0] = position[0] - split->p2Target[0];
+            delta[1] = position[1] - split->p2Target[1];
+            delta[2] = position[2] - split->p2Target[2];
+            kind = AREA_NONE;
+            if (split->p2CameraValid && dot(delta, delta) < P2_CUT_DISTANCE * P2_CUT_DISTANCE) {
+                copy(normal, split->p2Eye);
+                kind = AREA_POINT;
+            }
+        }
         if (kind == AREA_POINT) {
             f32 len2;
 

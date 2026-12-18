@@ -330,6 +330,11 @@ struct MpDebug {
     u32 ridesStarT;                    // ... when the star-get started (0: not yet)
     const void* ridesRaceNerve;        // ... the race's nerve last logged
     f32 ridesCoord;                    // ... where on the race's rail the first player's ray was put last (0: not yet)
+    f32 camWalkLast[6];                // MP_DEBUG_CAMERA_AREA=2: player 2's camera direction and eye the frame before (debug_camera.cpp)...
+    f32 camWalkTurn;                   // ... the largest turn of the direction in one frame (cosine)
+    f32 camWalkStep;                   // ... the largest move of the eye in one frame
+    s32 camWalkKind;                   // ... the camera type of the area player 2 was in (-1: none)
+    u32 camWalkChanged;                // ... when that last changed
 };
 #endif
 
@@ -558,7 +563,7 @@ void mpDebugPodsInput();
 void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL, MP_DEBUG_CAMERA_AREA), likewise
 void mpDebugCameraInput();
 void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
-s32 mpDebugCameraArea(f32* out, const TVec3f& position);  // split.cpp: the camera area there (1: its fixed direction in out; 2: its fixed point)
+s32 mpDebugCameraArea(f32* out, const TVec3f& position, const MarioActor* player);  // split.cpp: the camera area there for that player's state and "up" (1: its fixed direction in out; 2: its fixed point; 3: the camera stays)
 void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
 void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise
