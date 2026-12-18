@@ -64,6 +64,13 @@
  *                             is left of player 2's half, and the beak is
  *                             hidden ("beak t=N: player 2's 1, speaker x
  *                             -1"; without the option x is in their half)
+ *   MP_DEBUG_TALK_MAP=1|2     the talk opens the galaxy map (the Observatory's
+ *                             map Luma, with MP_DEBUG_PROGRESS): 120 frames
+ *                             after it opened Wii Remote 2's B (1), or its
+ *                             pointer on the map's back button and its A (2),
+ *                             every 30 frames; no page presses while it shows.
+ *                             "map t=N: open", "closed", lines every 30
+ *                             frames; "test done: map" 300 frames after
  * Logged too: "talk t=N: yes/no shows", "pointer P on Yes (x y)", "yes/no
  * decided: yes Y", star bits, lives, health and the galaxy map.
  */
@@ -93,6 +100,9 @@ void mpDebugTalkInput() {
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Screen/BackButton.hpp"
+#include "Game/Screen/GalaxyMapController.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
 
 #ifndef MP_DEBUG_TALK_WHO
@@ -139,6 +149,44 @@ static LiveActor* findCharacter(const TVec3f& spot) {
     }
     return best;
 }
+
+#ifdef MP_DEBUG_TALK_MAP
+// The galaxy map while it shows (the map Luma's talk opens it), or null.
+static GalaxyMapController* galaxyMap() {
+    GalaxyMapController* map;
+
+    if (!MR::isExistSceneObj(SceneObj_GalaxyMapController)) {
+        return nullptr;
+    }
+    map = MR::getSceneObj< GalaxyMapController >(SceneObj_GalaxyMapController);
+    return MR::isDead(map) ? nullptr : map;
+}
+
+// Its opening and closing, a line every 30 frames while it shows; the
+// test is over 300 frames after it closed.
+static void mapFrame(MpState* state, u32 t) {
+    MpDebug* debug = &state->debug;
+    GalaxyMapController* map = galaxyMap();
+
+    if (map != nullptr && debug->talkMapOpen == 0) {
+        debug->talkMapOpen = t;
+        OSReport("[mp] map t=%u: open, mode %ld | talk busy %d p2talk %d\n", t, map->mMode, state->talkBusy,
+                 state->talkPlayer2);
+    }
+    if (map == nullptr && debug->talkMapOpen != 0 && debug->talkMapClosed == 0) {
+        debug->talkMapClosed = t;
+        OSReport("[mp] map t=%u: closed after %u frames\n", t, t - debug->talkMapOpen);
+    }
+    if (map != nullptr && (t - debug->talkMapOpen) % 30 == 0) {
+        OSReport("[mp] map t=%u: mode %ld, back button hidden %d pointing %d pressed %d | Wii Remote 2 pointer (%d %d)\n", t,
+                 map->mMode, map->mBackButton->isHidden(), map->mBackButton->isPointing(), map->mBackButton->_24,
+                 (int)MR::getStarPointerScreenPositionOrEdge(1).x, (int)MR::getStarPointerScreenPositionOrEdge(1).y);
+    }
+    if (debug->talkMapClosed != 0 && t == debug->talkMapClosed + 300) {
+        mpDebugTestDone("map");
+    }
+}
+#endif
 
 static TalkDirector* director() {
     return MR::isExistSceneObj(SceneObj_TalkDirector) ? MR::getSceneObj< TalkDirector >(SceneObj_TalkDirector)
@@ -345,6 +393,9 @@ void mpDebugTalkFrame(MpState* state) {
         return;
     }
     mpDebugTalkEvents(state, t);  // debug_menus.cpp: yes/no, star bits, lives, health
+#ifdef MP_DEBUG_TALK_MAP
+    mapFrame(state, t);
+#endif
     if (state->player2Parked) {
         return;
     }
@@ -388,6 +439,26 @@ void mpDebugTalkInput() {
     buttons = mpPadButtons(channel);
     if (buttons != nullptr && (t - from) % 50 < 6) {
 #else
+#ifdef MP_DEBUG_TALK_MAP
+    // The galaxy map shows (no page presses then): from 120 frames after it
+    // opened, every 30 frames Wii Remote 2's B (MAP=1), or its pointer on
+    // the map's back button and its A (MAP=2).
+    if (galaxyMap() != nullptr) {
+        u32 since = t - state->debug.talkMapOpen;
+        buttons = mpPadButtons(1);
+        if (since >= 120 && buttons != nullptr) {
+#if MP_DEBUG_TALK_MAP == 2
+            mpDebugPointAt(galaxyMap()->mBackButton, "BoxButton", 1);
+            buttons[1] |= since % 30 < 4 ? KPAD_A : 0;
+            buttons[2] |= since % 30 == 0 ? KPAD_A : 0;
+#else
+            buttons[1] |= since % 30 < 4 ? KPAD_B : 0;
+            buttons[2] |= since % 30 == 0 ? KPAD_B : 0;
+#endif
+        }
+        return;
+    }
+#endif
 #ifdef MP_DEBUG_TALK_CHOOSE
     // A yes/no choice shows: the talker's pointer on the answer, their A
     // (instead of the page presses).

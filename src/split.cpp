@@ -927,7 +927,15 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     }
     copy(up, split->p2Up);
     if (fixed) {
-        ease(split->p2Forward, normal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal (the area's way)
+        f32 goal[3];
+
+        copy(goal, normal);
+        if (!cut && dot(split->p2Forward, normal) < -0.999f) {
+            // Turned the other way exactly: eased, the camera only shrank
+            // and normalised back to its old heading. Towards a side first.
+            cross(goal, up, split->p2Forward);
+        }
+        ease(split->p2Forward, goal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal (the area's way)
     } else if (split->p2Blocked >= P2_BLOCKED_FRAMES && split->p2Blocked < P2_BLOCKED_FRAMES + P2_BLOCKED_TURNS) {
         // Held close by a wall for a while: turn round player 2 until the
         // wall lets go; after a full circle the camera stays as it is. (It
@@ -1546,6 +1554,12 @@ static void splitParticleProjection(f32 m[3][4], f32 fovY, f32 aspect, f32 scale
     if (split->active && split->drawHalf >= 0) {
         squeezeToHalf(m, split->drawHalf * 0.5f);
     }
+#ifdef MP_DEBUG
+    if (mpState()->debug.stageFrames % 60 == 0) {
+        OSReport("[mp] indirect particles t=%u: drawn in half %d\n", mpState()->debug.stageFrames,
+                 split->active ? split->drawHalf : -1);
+    }
+#endif
 }
 
 kmCall(0x800C9470, splitParticleProjection);

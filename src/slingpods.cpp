@@ -14,10 +14,32 @@
  * named Wii Remote 1's pointer too: Luigi sat in the pod and could never
  * pull it (A pressed, the pod stayed in Wait). The same replacements serve
  * them.
+ *
+ * Tarantox's free pods shut (FreeInvalid) while "the player" sits in a pod
+ * or flies from one (SlingShooter::exeFree: MR::isPlayerInBind) and open
+ * again once "the player" stands (exeFreeInvalid: MR::isOnGroundPlayer).
+ * A pod's own logic runs aimed at the nearer player (aiming.cpp), so its
+ * ground check was already that player's; its bind check read player 1
+ * only: Luigi could get no pod while Mario sat in one. Both ask the nearer
+ * player now: a pod shuts while the player nearer it is in a pod or flying,
+ * and opens once the player nearer it stands.
+ *
+ * A pod lets go of its rider through "the player" (startCancelWait /
+ * endBind: MR::endBindAndPlayerJump, MR::getPlayerPos...). Tarantox tells
+ * every actor when his cutscenes start (MR::sendMsgToAllLiveActor, no hit
+ * sensor: interaction.cpp does not see it): with player 2's shot landing
+ * his last hit, player 1's pod let go of player 2's bind and forgot its
+ * rider while player 1 stayed bound to it (MarioActor's
+ * ACTMES_UPDATE_BASEMTX to the pod then wrote through a null rider). A
+ * pod's messages run with its own rider as "the player".
  */
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioHolder.hpp"
+#include "Game/Ride/SlingShooter.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 
 // The pod running now is player 2's (its logic runs as player 2).
@@ -109,3 +131,46 @@ kmCall(0x8032C868, pointerInScreen);  // SlingShooter::updateHang
 kmCall(0x8032C89C, pointerOnPlane);   // SlingShooter::updateHang
 kmCall(0x8032D3DC, isDragged);        // SlingShooter::endCommandStream
 kmCall(0x8032D3F0, endDrag);          // SlingShooter::endCommandStream
+
+// Replaces SlingShooter::exeFree's call of MR::isPlayerInBind: the player
+// the pod aims at (the nearer one, aiming.cpp).
+static bool podPlayerInBind() {
+    MpState* state = mpState();
+    MpPlayerScope saved;
+    bool bound;
+
+    if (state->aimPlayer == nullptr || state->aimPlayer != state->player2) {
+        return MR::isPlayerInBind();
+    }
+    mpEnterPlayer2(&saved);
+    bound = MR::isPlayerInBind();
+    mpLeavePlayer2(&saved);
+    return bound;
+}
+
+kmCall(0x8032B7E4, podPlayerInBind);  // SlingShooter::exeFree: MR::isPlayerInBind
+
+// Replaces SlingShooter's vtable entry for receiveOtherMsg.
+static bool podMessage(SlingShooter* pod, u32 msg, HitSensor* sender, HitSensor* receiver) {
+    MpState* state = mpState();
+    const LiveActor* rider = pod->mRider;
+    bool player1 = rider != nullptr && rider == state->player1 && state->p2Context;
+    MpPlayerScope saved;
+    bool result;
+
+    if (!player1 && (rider == nullptr || rider != state->player2 || state->p2Context)) {
+        return pod->SlingShooter::receiveOtherMsg(msg, sender, receiver);
+    }
+    mpEnterPlayer2(&saved);
+    if (player1) {
+        MR::getMarioHolder()->mActor = state->player1;
+        state->p2Context = false;
+        gIsLuigi = state->player1Luigi;
+    }
+    state->p2NoCamera = !player1;  // (binds.cpp: a bind's cameras are not for player 2)
+    result = pod->SlingShooter::receiveOtherMsg(msg, sender, receiver);
+    mpLeavePlayer2(&saved);
+    return result;
+}
+
+kmWritePointer(0x805BB884, podMessage);  // SlingShooter's vtable: receiveOtherMsg

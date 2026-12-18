@@ -335,6 +335,20 @@ struct MpDebug {
     f32 camWalkStep;                   // ... the largest move of the eye in one frame
     s32 camWalkKind;                   // ... the camera type of the area player 2 was in (-1: none)
     u32 camWalkChanged;                // ... when that last changed
+    LiveActor* fightPartnerPod;        // MP_DEBUG_BOSS_PARTNER_POD: the sling pod player 1 is held in (debug_bosses.cpp)
+    u32 pointerDropEnd;                // MP_DEBUG_POINTER_DROP: debug.frame when Wii Remote 1's pointer comes back (0: not set; debug_pointer.cpp)...
+    u8 pointerDrop;                    // ... 0 before the drop, 1 dropped, 2 back
+    u8 pointerEndStep;                 // MP_DEBUG_POINTER_END: 0 first stage, 1 warp asked, 2 next stage
+    u16 pointerOldLogs;                // screenpos.cpp: half-0 reads logged with no scene or no split
+    u8 pointerCamera;                  // debug_pointer.cpp: the scene's camera there last frame (1), not (2)
+    u8 pointerHome;                    // MP_DEBUG_POINTER_HOME: 0 before, 1 HOME menu asked, 2 closed again
+    u32 talkMapOpen;                   // MP_DEBUG_TALK_MAP: when the galaxy map opened (0: not open; debug_talk.cpp)...
+    u32 talkMapClosed;                 // ... when it closed (0: not yet)
+    u8 selectStep;                     // MP_DEBUG_SELECT: the step (debug_select.cpp): 0 wait, 1 galaxy, 2 confirm, 3 scenario, 4 stage...
+    u32 selectFrame;                   // ... when it began (selectTicks)
+    u32 selectTicks;                   // ... system frames since the debug stage was asked for (the scenario select's scene has no stage frames)
+    LiveActor* selectGalaxy;           // ... the dome's galaxy Wii Remote 2 points at
+    const LayoutActor* selectLayout;   // ... the scenario select's layout once seen
 };
 #endif
 
@@ -440,8 +454,9 @@ struct MpState {
     f32 worldShake;         // the game's own shake offset (up and down), in both halves
     bool player1Moving;     // player 1's own update runs
     f32 raceCoord[2];      // respawn.cpp: how far along a race's rail each player has come (the judge follows the one further along)
-    const void* feedLuma;  // starbits.cpp: the Hungry Luma Wii Remote 2 fed last (Wii Remote 1 feeding it clears this): its meter and guidance are player 2's
+    const void* feedLuma;  // starbits.cpp: the Hungry Luma pointed at last by a Wii Remote (feedLumaBy2: whose): its meter and guidance are that player's
     u8 feedHalf;           // ... the half of the feeder of the Luma whose meter runs (its counter is drawn there: banner.cpp)
+    bool feedLumaBy2;      // ... feedLuma was pointed at by Wii Remote 2 (false: Wii Remote 1)
 };
 
 inline MpState* mpState() {
@@ -552,6 +567,7 @@ void mpDebugBindsFrame(MpState* state);  // debug_binds.cpp (MP_DEBUG_BINDS), fr
 void mpDebugBindsInput();                // ... and after the Wii Remotes are read
 void mpDebugPointerFrame(MpState* state);  // debug_pointer.cpp (MP_DEBUG_POINTER), likewise
 void mpDebugPointerInput();
+void mpDebugPointerSceneEnd();  // ... the stage goes away (MP_DEBUG_POINTER_DROP)
 void mpDebugTalkFrame(MpState* state);  // debug_talk.cpp (MP_DEBUG_TALK), likewise
 void mpDebugTalkInput();
 void mpDebugGapsFrame(MpState* state);  // debug_gaps.cpp (MP_DEBUG_GAPS), likewise
@@ -582,6 +598,9 @@ void mpDebugTogetherInput();
 void mpDebugRowsFrame(MpState* state);  // debug_rows.cpp (MP_DEBUG_ROWS_...): checklist rows for player 2
 void mpDebugRaceFrame(MpState* state);  // debug_race.cpp (MP_DEBUG_RACE): a rail race run to its finish
 void mpDebugRaceInput();
+void mpDebugSelectFrame(MpState* state);  // debug_select.cpp (MP_DEBUG_SELECT): a dome's galaxy select and a scenario select with Wii Remote 2
+void mpDebugSelectInput();
+void mpDebugProgress();  // debug_progress.cpp (MP_DEBUG_PROGRESS): story progress set before the debug stage is asked for
 bool mpDebugFuzzPadGone();  // ... Wii Remote 2 has dropped out just now (input.cpp)
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read
 bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane

@@ -13,6 +13,7 @@
  *   t=1200  the taker is put MP_DEBUG_ROWS_FORM_UP (300) units above it
  *           (along its up) and falls onto it
  *   t=1500  the taker is put on it again (a second landing)
+ *   (MP_DEBUG_ROWS_FORM_OFF_X/_Y/_Z: put that far from its centre instead)
  * "form" lines every 10 frames t=1150-1800: the target's nerve (a pipe:
  * its ice too, dead or not), the taker's height above the target and
  * ground flag, both players' forms. Over at t=1800: "test done: form".
@@ -152,7 +153,12 @@ static void rowsForm(MpState* state) {
     TVec3f up;
     MR::calcUpVec(&up, target);
     if (t == 1200 || t == 1500) {
+#ifdef MP_DEBUG_ROWS_FORM_OFF_X
+        // (Beside it instead: MP_DEBUG_ROWS_FORM_OFF_X/_Y/_Z from its centre.)
+        mpWarpPlayer(who, target->mPosition + TVec3f(MP_DEBUG_ROWS_FORM_OFF_X, MP_DEBUG_ROWS_FORM_OFF_Y, MP_DEBUG_ROWS_FORM_OFF_Z));
+#else
         mpWarpPlayer(who, target->mPosition + up * MP_DEBUG_ROWS_FORM_UP);
+#endif
         who->getMario()->invalidateRelativePosition();
         state->landingFrames = 0;  // flyin.cpp would put player 2 back beside player 1
         OSReport("[mp] form t=%u: player %d put %d above the target\n", t, MP_DEBUG_ROWS_FORM_WHO, (int)MP_DEBUG_ROWS_FORM_UP);
@@ -162,10 +168,10 @@ static void rowsForm(MpState* state) {
         const LiveActor* ice = *reinterpret_cast< u32* >(target) == LEAK_PIPE
                                    ? *reinterpret_cast< LiveActor* const* >(reinterpret_cast< const u8* >(target) + 0x8C)
                                    : nullptr;
-        OSReport("[mp] form t=%u: target nrv %p step %ld | ice %p dead %d nrv %p | player %d h %d d %d ground %d mode %u life %u | p1 mode %u p2 mode %u\n",
+        OSReport("[mp] form t=%u: target nrv %p step %ld | ice %p dead %d nrv %p | player %d h %d d %d ground %d mode %u life %u bee wall %u | p1 mode %u p2 mode %u\n",
                  t, nerveOf(target), target->mSpine != nullptr ? target->mSpine->mStep : -1, ice,
                  ice != nullptr ? MR::isDead(ice) : -1, nerveOf(ice), MP_DEBUG_ROWS_FORM_WHO, (int)to.dot(up),
-                 (int)to.length(), who->getMovementStates()._1, who->mPlayerMode, who->mHealth, p1->mPlayerMode,
+                 (int)to.length(), who->getMovementStates()._1, who->mPlayerMode, who->mHealth, who->mBeeWallWalk, p1->mPlayerMode,
                  p2->mPlayerMode);
     }
     if (t == 1800) {

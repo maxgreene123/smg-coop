@@ -60,6 +60,7 @@ void mpDebugEnemiesInput() {
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
@@ -384,5 +385,16 @@ void mpDebugEnemiesInput() {
         }
     }
 }
+
+// PunchingKinoko::requestPunch's MR::tryRumblePadStrong(this, 0): which Wii
+// Remote the punched mushroom rumbles (channel 0 is swapped inside player
+// 2's scope, input.cpp).
+static bool logPunchRumble(const void* actor, s32 channel) {
+    OSReport("[mp] enemy t=%u punching mushroom punched: rumbles Wii Remote %ld\n", mpState()->debug.stageFrames,
+             MR::getWPad(channel)->mChannel + 1);
+    return MR::tryRumblePadStrong(actor, channel);
+}
+
+kmCall(0x80214B44, logPunchRumble);  // PunchingKinoko::requestPunch: MR::tryRumblePadStrong (debug: logged)
 #endif
 #endif

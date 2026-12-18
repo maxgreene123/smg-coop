@@ -13,7 +13,12 @@
  *   6  a fire bar hurts player 2 standing in it away from player 1
  *                                    (HellProminenceGalaxy, KoopaBattleVs1Galaxy)
  *   7  player 2's air meter shows and drains under water (HeavenlyBeachGalaxy)
- *      (-D MP_DEBUG_AREAS_BOTH: player 1 goes under water too)
+ *      (-D MP_DEBUG_AREAS_BOTH: player 1 goes under water too;
+ *      -D MP_DEBUG_AREAS_WATER=n: the stage's n-th water area, default 0.
+ *      HeavenlyBeachGalaxy's 0 is the beach pool, whose swimming camera
+ *      area puts both players' cameras above the water: no screen box; 4
+ *      the deep lake (300 1209 -10250): player 2's camera under water, his
+ *      swimming screen box in both halves)
  *   8  a spot: one player put somewhere (lava, cold water, quicksand, a
  *      black hole's reach, deep water, a 2D section...), the other where
  *      they stand or elsewhere; both players' state every 10 frames:
@@ -399,10 +404,13 @@ static void testFireBar(u32 t, MarioActor* p2) {
 
 #elif MP_DEBUG_AREAS == 7
 // 7: player 2 under water: player 2's air meter.
+#ifndef MP_DEBUG_AREAS_WATER
+#define MP_DEBUG_AREAS_WATER 0
+#endif
 static void testAirMeter(u32 t, MarioActor* p2) {
     MpAreasDebug* debug = areasDebug();
     MpHud* areas = &mpState()->hud;
-    AreaObj* water = debug->count > 0 ? static_cast< AreaObj* >(debug->objects[0]) : nullptr;
+    AreaObj* water = debug->count > MP_DEBUG_AREAS_WATER ? static_cast< AreaObj* >(debug->objects[MP_DEBUG_AREAS_WATER]) : nullptr;
     TVec3f pos;
 
     if (t == AREAS_TEST_START) {

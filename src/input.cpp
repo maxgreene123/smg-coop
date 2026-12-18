@@ -7,8 +7,12 @@
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/AudioLib/AudSpeakerWrap.hpp"
+#include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Screen/LayoutActor.hpp"
 #include "Game/Screen/LayoutManager.hpp"
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerLayout.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
@@ -193,43 +197,72 @@ static asm bool pointingTargetOriginal(register const LayoutActor*, register con
 
 typedef bool (*PanePointing)(const LayoutActor*, const char*, s32, bool, const char*);
 
-// Wii Remote 1's pointer on a layout's pane (channel 0): the menu's remotes.
-static bool menuPointing(PanePointing original, const LayoutActor* layout, const char* pane, s32 channel, bool touch,
-                         const char* strength) {
-    u32 remotes = channel == 0 ? menuRemotes() : 1 << channel;
-
-#ifdef MP_DEBUG_MENUS
-    mpState()->debug.menusLayout = layout;  // debug_menus.cpp: the menu to point at
-#endif
-    return ((remotes & 1) && original(layout, pane, 0, touch, strength)) ||
-           ((remotes & 2) && original(layout, pane, 1, touch, strength));
-}
-
 // Wii Remote 2's pointer on a pane. The game's own question says no while
 // the pointer is in one of the modes that count Wii Remote 2 out (a talk's
 // yes/no choice, the pause menu, the scenario select): then the pane is
-// asked itself, so that player 2 can answer the yes/no of their own talk.
-static bool pointingPane2(const LayoutActor* layout, const char* pane, s32, bool touch, const char* strength) {
-    if (pointingPaneOriginal(layout, pane, 1, touch, strength)) {
+// asked itself, so that player 2 can answer the yes/no of their own talk and
+// pick a scenario's star.
+static bool pointing2(PanePointing original, const LayoutActor* layout, const char* pane, bool touch,
+                      const char* strength) {
+    if (original(layout, pane, 1, touch, strength)) {
         return true;
     }
     return mpPadConnected(1) && MR::isStarPointerInScreen(1) &&
            layout->getLayoutManager()->isPointing(pane, MR::getStarPointerScreenPositionOrEdge(1));
 }
 
-static bool pointingPane(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
+// Wii Remote 1's pointer on a layout's pane (channel 0): the menu's remotes.
+static bool menuPointing(PanePointing original, const LayoutActor* layout, const char* pane, s32 channel, bool touch,
+                         const char* strength) {
     u32 remotes = channel == 0 ? menuRemotes() : 1 << channel;
 
-#ifdef MP_DEBUG_MENUS
+#if defined(MP_DEBUG_MENUS) || defined(MP_DEBUG_SELECT)
     mpState()->debug.menusLayout = layout;  // debug_menus.cpp: the menu to point at
 #endif
-    return ((remotes & 1) && pointingPaneOriginal(layout, pane, 0, touch, strength)) ||
-           ((remotes & 2) && pointingPane2(layout, pane, 1, touch, strength));
+    return ((remotes & 1) && original(layout, pane, 0, touch, strength)) ||
+           ((remotes & 2) && pointing2(original, layout, pane, touch, strength));
+}
+
+static bool pointingPane(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
+    return menuPointing(pointingPaneOriginal, layout, pane, channel, touch, strength);
 }
 
 static bool pointingTarget(const LayoutActor* layout, const char* pane, s32 channel, bool touch, const char* strength) {
     return menuPointing(pointingTargetOriginal, layout, pane, channel, touch, strength);
 }
+
+// A dome's galaxy select (SphereSelector) asks whether Wii Remote 1's
+// pointer is on a galaxy, its back button or the globe
+// (MR::isStarPointerPointing1PWithoutCheckZ): the menu's remotes' pointers.
+// Wii Remote 2's pointer counts as invalid there (the dome has no player 2):
+// its position is put to the game's own hit check for that question
+// (checkPointingWithoutCheckZ). (Turning the globe by holding A stays Wii
+// Remote 1's.)
+typedef bool (*PointingCheck)(u32* info, const TVec3f& world, const TVec2f& screen, f32 depth, f32 radius);
+
+static bool spherePointing(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
+    u32 remotes = menuRemotes();
+    StarPointerDirector* director;
+    StarPointerController* controller;
+    u32 info[3];
+
+    if ((remotes & 1) && MR::isStarPointerPointing1PWithoutCheckZ(actor, strength, touch, noShoot)) {
+        return true;
+    }
+    if (!(remotes & 2) || !MR::isStarPointerInScreen(1)) {
+        return false;
+    }
+    director = StarPointerFunction::getStarPointerDirector();
+    controller = &director->mControllers[1];
+    info[0] = reinterpret_cast< u32 >(actor->mStarPointerTarget);  // StarPointerTargetInfo(target, null, null)
+    info[1] = 0;
+    info[2] = 0;
+    return reinterpret_cast< PointingCheck >(0x803FA478)(info, controller->mWorldPos, controller->mPastInfo.mPos,
+                                                       controller->mPastInfo.mViewDistZ,
+                                                       director->getStarPointerLayout(1)->getRadius());
+}
+
+kmCall(0x8019CAC0, spherePointing);  // SphereSelectorFunction::tryRegisterPointingTarget's MR::isStarPointerPointing1PWithoutCheckZ
 
 // A on the menu's remotes (menus run outside player 2's update: not swapped).
 static bool menuDecide() {
@@ -249,6 +282,25 @@ static bool menuDecideA(s32) {
     return menuDecide();
 }
 
+// B on the menu's remotes: a menu's "back" (the galaxy map player 2 opened
+// with the map Luma could only be left with Wii Remote 1's B).
+static bool menuCancel() {
+    u32 remotes = menuRemotes();
+    u32 pressed = 0;
+
+    if (remotes & 1) {
+        pressed = mpPadTrigger(0);
+    }
+    if (remotes & 2) {
+        pressed |= mpPadTrigger(1);
+    }
+    return (pressed & KPAD_B) != 0;
+}
+
+static bool menuCancelB(s32) {
+    return menuCancel();
+}
+
 kmBranch(0x803FA9EC, pointingPane);    // MR::isStarPointerPointingPane: buttons (pause menu, yes/no), galaxy map icons
 kmBranch(0x803FABD4, pointingTarget);  // MR::isStarPointerPointingTarget: the scenario select's stars
 kmBranch(0x803D2B6C, menuDecide);      // MR::testDPDMenuPadDecideTrigger: a pointed button's A
@@ -256,3 +308,7 @@ kmCall(0x8035A6F0, menuDecideA);       // GalaxyMap::tryFocusIn's MR::testCorePa
 kmCall(0x8035C5D8, menuDecideA);       // GalaxyMapController::tryChangeMode's MR::testCorePadTriggerA(0)
 kmCall(0x8035C73C, menuDecideA);       // GalaxyMapController::tryDisplayAndKeyWait's MR::testCorePadTriggerA(0)
 kmCall(0x8035DBCC, menuDecideA);       // GalaxyMapGalaxyDetail::exeDisplay's MR::testCorePadTriggerA(0)
+kmCall(0x8035C50C, menuCancel);        // GalaxyMapController::tryPushBackButton's MR::testSystemTriggerB(): leave the map
+kmCall(0x8037DD00, menuCancelB);       // ScenarioSelectLayout::tryCancel's MR::testCorePadTriggerB(0): back from the scenario select
+kmCall(0x801ACDFC, menuCancelB);       // AstroDomeGalaxySelector::exeGalaxySelect's MR::testCorePadTriggerB(0): leave the dome's galaxy select
+kmCall(0x80357C74, menuCancelB);       // GalaxyConfirmLayout::exeSelecting's MR::testCorePadTriggerB(0): the dome's "go to this galaxy?" back

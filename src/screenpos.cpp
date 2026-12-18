@@ -36,6 +36,10 @@
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <mem.h>
+#ifdef MP_DEBUG
+#include "Game/Scene/SceneObjHolder.hpp"
+#include <revolution/os.h>
+#endif
 
 // The horizontal span of a camera's picture on screen (screen units): the
 // whole screen, or its half with split screen.
@@ -268,9 +272,26 @@ static void movePointer(StarPointerController* controller, const f32* projection
         }
         state->pointer2Half = now;
     }
+#ifdef MP_DEBUG
+    // Debug: a half-0 depth taken with no scene (no CameraContext) or no
+    // split: the view path would read the camera of a stage that is gone.
+    if (half == 0 && controller->mInfo.mDrawReady && state->debug.pointerOldLogs < 40 &&
+        (!split->active || !MR::isExistSceneObj(SceneObj_CameraContext))) {
+        state->debug.pointerOldLogs++;
+        OSReport("[mp] pointer half 0 read at frame %u: Wii Remote %d, read half %d, draw ready %d, p2ViewSet %d, split %d, "
+                 "camera %d\n",
+                 state->debug.frame, controller->mPadChannel + 1, half, controller->mInfo.mDrawReady, split->p2ViewSet,
+                 split->active, MR::isExistSceneObj(SceneObj_CameraContext));
+    }
+#endif
+#ifdef MP_DEBUG_POINTER_OLD
+    // Debug: the code before the fix (A/B only).
+    if (half < 0 || !controller->mInfo.mDrawReady) {
+#else
     // (Half 0 outside player 2's scope takes the CameraContext's view: only
     // while the split runs, so with a scene and its camera.)
     if (half < 0 || !controller->mInfo.mDrawReady || (half == 0 && !split->p2ViewSet && !split->active)) {
+#endif
         controller->movement(projection, viewport);
         return;
     }

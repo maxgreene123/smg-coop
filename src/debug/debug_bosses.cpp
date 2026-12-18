@@ -497,6 +497,53 @@ static void slingPod(MpState* state) {
         debug->fightPodPhase = 0;
     }
 }
+
+#ifdef MP_DEBUG_BOSS_PARTNER_POD
+// MP_DEBUG_BOSS_PARTNER_POD: player 1 sits in a sling pod of their own all
+// fight long (the free pod nearest them, held at its bind sensor until it
+// holds them; again after a hit throws them out), never pulled. Every 120
+// frames: whether player 1 sits in it and how many pods are Free and
+// FreeInvalid (all pods went FreeInvalid while player 1 sat in one:
+// SlingShooter::exeFree asked only player 1).
+static void partnerPod(MpState* state) {
+    MpDebug* debug = &state->debug;
+    MarioActor* player1 = state->player1;
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+    LiveActor* pod = debug->fightPartnerPod;
+    s32 counts[2] = { 0, 0 };
+    f32 best = 0.0f;
+
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        LiveActor* actor = group->getActor(i);
+        u32 nerve;
+        if (*reinterpret_cast< u32* >(actor) != SLING_POD_VTABLE || MR::isDead(actor)) {
+            continue;
+        }
+        nerve = reinterpret_cast< u32 >(actor->mSpine->mCurrNerve);
+        if (nerve == SLING_NRV_FREE || nerve == SLING_NRV_FREE + 4) {
+            counts[nerve - SLING_NRV_FREE >> 2]++;
+        }
+        if (debug->fightPartnerPod == nullptr && nerve == SLING_NRV_FREE && actor != debug->fightPod &&
+            (pod == nullptr || actor->mPosition.squared(player1->mPosition) < best)) {
+            pod = actor;
+            best = actor->mPosition.squared(player1->mPosition);
+        }
+    }
+    if (debug->stageFrames % 120 == 0) {
+        OSReport("[mp] fight t=%u partner pod %p nrv %p | p1 bound %d | pods free %d, shut %d\n", debug->stageFrames, pod,
+                 pod != nullptr ? pod->mSpine->mCurrNerve : nullptr, player1->_934, counts[0], counts[1]);
+    }
+    if (pod == nullptr || MR::isDemoActive() || state->player1Parked || player1->mHealth == 0) {
+        return;
+    }
+    debug->fightPartnerPod = pod;
+    if (!player1->_934 && pod->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SLING_NRV_FREE)) {
+        HitSensor* bind = pod->getSensor("bind");
+        mpWarpPlayer(player1, bind != nullptr ? bind->mPosition : pod->mPosition);
+        player1->getMario()->invalidateRelativePosition();
+    }
+}
+#endif
 #endif
 
 #ifdef MP_DEBUG_BOSS_LURE
@@ -1751,6 +1798,7 @@ void mpDebugBossesFrame(MpState* state) {
         debug->fightTarget = nullptr;
         debug->fightPod = nullptr;
         debug->fightStarSeen = nullptr;
+        debug->fightPartnerPod = nullptr;
     }
     if (state->player2 == nullptr) {
         // The scene after the star-get (no player 2: the dome, the
@@ -1819,6 +1867,11 @@ void mpDebugBossesFrame(MpState* state) {
     }
 #else
 #ifdef MP_DEBUG_BOSS_TARANTOX
+#ifdef MP_DEBUG_BOSS_PARTNER_POD
+    if (!debug->fightStarGet && debug->stageFrames >= debug->bossFrame + MP_DEBUG_BOSS_START) {
+        partnerPod(state);
+    }
+#endif
     if (debug->fightPodPhase != 0 && debug->fightPod != nullptr) {
         slingPod(state);  // (a sling pod shot under way)
         return;

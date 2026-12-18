@@ -69,6 +69,9 @@
 // The cutscene NPC conversations run as (TalkDirector::prepTalk,
 // MR::startTalkingSequence). Shift-JIS, like the game's.
 #define TALK_DEMO_NAME "会話"
+// The explanation window's cutscene (InformationObserver::entry: a first
+// transformation, 1-up, Life Mushroom...).
+#define EXPLANATION_DEMO_NAME "初出表示"
 
 // Player 1 is in the game's own miss (no respawn at the partner): the stage
 // is about to restart.
@@ -105,14 +108,17 @@ static bool isPlayer2Cutscene(const NameObj* starter) {
 }
 
 // A running cutscene player 2 sits out: not a conversation, not started by
-// a player.
+// a player, not an explanation window. The explanation window only holds
+// the stage still under a text box (no camera, nothing moves): a player 2
+// held with it keeps their place and ride (parked, a player 2 ahead on a
+// manta ray lost the ray and came back beside player 1).
 static bool isSitOutCutscene() {
     const NameObj* starter = cutsceneStarter();
 
     if (starter == nullptr || isPlayer2Cutscene(starter) || starter == MR::getMarioHolder()->getMarioActor()) {
         return false;
     }
-    return !MR::isDemoActive(TALK_DEMO_NAME);
+    return !MR::isDemoActive(TALK_DEMO_NAME) && !MR::isDemoActive(EXPLANATION_DEMO_NAME);
 }
 
 // Replaces InformationObserver::entry's MR::requestStartDemoWithoutCinemaFrame

@@ -50,6 +50,7 @@
 #include "Game/Ride/Tamakoro.hpp"
 #include "Game/Ride/TamakoroTutorial.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/System/GameSystemFunction.hpp"
 #include "Game/Util/ActorMovementUtil.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
@@ -405,8 +406,9 @@ void mpRidesFrame() {
     // Not while the stage loads (player 1 is placed first; the loader
     // thread still places the rest, the map's collision with it: the ground
     // probe and the actor list changes below raced it) or after its end was
-    // asked for (MR::isInitializeStateEnd is false from then on).
-    if (player1 == nullptr || !MR::isInitializeStateEnd()) {
+    // asked for (MR::isInitializeStateEnd is false from then on), nor while
+    // a reset runs (that leaves the state at its end until the stage goes).
+    if (player1 == nullptr || !MR::isInitializeStateEnd() || GameSystemFunction::isResetProcessing()) {
         return;
     }
     if (state->ray[1] != nullptr) {

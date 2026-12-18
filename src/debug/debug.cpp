@@ -154,6 +154,11 @@
  *   MP_DEBUG_LUIGI_SAVE
  *       the save is Luigi's (MR::isPlayerLuigi answers yes): player 1 plays
  *       Luigi, player 2 Mario
+ *   MP_DEBUG_PROGRESS=N (goes with any test)
+ *       debug_progress.cpp: N Power Stars (0: enough to open MP_DEBUG_STAGE)
+ *       taken in the game's data in memory before the stage is asked for,
+ *       with the galaxies and story they open; no save file is written.
+ *       MP_DEBUG_SCENARIO=-1 lets the game pick the Observatory's scenario
  *   MP_DEBUG_NEWGAME (MP_DEBUG_STAGE must be set, its value is not used)
  *       the stage is asked for as the file select does it after loading a
  *       file (MR::requestChangeStageInGameAfterLoadingGameData): with no
@@ -1251,6 +1256,7 @@ void mpDebugSceneEnd() {
     debug->fightStep = 0;
     debug->fightStepFrame = 0;
     debug->powerupTarget = nullptr;
+    mpDebugPointerSceneEnd();  // debug_pointer.cpp (MP_DEBUG_POINTER_DROP)
 }
 
 void mpDebugFrame() {
@@ -1265,6 +1271,9 @@ void mpDebugFrame() {
         OSReport("[mp] debug: loading %s scenario %d (%u frames after the title screen's set-up)\n", TO_STRING(MP_DEBUG_STAGE),
                  MP_DEBUG_SCENARIO, state->debug.frame - state->debug.titleFrame);
         state->debug.titleFrame = STAGE_ASKED;
+#ifdef MP_DEBUG_PROGRESS
+        mpDebugProgress();  // debug_progress.cpp: story progress in the game's data in memory (no save file)
+#endif
 #ifdef MP_DEBUG_NO_TUTORIAL
         // As on a save that has seen them: no Star Ball or manta ray
         // tutorial (the ball waits to be ridden, the ray straight away).
@@ -1277,6 +1286,8 @@ void mpDebugFrame() {
 #endif
 #ifdef MP_DEBUG_NEWGAME
         MR::requestChangeStageInGameAfterLoadingGameData();
+#elif defined(MP_DEBUG_SELECT) && MP_DEBUG_SELECT == 2
+        MR::requestStartScenarioSelect(TO_STRING(MP_DEBUG_STAGE));  // debug_select.cpp: the galaxy's scenario select
 #else
         MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), MP_DEBUG_SCENARIO);
 #endif
@@ -1291,6 +1302,7 @@ void mpDebugFrame() {
     mpDebugTogetherFrame(state);  // debug_together.cpp (MP_DEBUG_TOGETHER)
     mpDebugRowsFrame(state);  // debug_rows.cpp (MP_DEBUG_ROWS_...)
     mpDebugRaceFrame(state);  // debug_race.cpp (MP_DEBUG_RACE)
+    mpDebugSelectFrame(state);  // debug_select.cpp (MP_DEBUG_SELECT)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1478,6 +1490,7 @@ static void debugInput() {
     mpDebugRidesInput();  // debug_rides.cpp (MP_DEBUG_RIDES)
     mpDebugTogetherInput();  // debug_together.cpp (MP_DEBUG_TOGETHER)
     mpDebugRaceInput();  // debug_race.cpp (MP_DEBUG_RACE)
+    mpDebugSelectInput();  // debug_select.cpp (MP_DEBUG_SELECT)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

@@ -10,7 +10,10 @@
  * Logs: "race t=N: nerve X rank R of N, time T" on every change of the
  * race's nerve (Wait 0x806a0238, ... Count 54, Race 58, Demo 5c, Goal 60,
  * Rank 64, PstWipeOut 68, PstWipeWait 6c, PstWipeIn 70); every 60 frames of
- * the race "race t=N: player W at D of L along the rail, rank R".
+ * the race "race t=N: player W at D of L along the rail, rank R | judge at
+ * J, p2 parked P". With MP_DEBUG_PAD2_GONE=2120 (p-race2-gone): player 2,
+ * far ahead, is parked for two seconds; the judge goes back to player 1's
+ * place meanwhile (J small, P 1), then follows player 2 to the goal again.
  * Pass: Race, then Demo and Goal with rank 1 (the runner came first:
  * respawn.cpp makes the judge follow the player further along), Rank and
  * the three wipes back to Wait; then the host's talk about the result, its
@@ -244,8 +247,8 @@ void mpDebugRaceFrame(MpState* state) {
     length = MR::getRailTotalLength(rail);
     coord = MR::calcNearestRailCoord(rail, runner->mPosition);
     if (debug->raceFrames % 60 == 0) {
-        OSReport("[mp] race t=%u: player %d at %d of %d along the rail, rank %lu\n", t, MP_DEBUG_RACE, (int)coord, (int)length,
-                 race->mRank);
+        OSReport("[mp] race t=%u: player %d at %d of %d along the rail, rank %lu | judge at %d, p2 parked %d\n", t, MP_DEBUG_RACE,
+                 (int)coord, (int)length, race->mRank, (int)race->mPlayerRacer->mRailCoord, state->player2Parked);
     }
     if (debug->raceFrames < 60 || debug->raceFrames % 10 != 0 || runner->_934) {
         return;

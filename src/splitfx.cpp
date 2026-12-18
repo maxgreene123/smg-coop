@@ -265,6 +265,13 @@ static void captureScreenBox(const MarioActor* actor) {
         box->mScreenBoxPos.x = left;
         box->mScreenBoxSize.x = right > left ? right - left : 0.0f;  // under 1: no copy, no blend
     }
+#ifdef MP_DEBUG
+    if (mpState()->debug.stageFrames % 30 == 0) {
+        OSReport("[mp] screen box t=%u: player %d's, half %d, x %d w %d y %d h %d\n", mpState()->debug.stageFrames,
+                 actor == mpState()->player2 ? 2 : 1, split->active ? split->drawHalf : -1, (int)box->mScreenBoxPos.x,
+                 (int)box->mScreenBoxSize.x, (int)box->mScreenBoxPos.y, (int)box->mScreenBoxSize.y);
+    }
+#endif
     actor->captureScreenBox();
 }
 

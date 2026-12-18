@@ -397,7 +397,10 @@ kmBranch(0x8029E8EC, movement);
 static bool otherTurnsPages() {
     const MpState* state = mpState();
 
-    return state->player2 != nullptr && state->player2Parked && !state->talkPlayer2;
+    // (Only while player 2 plays: switched off, Wii Remote 2 is a co-star's
+    // pointer, and its A is not player 1's.)
+    return state->player2 != nullptr && state->player2Parked && !state->talkPlayer2 && state->settings.player2 &&
+           mpPadConnected(1);
 }
 
 // Replaces TalkStateEvent::talk's calls of MR::testCorePadButtonA(0)...

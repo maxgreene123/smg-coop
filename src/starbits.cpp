@@ -260,10 +260,9 @@ static bool lumaPointed(const LiveActor* luma, bool player1Points, bool eating) 
     MpState* state = mpState();
 
     state->feedPlayer2 = !player1Points && mpActivePlayer2() != nullptr && pointer2OnLuma(luma, eating);
-    if (state->feedPlayer2) {
+    if (state->feedPlayer2 || player1Points) {
         state->feedLuma = luma;
-    } else if (player1Points && state->feedLuma == luma) {
-        state->feedLuma = nullptr;
+        state->feedLumaBy2 = state->feedPlayer2;
     }
     return player1Points || state->feedPlayer2;
 }
@@ -329,8 +328,9 @@ kmCall(0x80290290, rumbleFeeder);  // TicoFat::shootStarPiece
 kmCall(0x80290328, rumbleFeeder);  // TicoFat::receiveStarPiece
 kmCall(0x80291BC8, rumbleFeeder);  // TicoGalaxy::shootStarPiece
 
-// Player 2 is the Luma's feeder: Wii Remote 2 fed it last, or player 2
-// alone is near it (talk.cpp lets either player near start its feeding).
+// Player 2 is the Luma's feeder: Wii Remote 2 pointed at it last, or (no
+// Wii Remote has pointed at it yet) player 2 alone is near it (talk.cpp
+// lets either player near start its feeding).
 static bool fedByPlayer2(const TicoFat* luma) {
     MpPlayerScope saved;
     bool near2;
@@ -339,7 +339,7 @@ static bool fedByPlayer2(const TicoFat* luma) {
         return false;
     }
     if (mpState()->feedLuma == luma) {
-        return true;
+        return mpState()->feedLumaBy2;
     }
     if (luma->_16C->isNearPlayer(-1.0f)) {
         return false;

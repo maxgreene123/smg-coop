@@ -200,6 +200,9 @@ static asm bool updateRacerOriginal(register LiveActor*, register const void*) {
 // the judge does). The penguins' course is a ring: a player waiting at its
 // start line is also at the rail's end, and read as "further along" there
 // they held the judge, so the other player's finish never counted.
+// (The feet, not the judge's body centre (MR::getPlayerCenterPos): with the
+// centre the scripted finish of p-race1 never counted: the centre at the
+// rail's end is nearest a place 1000 before it.)
 static void followRacer(f32* coord, const LiveActor* racer, const MarioActor* player) {
     f32 now = MR::calcNearestRailCoord(racer, player->mPosition);
     f32 step = now - *coord;
@@ -216,6 +219,9 @@ static bool updateRacer(LiveActor* racer, const void* manager) {
     MpPlayerScope saved;
     bool goal;
 
+    if (state->player1 == nullptr) {
+        return updateRacerOriginal(racer, manager);  // no player 2 made this stage (MP_DIAG's start without one)
+    }
     if (static_cast< const LiveActor* >(manager)->mSpine->mStep == 0) {
         // The race starts: both where the judge starts.
         state->raceCoord[0] = judge->mRailCoord;
@@ -223,6 +229,12 @@ static bool updateRacer(LiveActor* racer, const void* manager) {
     }
     followRacer(&state->raceCoord[0], racer, state->player1);
     if (player2 == nullptr) {
+        // Player 2 gone (parked, Wii Remote 2 away) while the judge followed
+        // them: back to player 1's place (the judge's step limit would keep
+        // player 2's). Never ahead (one player all along): the judge's own.
+        if (state->raceCoord[1] > state->raceCoord[0]) {
+            judge->mRailCoord = state->raceCoord[0];
+        }
         state->raceCoord[1] = state->raceCoord[0];
         return updateRacerOriginal(racer, manager);
     }
@@ -333,6 +345,9 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
         pos += up * RESPAWN_HEIGHT;
     }
     mpWarpPlayer(actor, pos);
+    // In a race: as far along the rail as the partner (followRacer's step
+    // limit would keep the place they went down at for ever).
+    state->raceCoord[index] = state->raceCoord[other];
 }
 
 // The game holds every cutscene back while the player "confronts death"

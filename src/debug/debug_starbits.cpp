@@ -49,6 +49,10 @@
  * guidance's parts shown (frame 1, frame 2, text) and the half it was drawn
  * in (-1: whole screen), the meter (alive, the Wii Remote it follows) and
  * the half its counter was drawn in.
+ * MP_DEBUG_STARBITS_FEED_P1_AWAY=d (with _WHO=1): player 2 is held 200 from
+ * the Luma (near it), player 1 d away (not near): Wii Remote 1 feeds, and
+ * the meter is still player 1's (`feed t=1300: player 1 near 0, player 2
+ * near 1`, then `meter 1 follows Wii Remote 1`).
  * MP_DEBUG_STARBITS_FEED_OFF=t: from t on the feeding Wii Remote's pointer
  * is off the screen (its "point at the screen" guidance shows).
  */
@@ -68,6 +72,7 @@ void mpDebugStarbitsInput() {
 #include "Game/MapObj/StarPiece.hpp"
 #include "Game/MapObj/StarPieceDirector.hpp"
 #include "Game/LiveActor/Spine.hpp"
+#include "Game/NPC/TalkMessageCtrl.hpp"
 #include "Game/NPC/TicoFat.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/StarPointerController.hpp"
@@ -236,10 +241,28 @@ static void feedFrame(MpState* state) {
         forward = up;  // (not used below)
     }
     spot = luma->mPosition;
+#ifdef MP_DEBUG_STARBITS_FEED_P1_AWAY
+    spot -= side * 200.0f;  // player 2 near the Luma, player 1 away from it
+#else
     spot -= side * 300.0f;
+#endif
     mpWarpPlayer(p2, spot);
     spot = luma->mPosition;
+#ifdef MP_DEBUG_STARBITS_FEED_P1_AWAY
+    spot += side * MP_DEBUG_STARBITS_FEED_P1_AWAY;
+    if (t == 1300) {
+        MpPlayerScope saved;
+        bool near1 = luma->_16C->isNearPlayer(-1.0f);
+        bool near2;
+
+        mpEnterPlayer2(&saved);
+        near2 = luma->_16C->isNearPlayer(-1.0f);
+        mpLeavePlayer2(&saved);
+        OSReport("[mp] feed t=1300: player 1 near %d, player 2 near %d\n", near1, near2);
+    }
+#else
     spot += side * 200.0f;
+#endif
 #ifdef MP_DEBUG_STARBITS_FEED_HIDE
     // Player 1's body between player 2's camera and the Luma instead: this
     // far before the Luma on the line from that camera (the pointer then

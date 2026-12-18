@@ -4,6 +4,16 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 11 (2026-12-18): builders in sandboxes, two outside reviews
+
+How it was run: the main session only planned, briefed, merged and tested; ten Opus 5.5 builders each took one row of `WIP.md` in a sandbox of their own, and Codex (gpt-6.3-astra, read-only) read for causes and reviewed. What that showed:
+
+- **A second model reading cold finds what the first stopped seeing.** Codex's read of Matter Splatter's dark half (WIP 65, a day's worth of ruled-out light and clip theories) named the cause in one pass: Luigi's camera stood on the wrong side of the 2D plane and looked at the room's rear wall. Its review of the release code found a null read at a stage's end that five earlier reads had passed over (`movePointer` asking the scene's camera with no scene), and its review of the day's changes found seven more faults, one of them a null read in a diagnostic start.
+- **A review's finding is a claim.** Its strongest candidate for the Wii's black screen (Mario's lighting display list rewritten while the GPU may still read it) is real as a race and harmless by layout: 32 bytes without fog, 64 with, and the cut falls on a command's edge both ways. Worked out by hand before any change; nothing was changed.
+- **Tests written on a camera assumption break when the camera is fixed.** Three tests passed only because Luigi's camera was in the wrong place (under water by chance; on the far side of a wall). Each was checked against player 1 doing the same before the test, not the mod, was changed.
+- **Dolphin plays on through what a Wii dies of.** Both crash fixes of the day (the pointer's depth after a stage's end; a sling pod forgetting its rider) showed in Dolphin only as `Invalid read`/`write` lines, and the first only on the interpreter with the MMU on. A count of those lines stays part of every judge.
+- **A game's state can be built without a save.** `MP_DEBUG_PROGRESS` takes Power Stars in the game's own order in the in-memory save data, which opened the Comet Observatory, its domes and its characters to scripted tests for the first time.
+
 ## Session 10 (2026-12-12): what Mario can do and Luigi could not
 
 The user asked for the project to be completed as far as it goes: everything that works for Mario also for Luigi, polished. What was found on the way:

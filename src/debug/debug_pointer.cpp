@@ -49,14 +49,157 @@ static void watchPointers(MpState* state) {
 #endif
 
 #ifndef MP_DEBUG_POINTER
+/* Wii Remote 1's pointer at a stage's end (row 57; screenpos.cpp's
+ * movePointer, player2.cpp's forgetPlayer2). The depth under a pointer read
+ * after the left half (half 0) is turned into a world position through the
+ * CameraContext's view: with no scene that is a read through null.
+ *   MP_DEBUG_POINTER_LEFT (goes with any test): while the split runs, Wii
+ *       Remote 1's pointer is held in the middle of the left half.
+ *   MP_DEBUG_POINTER_END=N: the same in the stage asked for; at t=N the
+ *       stage is left for itself (as the pause menu's Warp row leaves one);
+ *       "test done: pointer end" at t=300 of the next stage.
+ *   MP_DEBUG_POINTER_DROP=N (with either): from the first t >= N with the
+ *       pointer's depth last read after the left half, the pointer's update
+ *       sees Wii Remote 1 as gone (StarPointerDirector::update skips it),
+ *       until MP_DEBUG_POINTER_BACK frames (default 10) after the stage end
+ *       (0: on the first frame after it with no scene camera).
+ *   MP_DEBUG_POINTER_OLD: the code before the fix (A/B only).
+ * screenpos.cpp logs "pointer half 0 read" when such a read is taken with no
+ * split or no camera. Fail: an "Invalid read" line or a crash screen.
+ */
+#if defined(MP_DEBUG_POINTER_LEFT) || defined(MP_DEBUG_POINTER_END) || defined(MP_DEBUG_POINTER_DROP)
+#include "Game/Screen/StarPointerController.hpp"
+#include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Util/GamePadUtil.hpp"
+#include "Game/Util/ScreenUtil.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/SequenceUtil.hpp"
+#include <revolution/os.h>
+#define POINTER_HOLD
+#define STRINGIFY(x) #x
+#define TO_STRING(x) STRINGIFY(x)
+#endif
+
+#ifndef MP_DEBUG_POINTER_BACK
+#define MP_DEBUG_POINTER_BACK 10
+#endif
+
 void mpDebugPointerFrame(MpState* state) {
 #ifdef MP_DEBUG_POINTER_WATCH
     watchPointers(state);
 #endif
+#ifdef POINTER_HOLD
+    MpDebug* debug = &state->debug;
+    u32 t = debug->stageFrames;
+
+#ifdef MP_DEBUG_POINTER_DROP
+    if (debug->pointerDrop == 0 && t >= MP_DEBUG_POINTER_DROP && state->pointerReadHalf[0] == 0) {
+        debug->pointerDrop = 1;
+        OSReport("[mp] pointer drop t=%u: Wii Remote 1's pointer gone (split %d, read half %d, draw ready %d)\n", t,
+                 state->split.active, state->pointerReadHalf[0],
+                 StarPointerFunction::getStarPointerDirector()->mControllers[0].mInfo.mDrawReady);
+    }
+#endif
+#ifdef MP_DEBUG_POINTER_END
+    if (debug->pointerEndStep == 0 && t >= MP_DEBUG_POINTER_END && mpDebugSceneRuns()) {
+        debug->pointerEndStep = 1;
+        OSReport("[mp] pointer end t=%u: leaving the stage (split %d, Wii Remote 1 in half %d, read half %d)\n", t,
+                 state->split.active, mpPointerHalf(0), state->pointerReadHalf[0]);
+        MR::requestChangeStageInGameMoving(TO_STRING(MP_DEBUG_STAGE), 1);
+    } else if (debug->pointerEndStep == 1 && t == 300) {
+        debug->pointerEndStep = 2;
+        mpDebugTestDone("pointer end");
+    }
+#endif
+#endif
 }
 
+#ifdef POINTER_HOLD
+void mpDebugPointerInput() {
+    MpState* state = mpState();
+    MpDebug* debug = &state->debug;
+    StarPointerController* controller;
+    u8 camera = MR::isExistSceneObj(SceneObj_CameraContext) ? 1 : 2;
+
+    // When the scene's camera goes and comes back (the window in which a
+    // half-0 read has no camera to go through).
+    if (camera != debug->pointerCamera) {
+        debug->pointerCamera = camera;
+        OSReport("[mp] pointer: scene camera %s at frame %u (read half %d %d, draw ready %d)\n",
+                 camera == 1 ? "there" : "gone", debug->frame, state->pointerReadHalf[0], state->pointerReadHalf[1],
+                 StarPointerFunction::getStarPointerDirector()->mControllers[0].mInfo.mDrawReady);
+    }
+#ifdef MP_DEBUG_POINTER_HOME
+    // MP_DEBUG_POINTER_HOME (with MP_DEBUG_POINTER_END): Wii Remote 1's
+    // HOME the frame after the stage was left (the HOME menu over its
+    // fade-out), again on the first frame with no scene camera after the
+    // stage end (closes it while the next stage loads).
+    if (debug->pointerHome == 0 && debug->pointerEndStep == 1) {
+        debug->pointerHome = 1;
+        mpPadButtons(0)[1] |= 0x8000;  // KPAD HOME, held and pressed
+        mpPadButtons(0)[2] |= 0x8000;
+        OSReport("[mp] pointer home: HOME at frame %u\n", debug->frame);
+    } else if (debug->pointerHome == 1 && debug->pointerDropEnd != 0 && camera == 2) {
+        debug->pointerHome = 2;
+        mpPadButtons(0)[1] |= 0x8000;
+        mpPadButtons(0)[2] |= 0x8000;
+        OSReport("[mp] pointer home: HOME again at frame %u (HOME menu pointer mode %d)\n", debug->frame,
+                 MR::isStarPointerModeHomeButton());
+    }
+#endif
+    if (state->player2 == nullptr || !state->split.active) {
+        return;
+    }
+    controller = &StarPointerFunction::getStarPointerDirector()->mControllers[0];
+    controller->mInfo.mPos.x = MR::getScreenWidth() * 0.25f;
+    controller->mInfo.mPos.y = MR::getScreenHeight() * 0.5f;
+    controller->mInfo.mInScreen = true;
+}
+#else
 void mpDebugPointerInput() {
 }
+#endif
+
+void mpDebugPointerSceneEnd() {
+#if defined(MP_DEBUG_POINTER_DROP) || defined(MP_DEBUG_POINTER_HOME)
+    MpDebug* debug = &mpState()->debug;
+
+    if ((debug->pointerDrop == 1 || debug->pointerHome == 1) && debug->pointerDropEnd == 0) {
+        debug->pointerDropEnd = debug->frame + MP_DEBUG_POINTER_BACK;
+    }
+#endif
+}
+
+#ifdef MP_DEBUG_POINTER_DROP
+// Replaces StarPointerDirector::update's call to MR::isConnectedWPad (the
+// pointer's update for that Wii Remote): Wii Remote 1 gone (debug).
+static bool directorPadConnected(s32 channel) {
+    MpState* state = mpState();
+    MpDebug* debug = &state->debug;
+
+    if (channel == 0 && debug->pointerDrop == 1) {
+#if MP_DEBUG_POINTER_BACK == 0
+        // (0: back on the first frame with no camera, if the stage has ended.)
+        if (debug->pointerDropEnd == 0 || MR::isExistSceneObj(SceneObj_CameraContext)) {
+            return false;
+        }
+#else
+        if (debug->pointerDropEnd == 0 || debug->frame < debug->pointerDropEnd) {
+            return false;
+        }
+#endif
+        debug->pointerDrop = 2;
+        OSReport("[mp] pointer drop: Wii Remote 1's pointer back at frame %u (read half %d, draw ready %d, camera %d)\n",
+                 debug->frame, state->pointerReadHalf[0],
+                 StarPointerFunction::getStarPointerDirector()->mControllers[0].mInfo.mDrawReady,
+                 MR::isExistSceneObj(SceneObj_CameraContext));
+    }
+    return MR::isConnectedWPad(channel);
+}
+
+kmCall(0x803856A0, directorPadConnected);  // StarPointerDirector::update's call to MR::isConnectedWPad
+#endif
 #else
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Screen/StarPointerController.hpp"
@@ -116,6 +259,9 @@ void mpDebugPointerInput() {
     controller->mInfo.mPos.x = debug->pointerAim[0];
     controller->mInfo.mPos.y = debug->pointerAim[1];
     controller->mInfo.mInScreen = true;
+}
+
+void mpDebugPointerSceneEnd() {
 }
 #endif
 #endif
