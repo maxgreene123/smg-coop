@@ -104,6 +104,8 @@ f=u-menus4.txt;    ok first-person all "has $f 'p2 fp 1 look'" "has $f 'test don
 f=u-menus5.txt;    ok purple100 all "has $f '0 left, 100 collected'"
 f=p-shop.txt;      ok shop all "has $f 'yes/no decided: yes 1'" "has $f 'star bits [0-9][0-9] '"
 f=p-both.txt;      ok talk-both all "has $f 'player 2 talks'" "has $f 'test done: talk'"
+f=p-race2.txt;     ok race-p2 all "has $f 'yes/no decided: yes 1'" "has $f 'race t=[0-9]*: nerve 0x806a025c rank 1 of 5'" "has $f 'race t=[0-9]*: nerve 0x806a0238 rank 1 of 5'" "has $f 'player 1 celebrates the star too'" "[ \$(count $f 'created next to') -eq 1 ]" "has $f 'test done: talk'"
+f=p-race1.txt;     ok race-p1 all "has $f 'yes/no decided: yes 1'" "has $f 'race t=[0-9]*: nerve 0x806a025c rank 1 of 5'" "has $f 'race t=[0-9]*: nerve 0x806a0238 rank 1 of 5'" "[ \$(count $f 'created next to') -eq 1 ]" "has $f 'test done: talk'"
 f=p-upcan2.txt;    ok upcan2 all "has $f 'player 2 fires a cannon'"
 # (Tests added on 2026-12-09.)
 f=y-camarea.txt;   ok camera-area all "has $f 't=1160 inside: .*c:0451 zone 10 type 0 .*dot 999'" "has $f 't=1300 inside: .*dot 999'" "has $f 't=1350 inside: .*dot 99[0-9]'" "has $f 't=1460 outside: .*camera \(-?[0-9]+ 0 -9[0-9][0-9]\)/1000 dot -9999'" "has $f 't=1700 p1 camera: .*dot 999'" "has $f 'test done: camera area'"
@@ -160,6 +162,19 @@ f=bugaboom-p2.txt; ok fight-bugaboom all "has $f 'star get started'" "has $f 'te
 f=undergrunt-p2.txt; ok fight-undergrunt all "[ \$(count $f 'fight t=.* player 2 attacks') -ge 3 ]" "has $f 'boss nrv .* dead 1'" "has $f 'test done: t=2400'"  # (no star in this fight: it ends by MP_DEBUG_END)
 f=tarantox-p2.txt; ok fight-tarantox all "has $f 'star get started'" "has $f 'test done: fight'"
 f=boo-p2.txt; ok fight-boo all "has $f 'star get started'" "has $f 'test done: fight'"
+# (2026-12-12: the same fights with player 1 attacking and taking the star, player 2 beside: sh tests/round.sh tests/fights-p1.txt)
+f=bowser1-p1.txt; ok fight1-bowser1 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=airship-p1.txt; ok fight1-airship all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=megaleg-p1.txt; ok fight1-megaleg all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=bowser2-p1.txt; ok fight1-bowser2 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=bowser3-p1.txt; ok fight1-bowser3 all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=kaliente-p1.txt; ok fight1-kaliente all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=fierydino-p1.txt; ok fight1-fierydino all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=topmaniac-p1.txt; ok fight1-topmaniac all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=bugaboom-p1.txt; ok fight1-bugaboom all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=undergrunt-p1.txt; ok fight1-undergrunt all "[ \$(count $f 'fight t=.* player 1 attacks') -ge 3 ]" "has $f 'boss nrv .* dead 1'" "has $f 'test done: t=2400'" "hasnot $f 'player 2 attacks'"
+f=tarantox-p1.txt; ok fight1-tarantox all "has $f 'star get started'" "has $f 'test done: fight'" "hasnot $f 'player 2 attacks'"
+f=boo-p1.txt; ok fight1-boo all "has $f 'star get started'" "has $f 'test done: fight'" "has $f 'player 1 goes for the Bomb Boo'" "hasnot $f 'player 2 goes for'"
 } > judge.txt
 cat judge.txt
 echo "errors or stops in the round:"; grep -vE "errors 0, .*'test done" round.txt

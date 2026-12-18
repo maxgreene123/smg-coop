@@ -22,7 +22,7 @@ Game has one player. `MarioHolder` holds one `MarioActor`. Every `MR::*Player*` 
 
 | Range | Use |
 |---|---|
-| 0x806C0000 – 0x806D4000 | Mod code and constants. 80 KB room (64 KB until 2026-12-12). 66.9 KB used (release, 0x10BA0; the build prints the size). |
+| 0x806C0000 – 0x806D4000 | Mod code and constants. 80 KB room (64 KB until 2026-12-12). 67.3 KB used (release, 0x10D40; the build prints the size). |
 | 0x806D4000 – 0x806D5000 | `MpState`: all mutable data. 4 KB room. |
 | 0x806D5000 – | Game heap. `boot.cpp` moves its start up (the game's own start was 0x806BFFA0). |
 

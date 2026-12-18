@@ -44,6 +44,7 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/Util/GamePadUtil.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/NPC/TalkDirector.hpp"
 #include "Game/NPC/TalkMessageCtrl.hpp"
@@ -384,6 +385,35 @@ kmBranch(0x8029E920, request);
 kmBranch(0x8029EB6C, test);
 kmBranch(0x8029EC64, start);
 kmBranch(0x8029E8EC, movement);
+
+/* The pages of a talk are turned by its talker's A (TalkStateEvent::talk,
+ * for every kind of talk; Wii Remote 1, which is Wii Remote 2 in player 2's
+ * talk). A talk of player 1's that comes with a cutscene (a race's result,
+ * which the game gives player 1 whoever won; a boss's words) leaves player
+ * 2 sitting it out with nothing to do: then Wii Remote 2's A turns the pages
+ * too. (Player 2 finished the penguins' race and could not answer the
+ * coach.)
+ */
+static bool otherTurnsPages() {
+    const MpState* state = mpState();
+
+    return state->player2 != nullptr && state->player2Parked && !state->talkPlayer2;
+}
+
+// Replaces TalkStateEvent::talk's calls of MR::testCorePadButtonA(0)...
+static bool pageButtonA(s32 channel) {
+    return MR::testCorePadButtonA(channel) || (otherTurnsPages() && (mpPadHold(1) & KPAD_A) != 0);
+}
+
+// ... and of MR::testCorePadTriggerA(0).
+static bool pageTriggerA(s32 channel) {
+    return MR::testCorePadTriggerA(channel) || (otherTurnsPages() && (mpPadTrigger(1) & KPAD_A) != 0);
+}
+
+kmCall(0x802A25BC, pageButtonA);   // TalkStateEvent::talk: A held (the text is skipped ahead)
+kmCall(0x802A2644, pageButtonA);   // ... A still held from the last page
+kmCall(0x802A2654, pageButtonA);   // ... A held,
+kmCall(0x802A2664, pageTriggerA);  // ... and not pressed this frame: the page turns
 
 /* Who the characters talk to: the talk's branches (TalkMessageCtrl's "is
  * the player Luigi") and the message tags for the player's name and icon

@@ -142,7 +142,7 @@ The last line must be `PASS 89, FAIL 0, NONE 0`. A test listed under "errors or 
 python scripts/build.py wbfs                  # or: wbfs -D MP_PROFILE (frame times in the pause menu)
 ```
 
-It writes `out/wbfs/Super Mario Galaxy Multiplayer [RMGEMP]/RMGEMP.wbfs`. Copy that folder to the USB drive's `wbfs` folder (`docs/wii-first-session.md`). Coding agents build it only when the user asks (`CLAUDE.md`, hard rule 2).
+It writes `out/wbfs-own-save/Super Mario Galaxy Multiplayer [RM1EMP]/RM1EMP.wbfs` (a save of its own; `wbfs-shared` writes the image with the original game's save to `out/wbfs/`). Copy that folder to the USB drive's `wbfs` folder (`docs/wii-first-session.md`). Coding agents build it only when the user asks (`CLAUDE.md`, hard rule 2).
 
 ## Another Dolphin
 

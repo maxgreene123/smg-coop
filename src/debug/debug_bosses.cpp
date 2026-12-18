@@ -73,8 +73,8 @@
  * MP_DEBUG_BOSS_LIVES=N: both players' lives are kept at N at least while
  * the fight runs (scripted players stand in harm's way; a long fight would
  * end in a game over).
- * MP_DEBUG_BOSS_POLTA (Bouldergeist), without MP_DEBUG_BINDS: player 2 wins
- * the fight as a player does: catches a free Bomb Boo (150 beside it and a
+ * MP_DEBUG_BOSS_POLTA (Bouldergeist), without MP_DEBUG_BINDS: player 2
+ * (MP_DEBUG_BOSS_WHO=1: player 1) wins the fight as a player does: catches a free Bomb Boo (150 beside it and a
  * spin), stands MP_DEBUG_BOSS_POLTA_RING (default 550) from what may be hit
  * (his body while it has health, then his core) so the Boo swinging round
  * player 2 runs into it, and swings it at him once it may be let go. Logs
@@ -834,7 +834,8 @@ static void logPolta(MpState* state, LiveActor* boss) {
 // let go and flies towards him (step 190 on) throws it.
 static void swingBoo(MpState* state, LiveActor* boss) {
     MpDebug* debug = &state->debug;
-    MarioActor* p2 = state->player2;
+    s32 me = MP_DEBUG_BOSS_WHO == 1 ? 0 : 1;  // the attacker (player 2; MP_DEBUG_BOSS_WHO=1: player 1)
+    MarioActor* p2 = playerByIndex(state, me);
     LiveActor* boo = debug->fightBoo;
     u32 t = debug->stageFrames;
     s32 level;
@@ -843,7 +844,7 @@ static void swingBoo(MpState* state, LiveActor* boss) {
     u32 nerve = boo != nullptr && boo->mSpine != nullptr ? reinterpret_cast< u32 >(boo->mSpine->mCurrNerve) : 0;
     TVec3f up = -p2->getAirGravityVec();
 
-    if (level == 0 || aim == nullptr || MR::isDemoActive() || !isInPlay(state, 1) || p2->_934) {
+    if (level == 0 || aim == nullptr || MR::isDemoActive() || !isInPlay(state, me) || p2->_934) {
         return;
     }
     if (boo != nullptr && nerve >= BOO_NRV_DRIFT && nerve <= BOO_NRV_DRIFT + 4) {
@@ -855,8 +856,11 @@ static void swingBoo(MpState* state, LiveActor* boss) {
                      (int)boo->mPosition.distance(p2->mPosition), (int)boo->mVelocity.length(),
                      (int)p2->mPosition.distance(aim->mPosition));
         }
-        if (nerve == BOO_NRV_DRIFT && boo->mSpine->mStep == 20) {
-            // On the ring round the target, on player 2's side of it.
+        if (nerve == BOO_NRV_DRIFT && boo->mSpine->mStep >= 20 && boo->mSpine->mStep < BOO_THROW_STEP && boo->mSpine->mStep % 50 == 20) {
+            // On the ring round the target, on the attacker's side of it; again
+            // every 50 frames of the swing (his core drifts off once his body
+            // is broken: with player 1 attacking the Boo missed it for 49500
+            // frames from one put).
             TVec3f side = p2->mPosition - aim->mPosition;
             side -= up * side.dot(up);
             if (side.squared() < 1.0f) {
@@ -865,7 +869,7 @@ static void swingBoo(MpState* state, LiveActor* boss) {
             side.setLength(MP_DEBUG_BOSS_POLTA_RING);
             TVec3f pos = aim->mPosition + side;
             pos -= up * (aim->mPosition - p2->mPosition).dot(up);  // (at player 2's height)
-            OSReport("[mp] fight t=%u player 2 stands %d from Bouldergeist's %s with the Boo\n", t, (int)MP_DEBUG_BOSS_POLTA_RING,
+            OSReport("[mp] fight t=%u player %ld stands %d from Bouldergeist's %s with the Boo\n", t, me + 1, (int)MP_DEBUG_BOSS_POLTA_RING,
                      hp > 0 ? "Body1" : "Core");
             mpWarpPlayer(p2, pos);
             p2->getMario()->invalidateRelativePosition();
@@ -876,10 +880,10 @@ static void swingBoo(MpState* state, LiveActor* boss) {
             velocity.setLength(1.0f);
             to.setLength(1.0f);
             if (velocity.dot(to) >= BOO_THROW_COS) {
-                OSReport("[mp] fight t=%u player 2 swings: the Bomb Boo goes towards Bouldergeist (cos %d/100)\n", t,
+                OSReport("[mp] fight t=%u player %ld swings: the Bomb Boo goes towards Bouldergeist (cos %d/100)\n", t, me + 1,
                          (int)(velocity.dot(to) * 100.0f));
                 debug->fightHow = 1;
-                debug->fightChannel = 1;
+                debug->fightChannel = me;
                 debug->fightHitFrame = t;
                 debug->fightHits++;
             }
@@ -931,7 +935,7 @@ static void swingBoo(MpState* state, LiveActor* boss) {
         if (boo != nullptr) {
             debug->fightBoo = boo;
             debug->fightBooFrame = t;
-            OSReport("[mp] fight t=%u player 2 goes for the Bomb Boo %p, %d from Bouldergeist (battle %ld, body hp %ld)\n", t, boo,
+            OSReport("[mp] fight t=%u player %ld goes for the Bomb Boo %p, %d from Bouldergeist (battle %ld, body hp %ld)\n", t, me + 1, boo,
                      (int)boo->mPosition.distance(boss->mPosition), level, hp);
         }
     }
@@ -946,7 +950,7 @@ static void swingBoo(MpState* state, LiveActor* boss) {
         mpWarpPlayer(p2, boo->mPosition + side);
         p2->getMario()->invalidateRelativePosition();
         debug->fightHow = 1;
-        debug->fightChannel = 1;
+        debug->fightChannel = me;
         debug->fightHitFrame = t;
     }
 }

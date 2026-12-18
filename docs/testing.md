@@ -316,7 +316,7 @@ Rules for agents and the merge steps: `CLAUDE.md`, "Parallel agents".
 
 ## Hard rules
 - Before every test run, list `Dolphin.exe` processes. If one is running whose command line does not contain `dolphin-user`, the user is playing: do not run tests; wait.
-- Never rebuild or overwrite `out/wbfs/...RMGEMP.wbfs` while Dolphin has it open, or while the user may be copying it to the Wii. The user's test session uses `play/testplay-disc` and `play/dolphin-testplay`: don't touch them.
+- Never rebuild or overwrite a Wii image (`out/wbfs-own-save/...RM1EMP.wbfs`, `out/wbfs/...RMGEMP.wbfs`) while Dolphin has it open, or while the user may be copying it to the Wii. The user's test session uses `play/testplay-disc` and `play/dolphin-testplay`: don't touch them.
 - The test window opens on the biggest display (the user's 4K monitor, not the 1080p one). Dolphin's Qt interface ignores `RenderWindowXPos/YPos`: `scripts/window.py` writes the place into the profile's `Qt.ini` before each run, and `dolphin-test.sh` calls it. Never use computer-use or touch the user's windows.
 - `dolphin-test.sh run` first stops any Dolphin left over on the same profile, then stops its own at the end. Don't pipe its output into `head` or background it inside a tool call that ends first: a script killed early leaves Dolphin open.
 - Sandboxes contain junctions to shared folders: remove them only with `sh scripts/sandbox.sh remove NAME`, never with `rm -rf`.

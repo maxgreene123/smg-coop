@@ -75,17 +75,18 @@ Then:
 
 ```sh
 python scripts/build.py          # build/main.dol, also copied into build/smg1
-python scripts/build.py wbfs     # out/wbfs/Super Mario Galaxy Multiplayer [RMGEMP]/RMGEMP.wbfs
+python scripts/build.py wbfs     # out/wbfs-own-save/Super Mario Galaxy Multiplayer [RM1EMP]/RM1EMP.wbfs
+python scripts/build.py wbfs-shared   # out/wbfs/Super Mario Galaxy Multiplayer [RMGEMP]/RMGEMP.wbfs (the original game's save)
 ```
 
 `wbfs` refuses debug options. Wii image is release only (or `-D MP_PROFILE`).
 
 ## Play
 
-- **Wii:** copy the `Super Mario Galaxy Multiplayer [RMGEMP]` folder to the USB drive's `wbfs` folder. Start from USB Loader GX. Video mode "Disc default". Ocarina off. Video patch off. First time on a Wii: [docs/wii-first-session.md](docs/wii-first-session.md).
+- **Wii:** copy the `Super Mario Galaxy Multiplayer [RM1EMP]` folder to the USB drive's `wbfs` folder. Start from USB Loader GX. Video mode "Disc default". Ocarina off. Video patch off. First time on a Wii: [docs/wii-first-session.md](docs/wii-first-session.md).
 - **Dolphin:** open the WBFS. Set up two emulated Wii Remotes with Nunchuks.
 
-Disc ID is RMGEMP (how loaders list it). **The save data is the original game's**: the image keeps the game's title ID (RMGE), and a Wii and Dolphin keep saves by title ID. Files made with the mod appear in the original game's file select and the other way round. Back the save up before playing (Wii menu, Data Management, or the loader's save tools).
+Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of its own** (since 2026-12-18): a Wii and Dolphin keep saves by title ID, so the mod starts with an empty file select and the original game's save stays untouched. The loader's settings per game go by the disc ID: set them again for the new ID. Not yet tried on a real Wii. `wbfs-shared` builds the image as it was before (disc ID RMGEMP, title ID RMGE): files made with it appear in the original game's file select and the other way round, so back the save up before playing that one (Wii menu, Data Management, or the loader's save tools).
 
 ## Known limits
 

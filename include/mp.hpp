@@ -305,6 +305,9 @@ struct MpDebug {
     u32 fightCanDemo;                  // ... and whether cutscenes may start (MR::canStartDemo, its reasons) last logged
     u8 pointSeen[2];                   // MP_DEBUG_BINDS_POINT: frames the target has been in each player's picture (32: A is down)
     u8 beakLogs;                       // MP_DEBUG_TALK: `beak` lines logged so far (splitfx.cpp)
+    const void* raceNerve;             // MP_DEBUG_RACE: the race's nerve last logged (debug_race.cpp)...
+    u32 raceFrames;                    // ... frames the race has run
+    u8 raceWon;                        // ... the race reached its goal
 };
 #endif
 
@@ -409,6 +412,7 @@ struct MpState {
     u8 ownShakeFrame[2];    // ... and its age in frames
     f32 worldShake;         // the game's own shake offset (up and down), in both halves
     bool player1Moving;     // player 1's own update runs
+    f32 raceCoord[2];      // respawn.cpp: how far along a race's rail each player has come (the judge follows the one further along)
 };
 
 inline MpState* mpState() {
@@ -546,6 +550,8 @@ void mpDebugRidesInput();
 void mpDebugTogetherFrame(MpState* state);  // debug_together.cpp (MP_DEBUG_TOGETHER): one screen while the players are close
 void mpDebugTogetherInput();
 void mpDebugRowsFrame(MpState* state);  // debug_rows.cpp (MP_DEBUG_ROWS_...): checklist rows for player 2
+void mpDebugRaceFrame(MpState* state);  // debug_race.cpp (MP_DEBUG_RACE): a rail race run to its finish
+void mpDebugRaceInput();
 bool mpDebugFuzzPadGone();  // ... Wii Remote 2 has dropped out just now (input.cpp)
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read
 bool mpDebugPointAt(const LayoutActor* layout, const char* pane, s32 channel);  // ... a Wii Remote's pointer on a pane

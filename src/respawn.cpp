@@ -20,6 +20,8 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/Map/RaceManager.hpp"
+#include "Game/Map/RaceRail.hpp"
 #include "Game/AreaObj/DeathArea.hpp"
 #include "Game/LiveActor/Spine.hpp"
 #include "Game/Player/Mario.hpp"
@@ -191,15 +193,45 @@ static asm bool updateRacerOriginal(register LiveActor*, register const void*) {
     bctr
 }
 
+#define RACE_JUDGE_LENGTH 10000.0f  // the judge's own limit for a step along the rail (PlayerRacer::updateRacer)
+
+// How far along the rail a player has come: the place on the rail nearest
+// them, taken only if it is within the judge's step of where they were (as
+// the judge does). The penguins' course is a ring: a player waiting at its
+// start line is also at the rail's end, and read as "further along" there
+// they held the judge, so the other player's finish never counted.
+static void followRacer(f32* coord, const LiveActor* racer, const MarioActor* player) {
+    f32 now = MR::calcNearestRailCoord(racer, player->mPosition);
+    f32 step = now - *coord;
+
+    if (step < RACE_JUDGE_LENGTH && step > -RACE_JUDGE_LENGTH) {
+        *coord = now;
+    }
+}
+
 static bool updateRacer(LiveActor* racer, const void* manager) {
+    MpState* state = mpState();
     MarioActor* player2 = mpActivePlayer2();
+    PlayerRacer* judge = static_cast< PlayerRacer* >(racer);
     MpPlayerScope saved;
     bool goal;
 
-    if (player2 == nullptr ||
-        MR::calcNearestRailCoord(racer, player2->mPosition) <= MR::calcNearestRailCoord(racer, mpState()->player1->mPosition)) {
+    if (static_cast< const LiveActor* >(manager)->mSpine->mStep == 0) {
+        // The race starts: both where the judge starts.
+        state->raceCoord[0] = judge->mRailCoord;
+        state->raceCoord[1] = judge->mRailCoord;
+    }
+    followRacer(&state->raceCoord[0], racer, state->player1);
+    if (player2 == nullptr) {
+        state->raceCoord[1] = state->raceCoord[0];
         return updateRacerOriginal(racer, manager);
     }
+    followRacer(&state->raceCoord[1], racer, player2);
+    if (state->raceCoord[1] <= state->raceCoord[0]) {
+        judge->mRailCoord = state->raceCoord[0];
+        return updateRacerOriginal(racer, manager);
+    }
+    judge->mRailCoord = state->raceCoord[1];
     mpEnterPlayer2(&saved);
     goal = updateRacerOriginal(racer, manager);
     mpLeavePlayer2(&saved);

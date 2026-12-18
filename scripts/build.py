@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Super Mario Galaxy (USA, RMGE01) multiplayer mod.
 
-    python scripts/build.py [wbfs] [-D NAME[=VALUE]]...
+    python scripts/build.py [wbfs | wbfs-shared] [-D NAME[=VALUE]]...
     python scripts/build.py --check DIR [--src FILE]... [-D NAME[=VALUE]]...
 
 Compiles src/*.cpp and src/debug/*.cpp with the CodeWarrior compiler Nintendo used for the game
@@ -10,7 +10,9 @@ objects into the game's main.dol with Kamek, using Petari's symbol map for
 the game's functions. Outputs:
     build/main.dol       patched main.dol
     build/smg1/sys/main.dol   = build/main.dol, for Dolphin test boots
-With "wbfs": out/wbfs/<name> [RMGEMP]/RMGEMP.wbfs for USB Loader GX.
+With "wbfs": out/wbfs-own-save/<name> [RM1EMP]/RM1EMP.wbfs for USB Loader GX
+(a save of its own). With "wbfs-shared": out/wbfs/<name> [RMGEMP]/RMGEMP.wbfs
+(the original game's save).
 -D defines a preprocessor macro (debug options, see src/debug/debug.cpp).
 --check DIR compiles and links into DIR only (objects and main.dol there;
 the extracted game is left alone), with --src adding sources (work in progress) to
@@ -52,9 +54,15 @@ CODE_ADDR = layout("MP_CODE_ADDR")
 # main().
 STATE_ADDR = layout("MP_RELEASE_STATE_ADDR")
 
-GAME_ID = "RMGEMP"
 GAME_NAME = "Super Mario Galaxy Multiplayer"
-WBFS = ROOT / "out" / "wbfs" / f"{GAME_NAME} [{GAME_ID}]" / f"{GAME_ID}.wbfs"
+# Target: (disc ID, folder under out/). The first four characters of the
+# disc ID are the title ID, and the Wii keeps saves by title ID.
+#   wbfs         RM1E: a title of its own, so a save of its own. No Wii
+#                game has that code (wit's titles.txt).
+#   wbfs-shared  RMGE: the original game's title, so the original game's
+#                save. The image as it was until 2026-12-18, kept until
+#                the first one has booted on a real Wii.
+IMAGES = {"wbfs": ("RM1EMP", "wbfs-own-save"), "wbfs-shared": ("RMGEMP", "wbfs")}
 
 # Windows and Linux (docs/linux.md). CodeWarrior and sjiswrap are Windows
 # programs everywhere: on Linux they run under wibo, which Petari's own
@@ -224,10 +232,14 @@ def check_orig_dol():
         sys.exit(f"{dol} is not the USA revision 0 main.dol the mod is made for (SHA-1 {digest})")
 
 
-def wbfs():
-    WBFS.parent.mkdir(parents=True, exist_ok=True)
-    run([WIT, "copy", BUILD / "smg1", WBFS, "--wbfs", f"--id={GAME_ID}", f"--name={GAME_NAME}", "--overwrite", "-q"])
-    print(f"wrote {WBFS}")
+def wbfs(target):
+    game_id, folder = IMAGES[target]
+    image = ROOT / "out" / folder / f"{GAME_NAME} [{game_id}]" / f"{game_id}.wbfs"
+    image.parent.mkdir(parents=True, exist_ok=True)
+    # --modify=ALL: disc header, boot.bin, ticket and TMD all take the ID
+    # (ticket and TMD its first four characters); wit signs them anew.
+    run([WIT, "copy", BUILD / "smg1", image, "--wbfs", f"--id={game_id}", "--modify=ALL", f"--name={GAME_NAME}", "--overwrite", "-q"])
+    print(f"wrote {image}")
 
 
 def main():
@@ -237,14 +249,14 @@ def main():
     parser.add_argument("--check", metavar="DIR", help="compile and link into DIR only")
     parser.add_argument("--src", action="append", default=[], help="extra source (with --check)")
     args = parser.parse_args()
-    if set(args.targets) - {"wbfs"}:
-        parser.error("the only target is wbfs")
+    if set(args.targets) - set(IMAGES):
+        parser.error("the targets are wbfs and wbfs-shared")
     if args.check and args.targets or args.src and not args.check:
         parser.error("--check builds no wbfs; --src needs --check")
     # The WBFS goes onto the real Wii: release builds only, with the
     # on-screen frame timing (MP_PROFILE) or the fault-finding aids
     # (MP_DIAG, src/crash.cpp) at most, never debug or test options.
-    if "wbfs" in args.targets and any(d.split("=")[0] not in ("MP_PROFILE", "MP_DIAG") for d in args.defines):
+    if args.targets and any(d.split("=")[0] not in ("MP_PROFILE", "MP_DIAG") for d in args.defines):
         parser.error("wbfs is for the real Wii: no -D options (except MP_PROFILE and MP_DIAG)")
 
     if any(d.split("=")[0] == "MP_DEBUG" for d in args.defines):
@@ -263,8 +275,8 @@ def main():
     # The extracted game always holds the latest build: Dolphin test runs
     # boot it directly, and "wbfs" packs it.
     shutil.copyfile(BUILD / "main.dol", BUILD / "smg1" / "sys" / "main.dol")
-    if "wbfs" in args.targets:
-        wbfs()
+    for target in args.targets:
+        wbfs(target)
 
 
 if __name__ == "__main__":

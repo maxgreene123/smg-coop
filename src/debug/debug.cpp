@@ -1286,6 +1286,7 @@ void mpDebugFrame() {
     mpDebugRidesFrame(state);  // debug_rides.cpp (MP_DEBUG_RIDES)
     mpDebugTogetherFrame(state);  // debug_together.cpp (MP_DEBUG_TOGETHER)
     mpDebugRowsFrame(state);  // debug_rows.cpp (MP_DEBUG_ROWS_...)
+    mpDebugRaceFrame(state);  // debug_race.cpp (MP_DEBUG_RACE)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
@@ -1472,6 +1473,7 @@ static void debugInput() {
     mpDebugFuzzInput();  // debug_fuzz.cpp (MP_DEBUG_FUZZ)
     mpDebugRidesInput();  // debug_rides.cpp (MP_DEBUG_RIDES)
     mpDebugTogetherInput();  // debug_together.cpp (MP_DEBUG_TOGETHER)
+    mpDebugRaceInput();  // debug_race.cpp (MP_DEBUG_RACE)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif
