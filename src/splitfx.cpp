@@ -93,7 +93,9 @@ static bool updateBalloonPos(TalkMessageCtrl* ctrl) {
     bool view = false;
 
     if (isPlayer2Talk()) {
-        const TalkState* talk = MR::getSceneObj< TalkDirector >(SceneObj_TalkDirector)->mTalkState;
+        // (MR::getSceneObj< TalkDirector >, without a copy of the template.)
+        const TalkState* talk =
+            static_cast< TalkDirector* >(MR::getSceneObjHolder()->getObj(SceneObj_TalkDirector))->mTalkState;
 
         view = talk != nullptr && talk->_04 == ctrl;
     }

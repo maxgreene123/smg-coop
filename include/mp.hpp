@@ -147,7 +147,6 @@ struct MpHud {
     MarioMeter* meter2;  // player 2's
     bool shown;          // meter2 active
     s32 lastLife;        // player 2's life last shown
-    f32 lastPos[3];      // player 2's position last frame
     u16 stillFrames;     // frames player 2 has stood still
     PlayerLeft* lives1;  // the game's lives counter (lives.cpp)
     PlayerLeft* lives2;  // player 2's
@@ -212,6 +211,12 @@ struct MpDebug {
     u8 bossStep;                       // MP_DEBUG_BOSS_*: spots the players were put at
     u32 bossFrame;                     // ... the last one at this stageFrames
     bool storyStarGet;                 // MP_DEBUG_STORY=3: the star-get has started (kept until the next stage runs: the test's end)
+    u8 storyGround;                    // MP_DEBUG_STORY_JUMP: frames player 1 has been on the ground in a row...
+    u32 storyBackT;                    // ... when player 2 came back after the cutscene (0: not yet)...
+    f32 storyStood[3];                 // ... where player 1 stood then...
+    f32 storyMoved;                    // ... and the farthest they have landed from there since
+    f32 turnStart[2][3];               // MP_DEBUG_TURN_BOTH: each camera's level direction before the D-pads were pressed
+    u32 nunchukWatch;                  // MP_DEBUG_NUNCHUK2: Nunchuk 2, warning, parked last logged
     u32 lastWatch;                     // player 2's life, hidden, parked and split last frame (change log)
     MpAreasDebug areas;                // debug_areas.cpp (MP_DEBUG_AREAS)
     LiveActor* aimTarget;              // MP_DEBUG_AIMING: the enemy under test
@@ -260,6 +265,7 @@ struct MpDebug {
     u32 fightStep;                     // ... MP_DEBUG_BOSS_LOSE: steps done
     u32 fightStepFrame;                // ... the frame the last one was at
     u8 fightStarGet;                   // ... 1: the star-get has started (kept until the next scene has run)
+    u8 fightStoryDemos;                // ... the Observatory's story cutscenes started after it (MP_DEBUG_BOSS_STORY_JOIN)
     u8 fightHow;                       // ... the last attack's kind (1 spin, 2 ground pound, 3 message)
     s8 fightChannel;                   // ... and its attacker's Wii Remote
     u32 fightStep2;                    // ... MP_DEBUG_BOSS_KOOPA: tries at his spinning body
@@ -312,8 +318,8 @@ struct MpDebug {
     u32 raceRank;                      // ... the race's rank last logged
     u16 racePlayed;                    // ... frames player 1 has been free in the new try after the lost race (MP_DEBUG_RACE_GHOST: since the star was taken)
     LiveActor* raceGhost;              // ... MP_DEBUG_RACE_GHOST: Cosmic Mario (GhostPlayer)
-    s8 guidanceHalf;                   // cannon.cpp (MP_DEBUG_STARBITS_FEED): the half the pointer guidance was last drawn in (-1: whole screen)
-    u8 counterHalf;                    // banner.cpp (MP_DEBUG_STARBITS_FEED): the half a Hungry Luma's counter was last drawn in
+    s8 guidanceHalf;                   // cannon.cpp: the half the pointer guidance was last drawn in (-1: whole screen, 2: each player's parts in their half)
+    s8 counterHalf;                    // banner.cpp (MP_DEBUG_STARBITS_FEED): the half a Hungry Luma's counter was last drawn in (-1: whole screen)
     LiveActor* fightPod;               // MP_DEBUG_BOSS_HOW=5: the sling pod the attacker uses (debug_bosses.cpp)...
     u32 fightPodFrame;                 // ... when its phase began
     u8 fightPodPhase;                  // ... 0 none, 1 boarding, 2 grab, 3 drag, 4 flight
@@ -326,6 +332,7 @@ struct MpDebug {
     LiveActor* ridesHole;              // debug_rides.cpp (MP_DEBUG_RIDES=3/4): the Star Ball's goal hole (BallOpener)...
     u32 ridesHoleSeen;                 // ... its nerve and the ball it holds, last logged
     u8 ridesDropped;                   // ... balls put above the hole so far
+    u32 ridesKillT;                    // ... MP_DEBUG_RIDES_HOLE_KILL: when the first ball's rider was killed in the hole (0: not, or the other ball is in)
     u32 ridesGoalT;                    // ... when the race reached its goal (0: not yet)
     u32 ridesStarT;                    // ... when the star-get started (0: not yet)
     const void* ridesRaceNerve;        // ... the race's nerve last logged
@@ -342,6 +349,8 @@ struct MpDebug {
     u16 pointerOldLogs;                // screenpos.cpp: half-0 reads logged with no scene or no split
     u8 pointerCamera;                  // debug_pointer.cpp: the scene's camera there last frame (1), not (2)
     u8 pointerHome;                    // MP_DEBUG_POINTER_HOME: 0 before, 1 HOME menu asked, 2 closed again
+    bool pointersSplit;                // MP_DEBUG_POINTERS: the split last frame (debug_pointer.cpp)...
+    u16 pointersSince;                 // ... frames since it last changed
     u32 talkMapOpen;                   // MP_DEBUG_TALK_MAP: when the galaxy map opened (0: not open; debug_talk.cpp)...
     u32 talkMapClosed;                 // ... when it closed (0: not yet)
     u8 selectStep;                     // MP_DEBUG_SELECT: the step (debug_select.cpp): 0 wait, 1 galaxy, 2 confirm, 3 scenario, 4 stage...
@@ -375,7 +384,9 @@ struct MpState {
     bool livesOverride;    // MR::getPlayerLeft answers player2Lives
     s32 lastGameLives;     // the game's lives last frame (1-ups for both)
     u16 player1LandedFrames;
-    bool p2Context;        // player 2 is updating: MR::getWPad swaps Wii Remotes 1 and 2
+    u8 player1FreeFrames;  // player2.cpp: frames player 1 has been free since the last cutscene, up to WAIT_FRAMES (player 2 waits to come back)
+    u8 nunchuk2Gone;       // input.cpp: Nunchuk 2's notice (0 none due, 1 plugged in, then frames since it went)
+    bool p2Context;       // player 2 is updating: MR::getWPad swaps Wii Remotes 1 and 2
     MarioActor* touchingPlayer;  // the player whose hit sensors are running (items)
     bool bootLogged;
 #ifdef MP_DEBUG
@@ -454,9 +465,11 @@ struct MpState {
     f32 worldShake;         // the game's own shake offset (up and down), in both halves
     bool player1Moving;     // player 1's own update runs
     f32 raceCoord[2];      // respawn.cpp: how far along a race's rail each player has come (the judge follows the one further along)
-    const void* feedLuma;  // starbits.cpp: the Hungry Luma pointed at last by a Wii Remote (feedLumaBy2: whose): its meter and guidance are that player's
+    const void* feedLuma;  // starbits.cpp: the Hungry Luma pointed at last by a Wii Remote (feedLumaBy2: whose): its meter is that player's
     u8 feedHalf;           // ... the half of the feeder of the Luma whose meter runs (its counter is drawn there: banner.cpp)
     bool feedLumaBy2;      // ... feedLuma was pointed at by Wii Remote 2 (false: Wii Remote 1)
+    bool guidanceAsk2;     // starbits.cpp: the pointer guidance asked for now is player 2's (a Hungry Luma player 2 feeds)...
+    bool guidanceBy2;      // ... the last request of Wii Remote 1's guidance was player 2's: its text is drawn in player 2's half (cannon.cpp)
 };
 
 inline MpState* mpState() {
@@ -501,6 +514,7 @@ bool mpIsBindHost(const MarioActor* player, const LiveActor* actor);
 bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved);
 void mpDropBind(MarioActor* actor);
 bool mpPlayer2TakesStar();  // binds.cpp: player 2 is bound to a Power Star (their star-get runs)
+bool mpIsBoundByType(const MarioActor* player, u32 type);  // binds.cpp: the player (may be null) is bound by a bind sensor of that type (ATYPE_*)
 // rides.cpp: the Star Ball and the manta ray for two players.
 #define MP_RIDE_HEIGHT 550.0f  // a player put above their ball: this far above the ground it rests on
 void mpRidesFrame();           // every frame, before the game's update

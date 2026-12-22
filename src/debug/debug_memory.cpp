@@ -127,3 +127,29 @@ static void setMem2ArenaHi(void* hi) {
 
 kmCall(0x804A178C, setMem2ArenaHi);
 #endif
+
+#ifdef MP_DEBUG
+#include "Game/System/DrawBufferGroup.hpp"
+#include "Game/System/DrawBufferHolder.hpp"
+#include "Game/Util/LiveActorUtil.hpp"
+#include <revolution/os.h>
+
+/* Every debug build: a draw buffer group given more models than the scene
+ * made room for (SceneNameObjListExecutor's cDrawBufferListInitTable; the
+ * game writes past the group's array unchecked). Player 2 adds models of
+ * the other character; the Boo skin's group had room for one
+ * (powerups.cpp). Logs "draw buffer group T overflows: ...".
+ */
+static s32 registerDrawBufferChecked(DrawBufferHolder* holder, LiveActor* actor, s32 type) {
+    DrawBufferGroup* group = &holder->mBufferGroups[type];
+    s32 index = group->registerDrawBuffer(actor);
+
+    if (group->mExecutors.size() > group->mExecutors.capacity()) {
+        OSReport("[mp] draw buffer group 0x%lx overflows: %d models, room for %d (%s)\n", type, group->mExecutors.size(),
+                 group->mExecutors.capacity(), MR::getModelResName(actor));
+    }
+    return index;
+}
+
+kmBranch(0x80396F74, registerDrawBufferChecked);  // DrawBufferHolder::registerDrawBuffer (debug builds: the check above)
+#endif

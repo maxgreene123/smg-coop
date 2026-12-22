@@ -38,7 +38,7 @@ No game files here. Bring your own disc image.
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi (without the Nunchuk, or with the remote off, Luigi sits out) |
-| D-pad left/right, Wii Remote 2 | Turn Luigi's camera (not where the stage fixes its direction) |
+| D-pad left/right, Wii Remote 2 | Turn Luigi's camera, the way Wii Remote 1's turns Mario's (not where the stage fixes its direction) |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
 | D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
 | Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |
@@ -62,7 +62,7 @@ Frame times on a real Wii: build with `python scripts/build.py wbfs -D MP_PROFIL
 
 ## Build
 
-Windows (Git Bash) or Linux, Python 3. The steps below name the Windows files; Linux, step by step from a fresh clone: [docs/linux.md](docs/linux.md) (written on Windows, not yet run on Linux).
+Windows (Git Bash) or Linux, Python 3. The steps below name the Windows files; Linux, step by step from a fresh clone: [docs/linux.md](docs/linux.md) (run on Arch Linux).
 
 Need:
 1. Super Mario Galaxy USA image (RMGE01). Yours.
@@ -94,12 +94,11 @@ Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of 
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
 - The manta ray's tutorial and the talks around its race are Mario's: Luigi gets his own ray once the race runs.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
-- Untested for Luigi: coconuts and springs. Never run: the rules of races with two players.
-- The scenario select and the galaxy map take Wii Remote 2's pointer too, but that is untested (it needs a save).
+- Untested for Luigi: a coconut that hits an enemy, the honey wall as Bee Luigi.
+- A race's judge places each player a little differently from the game's own rule (by the feet, with no off-rail rule); races run to their finish with either player, and a lost race is the game's retry for both.
 - Lens flares off while split. Screen blur and depth of field off while split. Bloom in Luigi's half follows the area Mario is in (the sea's underwater glow follows each player).
-- Luigi catching a Bomb Boo is tested in Bouldergeist's fight; throwing it at Bouldergeist is not. The bomb timer per half is untested.
-- Bosses tested (the fight starts and runs with both players): Bowser 1, 2 and 3, Bowser Jr.'s airship, Dino Piranha, Fiery Dino Piranha, King Kaliente, Bugaboom, Kamella, Kingfin, Topmaniac, Bouldergeist, Tarantox, Major Burrows, Baron Brrr. Beaten in a test, with the star taken and the other player celebrating: Dino Piranha, Kamella, Kingfin, Major Burrows, Baron Brrr. No Grand Star has been reached in a test.
-- Nothing has been tested on a real Wii yet: frame rate, memory over a long session, the HOME menu closing.
+- Every boss fight has been run to its end in a test, Grand Stars included, with either player attacking and taking the star.
+- On a real Wii the mod has booted and played in split screen (2026-12-10), and the screen went black at times: not found yet ([docs/WIP.md](docs/WIP.md) row 57). Not yet checked there: frame rate, memory over a long session, the HOME menu closing.
 
 Status and next steps: [PLAN.md](PLAN.md). What works and how far it is tested: [docs/features.md](docs/features.md). Open work: [docs/WIP.md](docs/WIP.md).
 

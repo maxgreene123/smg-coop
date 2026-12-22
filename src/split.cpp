@@ -158,6 +158,20 @@ static void copy(f32* dst, const f32* src) {
     dst[2] = src[2];
 }
 
+// out = a - b.
+static void sub(f32* out, const f32* a, const f32* b) {
+    out[0] = a[0] - b[0];
+    out[1] = a[1] - b[1];
+    out[2] = a[2] - b[2];
+}
+
+// v takes away s times w.
+static void subScaled(f32* v, f32 s, const f32* w) {
+    v[0] -= s * w[0];
+    v[1] -= s * w[1];
+    v[2] -= s * w[2];
+}
+
 // v moves the given fraction of the way to goal.
 static void ease(f32* v, const f32* goal, f32 fraction) {
     v[0] += (goal[0] - v[0]) * fraction;
@@ -193,12 +207,14 @@ static CameraContext* cameraContext() {
     if (!MR::isExistSceneObj(SceneObj_CameraContext)) {
         return nullptr;
     }
-    return MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
+    // (MR::getSceneObj< CameraContext >, without a copy of the template.)
+    return static_cast< CameraContext* >(MR::getSceneObjHolder()->getObj(SceneObj_CameraContext));
 }
 
+// (CameraContext::setViewMtx reads only the matrix: its flags and vector
+// are not used.)
 static inline void setView(CameraContext* context, f32 m[3][4]) {
-    TVec3f zero(0.0f, 0.0f, 0.0f);
-    context->setViewMtx(*reinterpret_cast< TPos3f* >(m), false, false, zero);
+    context->setViewMtx(*reinterpret_cast< TPos3f* >(m), false, false, reinterpret_cast< const TVec3f& >(gZeroVec));
 }
 
 /* --- view swapping ------------------------------------------------------- */
@@ -233,11 +249,12 @@ static void setFovy(CameraContext* context, f32* fovy, s32 set) {
 
 // A player's own shake now, as a projection offset.
 static f32 ownShakeOffset(const MpState* state, s32 index) {
-    f32 left = static_cast< f32 >(SHAKE_FRAMES - state->ownShakeFrame[index]) / SHAKE_FRAMES;
+    f32 left;
 
     if (state->ownShake[index] == 0.0f) {
         return 0.0f;
     }
+    left = static_cast< f32 >(SHAKE_FRAMES - state->ownShakeFrame[index]) / SHAKE_FRAMES;
     return state->ownShake[index] * MR::sin(MR::pi() * 4.0f * left) * MR::sin(MR::pi() * 0.5f * left) * SHAKE_TO_SCREEN;
 }
 
@@ -368,9 +385,7 @@ static void gravityUp(f32* up, const MpSplit* split, const MarioActor* player2) 
 static void levelForward(f32* forward, const f32* up) {
     f32 d = dot(forward, up);
 
-    forward[0] -= d * up[0];
-    forward[1] -= d * up[1];
-    forward[2] -= d * up[2];
+    subScaled(forward, d, up);
     if (!normalize(forward)) {
         f32 any[3] = { 1.0f, 0.0f, 0.0f };
         cross(forward, up, any);
@@ -423,11 +438,12 @@ static void pullInFrontOfWalls(MpSplit* split, bool cut) {
 // away from what it finds, by how far that is inside the clearance. (The
 // game's own camera has places and paths set by hand per stage for this.)
 static void keepNearPlaneClear(f32* eye, const f32* target, const f32* up) {
-    f32 forward[3] = { target[0] - eye[0], target[1] - eye[1], target[2] - eye[2] };
+    f32 forward[3];
     f32 right[3];
     f32 above[3];
     s32 i;
 
+    sub(forward, target, eye);
     if (!normalize(forward)) {
         return;
     }
@@ -445,9 +461,7 @@ static void keepNearPlaneClear(f32* eye, const f32* target, const f32* up) {
 
         if (MR::getFirstPolyOnLineToMap(&hit, nullptr, from, line)) {
             f32 inside = (P2_NEAR_CLEAR - length(from.squared(hit))) * sign;
-            eye[0] -= axis[0] * inside;
-            eye[1] -= axis[1] * inside;
-            eye[2] -= axis[2] * inside;
+            subScaled(eye, inside, axis);
         }
     }
 }
@@ -473,7 +487,8 @@ static void player1Forward(f32* forward, const CameraContext* context) {
 
 // A camera area (CubeCamera) at that spot, of one of three kinds:
 //   1  its camera looks one fixed way (CAM_TYPE_XZ_PARA, CameraParallel:
-//      the most common camera of the areas), or circles a tower
+//      the most common camera of the areas; CAM_TYPE_2D_SLIDE,
+//      CameraSlide: 2D sections), or circles a tower
 //      (CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS: from outside, on the line from
 //      the tower's axis through the player): that way, from the camera to
 //      the player, goes in out;
@@ -583,13 +598,9 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         if (d * d < 0.5f) {
             return AREA_NONE;
         }
-        out[0] -= position.x;
-        out[1] -= position.y;
-        out[2] -= position.z;
+        sub(out, out, &position.x);
         d = dot(out, a);
-        out[0] -= d * a[0];
-        out[1] -= d * a[1];
-        out[2] -= d * a[2];
+        subScaled(out, d, a);
         // (On the axis itself the way is none: the camera stays free.)
         return dot(out, out) > 1.0f ? AREA_HEADING : AREA_NONE;
     }
@@ -603,6 +614,18 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         MR::polarToCross(reinterpret_cast< const TVec3f& >(gZeroVec), &look, -1.0f, param->mAngleB, param->mAngleA - HALF_PI);
         PSMTXMultVecSR(zone, &look, reinterpret_cast< Vec* >(out));
         return AREA_HEADING;
+    }
+    if (type == 34) {
+        // CAM_TYPE_2D_SLIDE. CamTranslatorSlide::setParam and
+        // CameraSlide::calc: the camera stands its distance along
+        // axis x up (turned by its zone) from a point that slides along the
+        // axis, and looks back along that. (An axis along "up": the game
+        // turns "up" round first; no area of the game's is so, none here.)
+        f32 way[3];
+
+        cross(way, &param->mUp.x, &param->mAxis.x);  // up x axis: -(axis x up)
+        PSMTXMultVecSR(zone, reinterpret_cast< const Vec* >(way), reinterpret_cast< Vec* >(out));
+        return dot(out, out) > 1e-4f ? AREA_HEADING : AREA_NONE;
     }
     return AREA_NONE;
 }
@@ -631,7 +654,9 @@ static void turnForward(MpSplit* split, const f32* up, f32 sine) {
 // Player 1 has stood still for a while, free and on the ground, beside
 // player 2: the game's camera is at rest and shows the framing of the place
 // both are in (not a swing behind a running player, not a cutscene's or a
-// ride's camera, not another place's).
+// ride's camera, not another place's). Floating still in water counts as
+// standing: a swimmer never touches the ground, and in a pool player 2's
+// camera kept the distance of a cut (3000) for good.
 static bool player1Steady(MpSplit* split, const MarioActor* player2) {
     const MarioActor* player1 = MR::getMarioHolder()->getMarioActor();
     f32 dx = player1->mPosition.x - split->p1Last[0];
@@ -641,7 +666,8 @@ static bool player1Steady(MpSplit* split, const MarioActor* player2) {
     split->p1Last[0] = player1->mPosition.x;
     split->p1Last[1] = player1->mPosition.y;
     split->p1Last[2] = player1->mPosition.z;
-    if (dx * dx + dy * dy + dz * dz > P2_STEADY_SPEED * P2_STEADY_SPEED || !player1->getMovementStates()._1 || player1->_934 ||
+    if (dx * dx + dy * dy + dz * dz > P2_STEADY_SPEED * P2_STEADY_SPEED ||
+        !(player1->getMovementStates()._1 || player1->getMario()->isStatusActive(MarioStatus_Swim)) || player1->_934 ||
         MR::isDemoActive() || player1->mPosition.squared(player2->mPosition) > P2_STEADY_NEAR * P2_STEADY_NEAR) {
         split->p1Still = 0;
     } else if (split->p1Still < P2_STEADY_FRAMES) {
@@ -668,9 +694,7 @@ static void player1CameraOffset(f32* back, f32* height, const CameraContext* con
     offset[1] = context->mViewInv.mMtx[1][3] - (player1->mPosition.y + up[1] * P2_LOOK_HEIGHT);
     offset[2] = context->mViewInv.mMtx[2][3] - (player1->mPosition.z + up[2] * P2_LOOK_HEIGHT);
     h = dot(offset, up);
-    offset[0] -= h * up[0];
-    offset[1] -= h * up[1];
-    offset[2] -= h * up[2];
+    subScaled(offset, h, up);
     *back = clamp(length(dot(offset, offset)), P2_CAMERA_BACK_MIN, P2_CAMERA_BACK_MAX);
     *height = clamp(h, P2_CAMERA_HEIGHT_MIN, P2_CAMERA_HEIGHT_MAX);
 }
@@ -798,6 +822,9 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     f32 point[3];
 
     gravityUp(up, split, player2);
+    // Player 2 from the look-at point (a cut, a camera area that keeps the
+    // camera where it is).
+    sub(delta, position, split->p2Target);
     // A camera area (cameraArea; not in the first-person view, which looks
     // where player 2 turns), as the game's camera does for player 1 there.
     // One whose camera looks a fixed way: the camera turns to its heading
@@ -812,9 +839,6 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         if (kind == AREA_THERE) {
             // Where the camera is now: it stays there (not on a cut: that
             // place is the old one's).
-            delta[0] = position[0] - split->p2Target[0];
-            delta[1] = position[1] - split->p2Target[1];
-            delta[2] = position[2] - split->p2Target[2];
             kind = AREA_NONE;
             if (split->p2CameraValid && dot(delta, delta) < P2_CUT_DISTANCE * P2_CUT_DISTANCE) {
                 copy(normal, split->p2Eye);
@@ -825,9 +849,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             f32 len2;
 
             copy(point, normal);
-            normal[0] = position[0] - point[0];
-            normal[1] = position[1] - point[1];
-            normal[2] = position[2] - point[2];
+            sub(normal, position, point);
             d = dot(normal, up);
             len2 = dot(normal, normal);
             atPoint = len2 - d * d > 0.04f * len2;
@@ -841,9 +863,6 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         }
     }
     if (!cut) {
-        delta[0] = position[0] - split->p2Target[0];
-        delta[1] = position[1] - split->p2Target[1];
-        delta[2] = position[2] - split->p2Target[2];
         cut = dot(delta, delta) > P2_CUT_DISTANCE * P2_CUT_DISTANCE;
     }
     if (cut) {
@@ -888,9 +907,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             f32 way[3];
             s32 kind = cameraArea(way, player2->mPosition, cameraCategory(mario), up);
             if (kind == AREA_POINT) {
-                way[0] = position[0] - way[0];
-                way[1] = position[1] - way[1];
-                way[2] = position[2] - way[2];
+                sub(way, position, way);
             }
             side = dot(split->p2Forward, normal);
             if (kind == AREA_HEADING || kind == AREA_POINT) {
@@ -951,9 +968,12 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     }
     mpState()->p2FirstPerson = false;
 
-    // Wii Remote 2's D-pad left/right turns the camera around player 2.
+    // Wii Remote 2's D-pad left/right turns the camera around player 2, the
+    // way the game's camera goes for Wii Remote 1's: D-pad left moves the
+    // camera to the left, so the view turns right (CameraFollow's
+    // checkShiftStateToRound; until 2026-12-22 player 2's went the other way).
     if (!fixed && (buttons & (KPAD_LEFT | KPAD_RIGHT))) {
-        turnForward(split, up, (buttons & KPAD_LEFT) ? P2_TURN_SIN : -P2_TURN_SIN);
+        turnForward(split, up, (buttons & KPAD_LEFT) ? -P2_TURN_SIN : P2_TURN_SIN);
     }
     // Nunchuk 2's C puts the camera behind player 2, as C does for the
     // game's camera (which only reads Wii Remote 1).
@@ -972,9 +992,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     if (cut) {
         copy(split->p2Target, target);
     } else {
-        delta[0] = target[0] - split->p2Target[0];
-        delta[1] = target[1] - split->p2Target[1];
-        delta[2] = target[2] - split->p2Target[2];
+        sub(delta, target, split->p2Target);
         d = dot(delta, up);
         split->p2Target[0] += (delta[0] - d * up[0]) * P2_TARGET_FOLLOW_H + d * up[0] * P2_TARGET_FOLLOW_V;
         split->p2Target[1] += (delta[1] - d * up[1]) * P2_TARGET_FOLLOW_H + d * up[1] * P2_TARGET_FOLLOW_V;
@@ -1044,9 +1062,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
         delta[2] = split->p2Target[2] - up[2] * P2_LOOK_HEIGHT - player1->mPosition.z;
         d = dot(delta, normal);
         memcpy(split->p2View, &context->mView, sizeof(split->p2View));
-        for (s32 i = 0; i < 3; i++) {
-            delta[i] -= d * normal[i];
-        }
+        subScaled(delta, d, normal);
         for (s32 i = 0; i < 3; i++) {
             split->p2View[i][3] -= dot(split->p2View[i], delta);  // view * (x - delta)
         }
@@ -1241,13 +1257,6 @@ void mpSplitBeforeCalcAnim() {
     if (split->active != wasActive && context != nullptr) {
         context->updateProjectionMtx();  // the aspect ratio changed
     }
-    // Screen blur or depth of field still on when the screen splits would
-    // fade out over the next frames, drawn over half a picture at a time.
-    // Off at once, before the first split frame is drawn (glow.cpp; bloom
-    // works per half).
-    if (split->active) {
-        mpGlowSplitFrame();
-    }
     if (!split->active) {
         split->half = 0;
         split->drawHalf = -1;
@@ -1255,6 +1264,11 @@ void mpSplitBeforeCalcAnim() {
         split->p2GlowFade = 0.0f;
         return;
     }
+    // Screen blur or depth of field still on when the screen splits would
+    // fade out over the next frames, drawn over half a picture at a time.
+    // Off at once, before the first split frame is drawn (glow.cpp; bloom
+    // works per half).
+    mpGlowSplitFrame();
     updatePlayer2Camera(split, player2, context);
     mpCannonView(split, player2);  // cannon.cpp: player 2 aims a cannon: its aim view instead
     if (split->everyFrame) {
@@ -1507,16 +1521,22 @@ static void splitScissor(u32 left, u32 top, u32 width, u32 height) {
 
 kmBranch(0x804BE4B0, splitScissor);
 
+// CameraContext::getAspect's first instruction (overwritten below), then the
+// rest of it (16:9, or the screen's width over its height).
+static asm f32 getAspectOriginal(register const CameraContext* context) {
+    nofralloc
+    stwu r1, -48(r1)
+    lis r12, 0x8009
+    ori r12, r12, 0x728C  // CameraContext::getAspect + 4
+    mtctr r12
+    bctr
+}
+
 // Replaces CameraContext::getAspect (the projection, culling, effects): each
 // half is half as wide.
-static f32 splitAspect(const CameraContext*) {
-    f32 aspect;
+static f32 splitAspect(const CameraContext* context) {
+    f32 aspect = getAspectOriginal(context);
 
-    if (MR::isScreen16Per9()) {
-        aspect = 16.0f / 9.0f;
-    } else {
-        aspect = static_cast< f32 >(MR::getScreenWidth()) / MR::getScreenHeight();
-    }
     return mpState()->split.active ? aspect * 0.5f : aspect;
 }
 

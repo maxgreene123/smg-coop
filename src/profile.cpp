@@ -37,11 +37,11 @@
 
 #define PROFILE_WINDOW 240  // frames per average (4 s at 60 Hz)
 
-static MpProfile* mpProfile() {
+static inline MpProfile* mpProfile() {
     return &mpState()->profile;
 }
 
-static u32 toUs(u32 ticks) {
+static inline u32 toUs(u32 ticks) {
     return OSTicksToMicroseconds(ticks);
 }
 
@@ -134,7 +134,7 @@ static void finishWindow(MpProfile* profile, s32 bucket) {
 }
 
 // The frame that just ended (at the next frame's start).
-static void countFrame(MpProfile* profile, u32 now, u32 retraces) {
+static void countFrame(MpProfile* profile, u32 retraces) {
     MpProfileStats* stats = &profile->window[profile->bucket];
     u32 logic = toUs(profile->logicEnd - profile->drawEnd);
     u32 draw = toUs(profile->drawEnd - profile->frameStart);
@@ -166,7 +166,7 @@ static void beginRender(MainLoopFramework* framework) {
     u32 retraces = VIGetRetraceCount();
 
     if (profile->counted) {
-        countFrame(profile, now, retraces);
+        countFrame(profile, retraces);
     }
     profile->frame++;
     profile->frameStart = now;

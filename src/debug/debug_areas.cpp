@@ -17,8 +17,38 @@
  *      -D MP_DEBUG_AREAS_WATER=n: the stage's n-th water area, default 0.
  *      HeavenlyBeachGalaxy's 0 is the beach pool, whose swimming camera
  *      area puts both players' cameras above the water: no screen box; 4
- *      the deep lake (300 1209 -10250): player 2's camera under water, his
- *      swimming screen box in both halves)
+ *      the pool (300 1209 -10250), 300 deep: the players float to its
+ *      surface, where both cameras are above the water (player 2's took
+ *      player 1's distance once a still swimmer counted as steady, split.cpp
+ *      player1Steady, 2026-12-21: no screen box after t=1140);
+ *      -D MP_DEBUG_AREAS_SWIM_X/_Y/_Z: instead, both players held at that
+ *      spot, player 1 150 along x, put back every frame (held still, player
+ *      1 counts as steady). Tests t-swimbox60/30: (11097 7325 43443), 600
+ *      under the surface of the 940-deep lake of the twin falls (water area
+ *      1): player 2's camera under water, his swimming screen box in both
+ *      halves. Player 1's camera there is its camera area's, looking down
+ *      from far above the water (no box of player 1's). In none of the
+ *      stage's waters tried (the pool, this lake, the sea's bowl at (2680
+ *      -1380 2847): no box for either) is the game's camera under water
+ *      with a player near the surface. Each 30 frames, per player:
+ *        [mp] areas t=N box pK: mode M alpha A/B camera in water W,
+ *             surface distance D, camera z.up Z/100
+ *      (MarioActor::decideShadowMode: mode 3 or 7 uses the box; drawn once
+ *      its alpha, A for 3, B for 7, is 2 or more);
+ *      -D MP_DEBUG_AREAS_CAMERA, with _BOTH: player 2's camera distance
+ *      beside a swimming player 1 (split.cpp, player1Steady). At t=1010
+ *      player 2's camera is put 3000 back, as a cut left it in the pool;
+ *      every 30 frames
+ *        [mp] pool camera t=N: p1 swim S ground G still K | p1 camera back
+ *             B height H | p2 camera back B2 height H2
+ *      (still: frames player 1 has floated or stood still, 90 the most;
+ *      p1 camera: how far behind and above the point 120 over player 1's
+ *      feet the game's camera is, as split.cpp reads it); at t=1890
+ *        [mp] pool camera t=1890: p2 back B2, p1 camera back B, eased E
+ *      E 1: player 2's distance has come within 15% of player 1's camera's
+ *      (B clamped to 600..3000 as split.cpp clamps it). A pass: "still 90"
+ *      with "swim 1 ground 0", and "eased 1". Before 2026-12-21 "still"
+ *      stayed 0 and "p2 camera back" 3000 while player 1 swam)
  *   8  a spot: one player put somewhere (lava, cold water, quicksand, a
  *      black hole's reach, deep water, a 2D section...), the other where
  *      they stand or elsewhere; both players' state every 10 frames:
@@ -69,8 +99,15 @@
 #include "Game/Util/GravityUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
+#if MP_DEBUG_AREAS == 7 && defined(MP_DEBUG_AREAS_CAMERA)
+#include "Game/Camera/CameraContext.hpp"
+#include "Game/Player/MarioState.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/MathUtil.hpp"
+#endif
 #if MP_DEBUG_AREAS == 8
 #include "Game/Map/HitInfo.hpp"
 #include "Game/Map/WaterAreaHolder.hpp"
@@ -407,6 +444,57 @@ static void testFireBar(u32 t, MarioActor* p2) {
 #ifndef MP_DEBUG_AREAS_WATER
 #define MP_DEBUG_AREAS_WATER 0
 #endif
+#ifdef MP_DEBUG_AREAS_CAMERA
+// Player 1's camera (the game's: player 1's view, also while player 2's is
+// set) from the point 120 above player 1's feet, along player 1's "up" and
+// across it, as split.cpp's player1CameraOffset takes it; and player 2's
+// camera's distance and height. verdict: whether player 2's has come to
+// player 1's.
+static void logPoolCamera(u32 t, bool verdict) {
+    MpState* state = mpState();
+    MarioActor* p1 = state->player1;
+    Mario* mario = p1->getMario();
+    CameraContext* context = MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
+    const f32(*view)[4] = state->split.p2ViewSet ? state->split.p1View : context->mView.mMtx;
+    TVec3f eye(-(view[0][0] * view[0][3] + view[1][0] * view[1][3] + view[2][0] * view[2][3]),
+               -(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
+               -(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
+    TVec3f up = -p1->getAirGravityVec();
+    TVec3f offset;
+    f32 height;
+    f32 back;
+
+    MR::normalize(&up);
+    offset = eye - (p1->mPosition + up * 120.0f);
+    height = offset.dot(up);
+    offset -= up * height;
+    back = offset.length();
+    if (!verdict) {
+        OSReport("[mp] pool camera t=%u: p1 swim %d ground %d still %u | p1 camera back %d height %d | p2 camera back %d height %d\n",
+                 t, mario->isStatusActive(MarioStatus_Swim), p1->getMovementStates()._1, state->split.p1Still, (int)back,
+                 (int)height, (int)state->split.p2Back, (int)state->split.p2Height);
+        return;
+    }
+    back = back < 600.0f ? 600.0f : (back > 3000.0f ? 3000.0f : back);
+    OSReport("[mp] pool camera t=%u: p2 back %d, p1 camera back %d, eased %d\n", t, (int)state->split.p2Back, (int)back,
+             __fabs(state->split.p2Back - back) < 0.15f * back);
+}
+#endif
+
+#ifdef MP_DEBUG_AREAS_SWIM_X
+// MP_DEBUG_AREAS_SWIM_X/_Y/_Z: a player held at that spot (the second
+// player `beside` along x), put back every frame (a swimmer floats up to the
+// surface, where the game's camera, and player 2's with it, rises above the
+// water; held still, player 1 counts as steady for player 2's camera).
+static void holdUnder(MarioActor* player, f32 beside) {
+    TVec3f spot(MP_DEBUG_AREAS_SWIM_X + beside, MP_DEBUG_AREAS_SWIM_Y, MP_DEBUG_AREAS_SWIM_Z);
+
+    if (player->mPosition.squared(spot) > 1.0f) {
+        mpWarpPlayer(player, spot);
+    }
+}
+#endif
+
 static void testAirMeter(u32 t, MarioActor* p2) {
     MpAreasDebug* debug = areasDebug();
     MpHud* areas = &mpState()->hud;
@@ -415,7 +503,28 @@ static void testAirMeter(u32 t, MarioActor* p2) {
 
     if (t == AREAS_TEST_START) {
         OSReport("[mp] areas: %u water areas, using %p\n", debug->count, water);
+        for (u32 i = 0; i < debug->count; i++) {
+            AreaObj* area = static_cast< AreaObj* >(debug->objects[i]);
+            bool inside = insidePoint(area, &pos);
+            OSReport("[mp] areas: water area %u: form %d, a point inside %d (%d %d %d)\n", i, area->mFormType, inside, (int)pos.x,
+                     (int)pos.y, (int)pos.z);
+        }
     }
+#ifdef MP_DEBUG_AREAS_SWIM_X
+    // Held at a spot in the water (a water area's or the sea's), for the
+    // whole test.
+    if (t == AREAS_TEST_START) {
+        TVec3f spot(MP_DEBUG_AREAS_SWIM_X, MP_DEBUG_AREAS_SWIM_Y, MP_DEBUG_AREAS_SWIM_Z);
+        OSReport("[mp] areas: both held at (%d %d %d), in the water %d\n", (int)spot.x, (int)spot.y, (int)spot.z,
+                 MR::isInWater(spot));
+    }
+    if (t >= AREAS_TEST_START && t < AREAS_TEST_START + 900) {
+        holdUnder(p2, 0.0f);
+#ifdef MP_DEBUG_AREAS_BOTH
+        holdUnder(mpState()->player1, 150.0f);
+#endif
+    }
+#else
     if (water != nullptr && t >= AREAS_TEST_START && t < AREAS_TEST_START + 10 && insidePoint(water, &pos)) {
         mpWarpPlayer(p2, pos);
 #ifdef MP_DEBUG_AREAS_BOTH  // player 1 too: both cameras under water (to compare the halves)
@@ -423,13 +532,36 @@ static void testAirMeter(u32 t, MarioActor* p2) {
         mpWarpPlayer(mpState()->player1, pos);
 #endif
     }
+#endif
     if (t >= AREAS_TEST_START && t < AREAS_TEST_START + 900 && t % 30 == 0) {
         Mario* mario = p2->getMario();
         MarioSubMeter* meter = areas->subMeter2;
         OSReport("[mp] areas t=%u p2 swimming %d air %u | meter2 %p mode %u air shown %d (expect 1 while swimming)\n", t,
                  mario->isSwimming(), mario->mSwim->mOxygen, meter, areas->subMode2,
                  meter != nullptr && !MR::isHiddenLayout(meter->mAirMeter));
+        // Each player's swimming screen box (MarioActor::decideShadowMode):
+        // mode 3 or 7 uses it (swimming, the player's camera in the water;
+        // 7: within 1000 of the surface), drawn once its alpha (3: _A25, 7:
+        // _A24) is 2 or more, which goes by the camera's direction.
+        for (s32 i = 0; i < 2; i++) {
+            const MarioActor* who = i == 0 ? mpState()->player1 : p2;
+            OSReport("[mp] areas t=%u box p%d: mode %u alpha %u/%u camera in water %d, surface distance %d, camera z.up %d/100\n", t,
+                     i + 1, who->_A08, who->_A25, who->_A24, MR::isInWater(who->mCamPos),
+                     (int)who->getMario()->mSwim->mDistanceToWaterSurface, (int)(who->mCamDirZ.y * 100.0f));
+        }
     }
+#ifdef MP_DEBUG_AREAS_CAMERA
+    if (t == AREAS_TEST_START + 10) {
+        mpState()->split.p2Back = 3000.0f;
+        OSReport("[mp] pool camera t=%u: player 2's camera put 3000 back\n", t);
+    }
+    if (t > AREAS_TEST_START + 10 && t < AREAS_TEST_START + 890 && t % 30 == 0) {
+        logPoolCamera(t, false);
+    }
+    if (t == AREAS_TEST_START + 890) {
+        logPoolCamera(t, true);
+    }
+#endif
 }
 
 #elif MP_DEBUG_AREAS == 8

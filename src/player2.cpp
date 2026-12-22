@@ -20,7 +20,9 @@
  * Wii Remote 2 disconnecting, parks player 2 the same way, and so do
  * cutscenes, the star-get and player 1's miss (cutscenes.cpp). Player 2
  * comes back once player 1 has settled (on the ground or swimming, shown,
- * free, no cutscene) for half a second.
+ * free, no cutscene) for half a second; after three seconds free without
+ * that (a player 1 who keeps jumping), at their next landing that lasts
+ * four frames.
  *
  * Each player grabs poles, swings, vines and rides and takes launch stars,
  * sling stars, pipes, pull stars and cannons on their own (binds.cpp,
@@ -48,6 +50,14 @@
 
 #define INIT_ANIMATION_NORMAL 1  // MarioActor::init2: standing, no stage-in animation
 #define LANDED_FRAMES 30          // player 1 on the ground this long: intro over
+// A player 1 who keeps jumping (or flies, or hangs on a pole) is never on
+// the ground for LANDED_FRAMES in a row: player 2 waited for as long as
+// that went on (1270 frames in a script that jumped every 50). Once player
+// 1 has been free this long since the last cutscene (no cutscene, shown,
+// not down), a short stand is enough: the next landing that lasts
+// QUICK_FRAMES (a ledge brushed in a fall lasts a frame or two).
+#define WAIT_FRAMES 180
+#define QUICK_FRAMES 4
 // Player 2 appears this far beside player 1 (on its footing): clear of
 // player 1's body (2 x BODY_RADIUS). It was 50: the push apart moved player
 // 1 by 15 units after every cutscene, and the game's camera, at rest until
@@ -128,20 +138,32 @@ static void unparkPlayer2(MarioActor* player2, MarioActor* player1) {
     }
     player2->_482 = false;
     MR::validateHitSensors(player2);
+    // (As the game does after each of its own validateHitSensors of a
+    // player: the "dummy" sensor is no body, only a sender of messages
+    // whose place cylinderPushCheck sets. Left on, player 2 had a second
+    // player sphere at the feet from each come-back to the next bind.)
+    player2->getSensor("dummy")->invalidate();
     mpState()->player2Parked = false;
     mpLog("[mp] player 2 joins\n");
 }
 
-// Player 1 plays again (after the stage intro, travel, a cutscene): on the
-// ground or swimming (Kingfin is fought under water), shown (some bosses
-// keep player 1 hidden between two cutscenes), bound to nothing, not down,
-// no cutscene of any kind and no opening camera. Or rolling along on their
-// Star Ball (rides.cpp: player 2 comes back onto their own).
-static bool isPlayer1Settled(MarioActor* player1) {
-    return (mpRideOnGround(player1) != nullptr ||
-            (player1->getMovementStates()._1 || player1->IsMarioSwimming()) && !player1->_934) &&
-           !player1->_482 && player1->isEnableNerveChange() && !MR::isDemoActive() &&
+// Player 1 plays again (after the stage intro, travel, a cutscene): shown
+// (some bosses keep player 1 hidden between two cutscenes), not down, no
+// cutscene of any kind and no opening camera...
+static bool isPlayer1Free(MarioActor* player1) {
+    return !player1->_482 && player1->isEnableNerveChange() && !MR::isDemoActive() &&
            !MR::isStageStateScenarioOpeningCamera();
+}
+
+// ... and stands where player 2 may appear beside them: on the ground or
+// swimming (Kingfin is fought under water) or a Boo (floats, never on the
+// ground: in Boo's Boneyard's race player 2 waited the whole race), bound
+// to nothing. Or rolling along on their Star Ball (rides.cpp: player 2
+// comes back onto their own).
+static bool isPlayer1Standing(MarioActor* player1) {
+    return mpRideOnGround(player1) != nullptr ||
+           (player1->getMovementStates()._1 || player1->IsMarioSwimming() || player1->mPlayerMode == PlayerMode_Teresa) &&
+               !player1->_934;
 }
 
 // Before each of player 2's updates: false while player 2 waits (parked).
@@ -159,6 +181,7 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
             }
         }
         state->player1LandedFrames = 0;
+        state->player1FreeFrames = 0;
         mpWarpPlayer(player2, player1->mPosition);
         return false;
     }
@@ -169,17 +192,28 @@ static bool isPlayer2Ready(MarioActor* player2, MarioActor* player1) {
     // that started without passing cutscenes.cpp's hooks.
     cutscene = mpPlayer2Cutscene(player1);
     if (cutscene != nullptr) {
-        mpSitOut(cutscene);
+        mpSitOut(cutscene);  // (also starts both counts again)
         mpWarpPlayer(player2, player1->mPosition);
         return false;
     }
     if (!state->player2Parked) {
         return true;
     }
-    state->player1LandedFrames = isPlayer1Settled(player1) ? state->player1LandedFrames + 1 : 0;
-    if (state->player1LandedFrames < LANDED_FRAMES) {
+    if (!isPlayer1Free(player1)) {
+        state->player1FreeFrames = 0;
+        state->player1LandedFrames = 0;
+    } else {
+        if (state->player1FreeFrames < WAIT_FRAMES) {
+            state->player1FreeFrames++;
+        }
+        state->player1LandedFrames = isPlayer1Standing(player1) ? state->player1LandedFrames + 1 : 0;
+    }
+    if (state->player1LandedFrames < (state->player1FreeFrames < WAIT_FRAMES ? LANDED_FRAMES : QUICK_FRAMES)) {
         mpWarpPlayer(player2, player1->mPosition);
         return false;
+    }
+    if (state->player1LandedFrames < LANDED_FRAMES) {
+        mpLog("[mp] player 2 stops waiting for player 1 to settle\n");
     }
     unparkPlayer2(player2, player1);
     return true;
@@ -231,15 +265,17 @@ static bool isSolid(const MarioActor* player) {
 // other pushes them along.
 static void pushPlayersApart(MarioActor* player1, MarioActor* player2) {
     MpState* state = mpState();
-    const TVec3f& gravity = player1->getAirGravityVec();
-    TVec3f apart = player2->mPosition - player1->mPosition;
-    f32 height = apart.dot(gravity);
+    f32 height;
     f32 distance;
 
     if (!isSolid(player1) || !isSolid(player2) || state->respawnPending[0] || state->respawnPending[1] ||
         MR::isDemoActive()) {
         return;
     }
+    const TVec3f& gravity = player1->getAirGravityVec();
+    TVec3f apart = player2->mPosition - player1->mPosition;
+
+    height = apart.dot(gravity);
     apart -= gravity * height;
     distance = apart.length();
     if (height > BODY_HEIGHT || height < -BODY_HEIGHT || distance >= 2.0f * BODY_RADIUS) {
@@ -394,6 +430,7 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
 #endif
     mpParkPlayer2(player2);
     state->player1LandedFrames = 0;
+    state->player1FreeFrames = 0;
     state->player2FlyIn = false;
     state->landingFrames = 0;  // (a stage left within three seconds of its fly-in)
     // MarioActor::init2 sets the global "is Luigi" flag that later model
@@ -444,6 +481,16 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->explainPlayer2 = nullptr;
     state->feedLuma = nullptr;  // starbits.cpp: only compared, but the next stage's Luma may get its address
     state->feedLumaBy2 = false;
+    state->guidanceAsk2 = false;
+    state->guidanceBy2 = false;
+    // split.cpp: no split without a stage (mpSplitBeforeCalcAnim took these
+    // back a frame late: one frame of the loading screen cut to a half, and
+    // the projection updated on the camera of the stage that is gone).
+    state->split.active = false;
+    state->split.half = 0;
+    state->split.drawHalf = -1;
+    state->split.p2ViewSet = false;
+    state->split.p2CameraValid = false;
     // screenpos.cpp: no half's depth is pending (a remote that dropped
     // before its pointer moved kept one; with no scene its view is gone).
 #ifndef MP_DEBUG_POINTER_OLD  // debug: the code before the fix (A/B only)

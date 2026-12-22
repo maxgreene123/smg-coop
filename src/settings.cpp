@@ -144,14 +144,12 @@ static void controlPauseMenu(PauseMenu* menu) {
     if (!page->open) {
         return;
     }
-    if (MR::testCorePadTriggerUp(0) || MR::testCorePadTriggerDown(0)) {
-        if (MR::testCorePadTriggerUp(0)) {
-            page->selected = page->selected == 0 ? ROW_COUNT - 1 : page->selected - 1;
-        } else {
-            page->selected = (page->selected + 1) % ROW_COUNT;
-        }
-        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-        showSettings(menu);
+    // (Each button asked once; every change ends with the sound and the
+    // page drawn again, below.)
+    if (MR::testCorePadTriggerUp(0)) {
+        page->selected = page->selected == 0 ? ROW_COUNT - 1 : page->selected - 1;
+    } else if (MR::testCorePadTriggerDown(0)) {
+        page->selected = (page->selected + 1) % ROW_COUNT;
     }
 #ifdef MP_WARP
     else if (page->selected == WARP_ROW) {
@@ -167,21 +165,21 @@ static void controlPauseMenu(PauseMenu* menu) {
         } else {
             return;
         }
-        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-        showSettings(menu);
     }
 #endif
-    else if (MR::testCorePadTriggerLeft(0) || MR::testCorePadTriggerRight(0)) {
+    else {
         const Setting& setting = sSettings[page->selected];
         u8* value = settingValue(page->selected);
         if (MR::testCorePadTriggerLeft(0)) {
             *value = *value == 0 ? setting.count - 1 : *value - 1;
-        } else {
+        } else if (MR::testCorePadTriggerRight(0)) {
             *value = (*value + 1) % setting.count;
+        } else {
+            return;
         }
-        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-        showSettings(menu);
     }
+    MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+    showSettings(menu);
 }
 
 kmWritePointer(0x805C3344, controlPauseMenu);

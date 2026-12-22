@@ -23,7 +23,7 @@ In the repository: the mod's source, the scripts, the tests and the docs. Not in
 | Fedora | `sudo dnf install git python3 python3-pillow ninja-build unzip curl dolphin-emu` |
 
 - **Python 3.8 or newer.** The scripts take `python`, or `python3` where there is no `python`. Commands in the docs say `python`: type `python3` if your system has only that.
-- **Pillow** is for `scripts/frames.py` (contact sheets of dumped frames). Without a package: `python3 -m pip install --user pillow`.
+- **Pillow** is for `scripts/frames.py` (contact sheets of dumped frames). Without a package: `python3 -m pip install --user pillow`. Without Pillow the round still runs and copies the kept frames; only the contact sheets are missing (so on the project's Arch machine until 2026-12-22, when Pillow was installed).
 - **Dolphin.** The tests were made with Dolphin 2609. A distribution's package can be years older: check `dolphin-emu --version`, and prefer a current build (Arch's package is current; elsewhere the Flatpak `org.DolphinEmu.dolphin-emu` or a build from dolphin-emu.org). For a Dolphin that is not `dolphin-emu` on the `PATH`, see "Another Dolphin" below.
 - No Wine and no .NET are needed: steps 3 and 4.
 
@@ -113,8 +113,9 @@ The build prints `mod code: 0x806c0000-0x... (N of 0x14000 bytes; 0x10000 until 
 |---|---|---|
 | e174d9e | `0xe740 of 0x10000 bytes` | `82329eac6dbc4ad93942df927ab588ff8bcccb48` |
 | 7b482e9 | `0xe9a0 of 0x10000 bytes` | `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` |
+| 07c7099 | `0x11780 of 0x14000 bytes` | `1f51c92f1b02cdcba0da14df366db0f0add1f6b4` |
 
-`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py` ends with `333 hooks, 9 flagged` for that source (335 hooks from the source of 2026-12-09 on): the nine are known and safe (`docs/wii-audit.md`).
+`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py --all` ends with `387 hooks, 11 flagged` for 07c7099 (`394 hooks, 11 flagged` on the commit of 2026-12-22, session 12: `0x110c0 of 0x14000 bytes`, SHA-1 `dfb76da5c50d7388022c948c16010b66a0007cbb`): the eleven are known and safe (`docs/testing.md`, the `check_hooks.py` row; the first nine: `docs/wii-audit.md`).
 
 ### 7. Test profile and a first test
 
@@ -128,13 +129,13 @@ sh tests/round.sh tests/round.txt '^s-features$' && sh tests/judge.sh | grep -v 
 
 **Hyprland:** `TEST_WORKSPACE=12 sh scripts/dolphin-test.sh setup` (any workspace number) makes every test window open on that workspace, without a change of focus and without switching a display to it. See "Where test windows open".
 
-A pass prints `s-features: errors 0, ... 'test done' after N s` and `PASS features`. Then the whole round (89 tests, one build and one run each; about 45 minutes) to see that this system judges like the one the tests were made on:
+A pass prints `s-features: errors 0, ... 'test done' after N s` and `PASS features`. Then the whole round (191 tests on 2026-12-22, one build and one run each: about 80 minutes on the project's Arch machine; 89 tests took about 45 minutes on 2026-12-09) to see that this system judges like the one the tests were made on:
 
 ```sh
 sh tests/round.sh && sh tests/judge.sh
 ```
 
-The last line must be `PASS 89, FAIL 0, NONE 0`. A test listed under "errors or stops in the round" as `SKIPPED, the user's Dolphin is running` did not run: close your own Dolphin and run those again (`sh tests/round.sh tests/round.txt 'NAME1|NAME2'`).
+The last line must say `FAIL 0` (the PASS count is a little above the number of tests, and the boss fights of `tests/fights.txt` and `tests/fights-p1.txt` are NONE unless that list ran; `docs/testing.md`, "The round"). A test listed under "errors or stops in the round" as `SKIPPED, the user's Dolphin is running` did not run: close your own Dolphin and run those again (`sh tests/round.sh tests/round.txt 'NAME1|NAME2'`).
 
 ### 8. The Wii image (optional)
 
@@ -183,6 +184,11 @@ Other desktops (KWin, sway, GNOME...): a window rule of the desktop for the clas
 | Dolphin's video backend: Direct3D | OpenGL or Vulkan. Logs do not depend on it; pictures can differ in small ways |
 | `play/`: the user's Dolphin profiles and test disc (hard rule 3) | No `play/` folder. The user's own Dolphin profile (`~/.local/share/dolphin-emu`, `~/.config/dolphin-emu`) is theirs in the same way: read the save from it at most |
 
+Two more things found on Linux (2026-12-21):
+
+- **Carriage returns.** Dolphin's log lines end in a carriage return on Linux. `judge.sh` compares whole lines (`y-follow*` against `y-follow0`), and four follow tests failed for that alone; `tests/round.sh` strips it now (`tr -d '\r'`). Strip it from a log compared by hand too.
+- **zsh.** zsh does not split an unquoted `$opts`: a loop over `tests/round.txt` typed into zsh passes each test's options as one word (`Token 'equals' not expected ... option '-d'`). Run such loops with `sh`.
+
 ## For a coding agent's first session on a new machine
 
 An agent's memory of this project is kept per machine and per folder, so it starts empty here. Everything about the project is in the repository (`CLAUDE.md` first, then `PLAN.md`). The project owner's standing instructions, to follow and to save again as memories:
@@ -208,7 +214,7 @@ Points 1 to 3 held on Arch on 2026-12-08 (nothing broke); they stay here for oth
 2. **Compiler messages.** `compile_one` filters Petari's header warnings by the text `### mwcceppc.exe Compiler:` and by "Petari" in the file name. Under wibo, file names in messages may be written another way; then warnings from Petari's headers show up (noise, not a failure). (Arch: a release build prints no warning.)
 3. **Kamek.** The program's name in the Linux zip, and whether it takes the options the Windows one takes (`-static=`, `-externals=`, `-input-dol=`, `-output-dol=`; it should: same source). A newer Kamek than the Windows side's could also change `build/main.dol`'s bytes without being wrong. (Arch: the zip of release 2026-10-26 holds `Kamek` at its top level, takes the same options and gives the same bytes.)
 4. **Process names.** `busy` and `run` find Dolphins by process name (`dolphin-emu`, or `DOLPHIN_NAME`). Check once, with a Dolphin of your own open, that `sh scripts/dolphin-test.sh busy` lists it; until then do not rely on the script for hard rule 1. (Arch: the test runs' own processes are found and told apart by their profile; the check with a Dolphin of the user's open is still to do.)
-5. **Speed.** (Arch: every test stayed inside its limit, also with three Dolphins running at once.) The time limits in `tests/round.txt` come from one Windows PC. A slower machine, another video backend or shader compilation needs more seconds: a run that ends with `stopped: time limit` did not finish; it did not fail. Raise the test's limit in the list.
+5. **Speed.** (Arch: every test stayed inside its limit, also with three Dolphins running at once, and on 2026-12-21 with four: the main folder and three sandboxes, each run slower.) The time limits in `tests/round.txt` come from one Windows PC. A slower machine, another video backend or shader compilation needs more seconds: a run that ends with `stopped: time limit` did not finish; it did not fail. Raise the test's limit in the list.
 6. **Case.** Linux file names are case-sensitive. An `#include` or a path that only worked because Windows ignores case fails here; fix the name in the source.
 7. **An old Dolphin.** Command-line options (`-u`, `-b`, `-e`, `-C`), log lines or setting names differ in versions years apart. Use a current one.
 

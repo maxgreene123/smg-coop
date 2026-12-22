@@ -34,6 +34,7 @@ static void updateFrame(GameSystem* system) {
 #ifdef MP_DEBUG
     state->debug.frameStartTick = OSGetTick();
 #endif
+#if defined(MP_DEBUG) || defined(MP_WARP) || defined(MP_LOG)  // mpLog's builds (mp.hpp): a release build logs nothing here
     if (!state->bootLogged) {
         state->bootLogged = true;
         mpLog("[mp] multiplayer mod loaded\n");
@@ -42,6 +43,7 @@ static void updateFrame(GameSystem* system) {
                  state->debug.dirty[2]);
 #endif
     }
+#endif
 #ifdef MP_DIAG
     mpWatchFrame();
 #endif

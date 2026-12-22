@@ -13,6 +13,7 @@
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Screen/StarPointerLayout.hpp"
+#include "Game/System/GameSystemErrorWatcher.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
@@ -63,6 +64,9 @@ static void startSpeakerSound(s32 sound, s32 channel) {
 kmCall(0x803F9D60, startSpeakerSound);
 
 // WPadButton's (private) words: +0x04 held, +0x08 just pressed.
+#define PAD_HELD 1
+#define PAD_PRESSED 2
+
 static inline u32* padButtons(s32 channel) {
     WPad* pad = MR::getWPad(channel);
     return pad != nullptr ? reinterpret_cast< u32* >(pad->mButton) : nullptr;
@@ -75,14 +79,29 @@ u32* mpPadButtons(s32 channel) {
 }
 #endif
 
+// (Defined at the end of the file: called, not inlined into every reader.)
+static u32 padWord(s32 channel, s32 word);
+
 u32 mpPadHold(s32 channel) {
-    u32* buttons = padButtons(channel);
-    return buttons != nullptr ? buttons[1] : 0;
+    return padWord(channel, PAD_HELD);
 }
 
 u32 mpPadTrigger(s32 channel) {
-    u32* buttons = padButtons(channel);
-    return buttons != nullptr ? buttons[2] : 0;
+    return padWord(channel, PAD_PRESSED);
+}
+
+// A button in one of the words (PAD_*) of the Wii Remotes in `remotes` (bit
+// 0: Wii Remote 1, bit 1: Wii Remote 2), never swapped.
+static bool isRemotesButton(u32 remotes, s32 word, u32 button) {
+    u32 buttons = 0;
+
+    if (remotes & 1) {
+        buttons = padWord(0, word);
+    }
+    if (remotes & 2) {
+        buttons |= padWord(1, word);
+    }
+    return (buttons & button) != 0;
 }
 
 /* Windows that wait for A on Wii Remote 1 ("A to continue"), any of which
@@ -96,28 +115,14 @@ u32 mpPadTrigger(s32 channel) {
  * (Both remotes are read: the same inside player 2's scope.)
  */
 static bool padTriggerAEither(s32) {
-    u32 pressed = mpPadTrigger(0);
-
-    if (mpState()->player2 != nullptr) {
-        pressed |= mpPadTrigger(1);
-    }
-    return (pressed & KPAD_A) != 0;
+    return isRemotesButton(mpState()->player2 != nullptr ? 3 : 1, PAD_PRESSED, KPAD_A);
 }
 
 static bool padButtonAEither(s32) {
-    u32 held = mpPadHold(0);
-
-    if (mpState()->player2 != nullptr) {
-        held |= mpPadHold(1);
-    }
-    return (held & KPAD_A) != 0;
+    return isRemotesButton(mpState()->player2 != nullptr ? 3 : 1, PAD_HELD, KPAD_A);
 }
 
-static bool systemPadTriggerDecide() {
-    return padTriggerAEither(0);
-}
-
-kmBranch(0x803D2AD0, systemPadTriggerDecide);    // MR::testSystemPadTriggerDecide
+kmBranch(0x803D2AD0, padTriggerAEither);         // MR::testSystemPadTriggerDecide (no argument: the s32 is unused)
 kmCall(0x80365C84, padTriggerAEither);           // InformationObserver::exeDisp: first-time explanations
 kmCall(0x80375444, padTriggerAEither);           // PeachLetter::exeWait
 kmCall(0x803770D0, padTriggerAEither);           // PictureBookLayout::exeWaitWithText: Rosalina's storybook pages
@@ -155,6 +160,54 @@ bool mpPadConnected(s32 channel) {
     // pointer stays the game's co-star pointer. Plugged in, player 2 joins.
     return pad != nullptr && pad->mIsConnected && (channel == 0 || pad->mIsSubPadConnected);
 }
+
+/* Nunchuk 2 unplugged in play: player 2 sits out until it is back
+ * (mpPadConnected), and the game's own notice says why. The game's error
+ * watcher (GameSystemErrorWatcher, once a frame outside any scene update)
+ * checks Wii Remote 1 only: with its Nunchuk gone for 90 frames it shows
+ * the "connect the Nunchuk" window (CONT_01, with its picture) and holds
+ * the game still until the Nunchuk is back. For Wii Remote 2 the watcher is
+ * told the same (its own result for Wii Remote 1 is "all right"), from the
+ * same 90 frames on, for 150 frames: the window shows for that long, the
+ * game held still as for Wii Remote 1's, and then goes on without player 2
+ * (a Wii Remote 2 kept without its Nunchuk is the game's co-star pointer:
+ * held still until it is back, the game could not go on). Only for a
+ * Nunchuk that was plugged into Wii Remote 2 since it connected (one that
+ * connects without a Nunchuk is that pointer: no notice), with "Player 2"
+ * on, in a stage with player 2, and where the game checks Wii Remote 1 (its
+ * permission: not in movies, the credits, a reset).
+ * MpState::nunchuk2Gone: 0 no notice (Wii Remote 2 off, or on without a
+ * Nunchuk since), 1 the Nunchuk is in, then frames since it went, up to
+ * NUNCHUK2_UNTIL.
+ */
+#define NUNCHUK2_FROM 90    // GameSystemErrorWatcher's own wait for Wii Remote 1's Nunchuk (sCounterMaxIgnoreCheckFreeStyle)
+#define NUNCHUK2_UNTIL 240  // the notice shows until then
+#define WATCHER_REMOTE_STATUS(watcher) (*reinterpret_cast< s32* >(reinterpret_cast< u8* >(watcher) + 0x20))  // mWiiRemoteStatus
+#define WATCHER_PERMISSION(watcher) (*(reinterpret_cast< u8* >(watcher) + 0x30))  // mPermissionUpdateWiiRemoteStatus
+#define REMOTE_STATUS_OK 0
+#define REMOTE_STATUS_UNPLUGGED 3  // WII_REMOTE_STATUS_UNPLAGGED: the CONT_01 window
+
+static void updateRemoteStatus(GameSystemErrorWatcher* watcher) {
+    MpState* state = mpState();
+    const WPad* pad = MR::getWPad(1);
+    u32 gone = state->nunchuk2Gone;
+
+    watcher->updateWiiRemoteStatus();
+    if (pad == nullptr || !pad->mIsConnected) {
+        gone = 0;
+    } else if (pad->mIsSubPadConnected) {
+        gone = 1;
+    } else if (gone != 0 && gone < NUNCHUK2_UNTIL) {
+        gone++;
+        if (gone > NUNCHUK2_FROM && state->player2 != nullptr && state->settings.player2 && WATCHER_PERMISSION(watcher) &&
+            WATCHER_REMOTE_STATUS(watcher) == REMOTE_STATUS_OK) {
+            WATCHER_REMOTE_STATUS(watcher) = REMOTE_STATUS_UNPLUGGED;
+        }
+    }
+    state->nunchuk2Gone = gone;
+}
+
+kmCall(0x8039A22C, updateRemoteStatus);  // GameSystemErrorWatcher::movement: updateWiiRemoteStatus
 
 /* Pointer menus: the pause menu's buttons, a talk's yes/no choice, the
  * scenario select's stars, the galaxy map. The game asks for Wii Remote 1's
@@ -265,50 +318,31 @@ static bool spherePointing(const LiveActor* actor, const char* strength, bool to
 kmCall(0x8019CAC0, spherePointing);  // SphereSelectorFunction::tryRegisterPointingTarget's MR::isStarPointerPointing1PWithoutCheckZ
 
 // A on the menu's remotes (menus run outside player 2's update: not swapped).
-static bool menuDecide() {
-    u32 remotes = menuRemotes();
-    u32 pressed = 0;
-
-    if (remotes & 1) {
-        pressed = mpPadTrigger(0);
-    }
-    if (remotes & 2) {
-        pressed |= mpPadTrigger(1);
-    }
-    return (pressed & KPAD_A) != 0;
-}
-
-static bool menuDecideA(s32) {
-    return menuDecide();
+// (The s32 of the calls it replaces, the channel, is unused; some have none.)
+static bool menuDecide(s32) {
+    return isRemotesButton(menuRemotes(), PAD_PRESSED, KPAD_A);
 }
 
 // B on the menu's remotes: a menu's "back" (the galaxy map player 2 opened
 // with the map Luma could only be left with Wii Remote 1's B).
-static bool menuCancel() {
-    u32 remotes = menuRemotes();
-    u32 pressed = 0;
-
-    if (remotes & 1) {
-        pressed = mpPadTrigger(0);
-    }
-    if (remotes & 2) {
-        pressed |= mpPadTrigger(1);
-    }
-    return (pressed & KPAD_B) != 0;
-}
-
-static bool menuCancelB(s32) {
-    return menuCancel();
+static bool menuCancel(s32) {
+    return isRemotesButton(menuRemotes(), PAD_PRESSED, KPAD_B);
 }
 
 kmBranch(0x803FA9EC, pointingPane);    // MR::isStarPointerPointingPane: buttons (pause menu, yes/no), galaxy map icons
 kmBranch(0x803FABD4, pointingTarget);  // MR::isStarPointerPointingTarget: the scenario select's stars
 kmBranch(0x803D2B6C, menuDecide);      // MR::testDPDMenuPadDecideTrigger: a pointed button's A
-kmCall(0x8035A6F0, menuDecideA);       // GalaxyMap::tryFocusIn's MR::testCorePadTriggerA(0): a galaxy icon
-kmCall(0x8035C5D8, menuDecideA);       // GalaxyMapController::tryChangeMode's MR::testCorePadTriggerA(0)
-kmCall(0x8035C73C, menuDecideA);       // GalaxyMapController::tryDisplayAndKeyWait's MR::testCorePadTriggerA(0)
-kmCall(0x8035DBCC, menuDecideA);       // GalaxyMapGalaxyDetail::exeDisplay's MR::testCorePadTriggerA(0)
+kmCall(0x8035A6F0, menuDecide);        // GalaxyMap::tryFocusIn's MR::testCorePadTriggerA(0): a galaxy icon
+kmCall(0x8035C5D8, menuDecide);        // GalaxyMapController::tryChangeMode's MR::testCorePadTriggerA(0)
+kmCall(0x8035C73C, menuDecide);        // GalaxyMapController::tryDisplayAndKeyWait's MR::testCorePadTriggerA(0)
+kmCall(0x8035DBCC, menuDecide);        // GalaxyMapGalaxyDetail::exeDisplay's MR::testCorePadTriggerA(0)
 kmCall(0x8035C50C, menuCancel);        // GalaxyMapController::tryPushBackButton's MR::testSystemTriggerB(): leave the map
-kmCall(0x8037DD00, menuCancelB);       // ScenarioSelectLayout::tryCancel's MR::testCorePadTriggerB(0): back from the scenario select
-kmCall(0x801ACDFC, menuCancelB);       // AstroDomeGalaxySelector::exeGalaxySelect's MR::testCorePadTriggerB(0): leave the dome's galaxy select
-kmCall(0x80357C74, menuCancelB);       // GalaxyConfirmLayout::exeSelecting's MR::testCorePadTriggerB(0): the dome's "go to this galaxy?" back
+kmCall(0x8037DD00, menuCancel);        // ScenarioSelectLayout::tryCancel's MR::testCorePadTriggerB(0): back from the scenario select
+kmCall(0x801ACDFC, menuCancel);        // AstroDomeGalaxySelector::exeGalaxySelect's MR::testCorePadTriggerB(0): leave the dome's galaxy select
+kmCall(0x80357C74, menuCancel);        // GalaxyConfirmLayout::exeSelecting's MR::testCorePadTriggerB(0): the dome's "go to this galaxy?" back
+
+// A Wii Remote's button word (PAD_*); 0 without a Wii Remote.
+static u32 padWord(s32 channel, s32 word) {
+    u32* buttons = padButtons(channel);
+    return buttons != nullptr ? buttons[word] : 0;
+}

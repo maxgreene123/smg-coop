@@ -68,17 +68,131 @@ static void watchPointers(MpState* state) {
  * split or no camera. Fail: an "Invalid read" line or a crash screen.
  */
 #if defined(MP_DEBUG_POINTER_LEFT) || defined(MP_DEBUG_POINTER_END) || defined(MP_DEBUG_POINTER_DROP)
+#define POINTER_HOLD
+#endif
+#if defined(POINTER_HOLD) || defined(MP_DEBUG_POINTERS)
 #include "Game/Screen/StarPointerController.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
+#include "Game/Screen/StarPointerLayout.hpp"
 #include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Util/SequenceUtil.hpp"
 #include <revolution/os.h>
-#define POINTER_HOLD
 #define STRINGIFY(x) #x
 #define TO_STRING(x) STRINGIFY(x)
+#endif
+
+#ifdef MP_DEBUG_POINTERS
+/* MP_DEBUG_POINTERS=N (goes with any test; WIP row 57): both Wii Remotes'
+ * pointers on the screen all the time, as on a Wii where both remotes point
+ * at the TV, from when the debug stage is asked for: through every
+ * cutscene, load and stage, and through each split start (player 2 back
+ * after a cutscene) and end. Test Dolphin's remotes do not point; the two
+ * real-Wii crashes came as player 2 rejoined after a cutscene.
+ *   1  both in the left half (player 1's)
+ *   2  both in the right half (player 2's)
+ *   3  one in each: Wii Remote 1 in the left half, Wii Remote 2 in the right
+ *   4  both sweep across the split line: Wii Remote 1 over 0.1-0.9 of the
+ *      width and back in 96 frames (crosses the line every 48), Wii Remote
+ *      2 over 0.45-0.55 in 10 frames (crosses it every 5: one crosses
+ *      within a few frames of any split start)
+ * (Halves are those of the split screen; with the screen whole, the same
+ * place on it.) Lines, at each change of the split, on each of the first
+ * 12 frames of a split and every 120 frames:
+ *   [mp] pointers t=N: split S (F frames) every E | 1 at (x y) in I half H
+ *        read R ready D world (x y z) | 2 at ... | beam2 B cursor2 K
+ *        guidance G
+ * F: frames since the split last changed; H: the half the pointer is in
+ * now (mpPointerHalf), R: the half whose draw-sync token last read its
+ * depth (-1: the whole picture, screenpos.cpp), D: that depth was read
+ * last frame, world: the world position the depth gave; B: player 2's pull
+ * star beam exists (binds.cpp's controlCursor changes cursor 2), K: cursor
+ * 2's kind, G: the half the pointer guidance was last drawn in (cannon.cpp's
+ * drawGuidance). Fail: a crash screen, an Invalid read, screenpos.cpp's
+ * "pointer half 0 read" line, or the story not reaching its end.
+ */
+#define POINTERS_ASKED 0xFFFFFFFF  // MpDebug::titleFrame once the debug stage has been asked for (debug.cpp's STAGE_ASKED)
+
+// A triangle wave: -1 at frame 0 of each period, 1 half way through.
+static f32 triangle(u32 frame, u32 period) {
+    u32 phase = frame % period;
+    u32 half = period / 2;
+    f32 up = (f32)(phase < half ? phase : period - phase);
+
+    return up / (f32)half * 2.0f - 1.0f;
+}
+
+// Where Wii Remote `channel`'s pointer is held on this frame.
+static void pointersSpot(s32 channel, u32 frame, f32* x, f32* y) {
+    f32 width = MR::getScreenWidth();
+    f32 height = MR::getScreenHeight();
+
+    *y = height * (channel == 0 ? 0.4f : 0.6f);
+#if MP_DEBUG_POINTERS == 1
+    *x = width * (channel == 0 ? 0.2f : 0.3f);
+#elif MP_DEBUG_POINTERS == 2
+    *x = width * (channel == 0 ? 0.7f : 0.8f);
+#elif MP_DEBUG_POINTERS == 3
+    *x = width * (channel == 0 ? 0.25f : 0.75f);
+#else
+    if (channel == 0) {
+        *x = width * (0.5f + 0.4f * triangle(frame, 96));
+    } else {
+        *x = width * (0.5f + 0.05f * triangle(frame, 10));
+    }
+#endif
+}
+
+// After the Wii Remotes are read: both pointers on the screen.
+static void holdPointers(MpState* state) {
+    StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
+
+    if (state->debug.titleFrame != POINTERS_ASKED || director == nullptr) {
+        return;
+    }
+    for (s32 channel = 0; channel < 2; channel++) {
+        DpdInfo* info = &director->mControllers[channel].mInfo;
+        pointersSpot(channel, state->debug.frame, &info->mPos.x, &info->mPos.y);
+        info->mInScreen = true;
+    }
+}
+
+static void logPointers(MpState* state) {
+    MpDebug* debug = &state->debug;
+    const MpSplit* split = &state->split;
+    StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
+    const StarPointerController* c1;
+    const StarPointerController* c2;
+    u32 t = debug->stageFrames;
+    bool log;
+
+    if (split->active != debug->pointersSplit) {
+        debug->pointersSplit = split->active;
+        debug->pointersSince = 0;
+        log = true;
+    } else {
+        if (debug->pointersSince < 0xFFFF) {
+            debug->pointersSince++;
+        }
+        log = (split->active && debug->pointersSince < 12) || t % 120 == 0;
+    }
+    if (!log || director == nullptr) {
+        return;
+    }
+    c1 = &director->mControllers[0];
+    c2 = &director->mControllers[1];
+    OSReport("[mp] pointers t=%u: split %d (%u frames) every %d | 1 at (%d %d) in %d half %d read %d ready %d world (%d %d %d) | "
+             "2 at (%d %d) in %d half %d read %d ready %d world (%d %d %d) | beam2 %d cursor2 %d guidance %d\n",
+             t, split->active, debug->pointersSince, split->everyFrame, (int)c1->mInfo.mPos.x, (int)c1->mInfo.mPos.y,
+             c1->mInfo.mInScreen, mpPointerHalf(0), state->pointerReadHalf[0], c1->mPastInfo.mDrawReady,
+             (int)c1->mWorldPos.x, (int)c1->mWorldPos.y, (int)c1->mWorldPos.z, (int)c2->mInfo.mPos.x, (int)c2->mInfo.mPos.y,
+             c2->mInfo.mInScreen, mpPointerHalf(1), state->pointerReadHalf[1], c2->mPastInfo.mDrawReady,
+             (int)c2->mWorldPos.x, (int)c2->mWorldPos.y, (int)c2->mWorldPos.z, state->pullBeam2 != nullptr,
+             director->mStarPointerLayouts != nullptr ? (int)director->mStarPointerLayouts[1].mPointerKind : -1,
+             debug->guidanceHalf);
+}
 #endif
 
 #ifndef MP_DEBUG_POINTER_BACK
@@ -88,6 +202,9 @@ static void watchPointers(MpState* state) {
 void mpDebugPointerFrame(MpState* state) {
 #ifdef MP_DEBUG_POINTER_WATCH
     watchPointers(state);
+#endif
+#ifdef MP_DEBUG_POINTERS
+    logPointers(state);
 #endif
 #ifdef POINTER_HOLD
     MpDebug* debug = &state->debug;
@@ -116,7 +233,7 @@ void mpDebugPointerFrame(MpState* state) {
 }
 
 #ifdef POINTER_HOLD
-void mpDebugPointerInput() {
+static void holdLeft() {
     MpState* state = mpState();
     MpDebug* debug = &state->debug;
     StarPointerController* controller;
@@ -156,10 +273,16 @@ void mpDebugPointerInput() {
     controller->mInfo.mPos.y = MR::getScreenHeight() * 0.5f;
     controller->mInfo.mInScreen = true;
 }
-#else
-void mpDebugPointerInput() {
-}
 #endif
+
+void mpDebugPointerInput() {
+#ifdef POINTER_HOLD
+    holdLeft();
+#endif
+#ifdef MP_DEBUG_POINTERS
+    holdPointers(mpState());
+#endif
+}
 
 void mpDebugPointerSceneEnd() {
 #if defined(MP_DEBUG_POINTER_DROP) || defined(MP_DEBUG_POINTER_HOME)

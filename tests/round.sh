@@ -3,7 +3,8 @@
 #
 #   sh tests/round.sh [LIST [NAMES]]
 #
-# LIST (default tests/round.txt) holds one test per line:
+# LIST (default tests/round.txt) holds one test per line (a line starting
+# with # is a comment):
 #   name limit frames options...
 #     limit    seconds at most (a run stops at the test's "test done" line)
 #     frames   1 = dump frames (only when pictures are judged), 0 = log only
@@ -40,6 +41,7 @@ say() { echo "$1" | tee -a "$out/round.txt"; }
 
 while read -r name secs frames opts; do
 	[ -n "$name" ] || continue
+	case $name in '#'*) continue ;; esac  # a comment line
 	echo "$name" | grep -qE -- "$names" || continue
 	if ! sh scripts/dolphin-test.sh busy > /dev/null; then
 		say "$name: SKIPPED, the user's Dolphin is running"
@@ -52,7 +54,9 @@ while read -r name secs frames opts; do
 		continue
 	fi
 	stopped=$(UNTIL='test done|crash screen' FRAMES=$frames sh scripts/dolphin-test.sh run "$((secs * ${SCALE:-1}))" 2>&1 < /dev/null | tail -1)
-	grep -a "\[mp\]" "$log" | sed 's/.*N\[OSREPORT\]: //' > "$out/$name.txt"
+	# (tr: on Linux Dolphin's log lines end in a carriage return, and judge.sh
+	# compares whole lines.)
+	grep -a "\[mp\]" "$log" | sed 's/.*N\[OSREPORT\]: //' | tr -d '\r' > "$out/$name.txt"
 	keep=$(sed -n "s/^$name //p" tests/keep.txt)
 	if [ "$frames" != 0 ] && [ -n "$keep" ]; then
 		for k in $keep; do

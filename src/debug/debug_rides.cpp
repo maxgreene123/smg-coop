@@ -62,6 +62,16 @@
  *   the star every 10 frames: "star get started" (both players' binds and
  *   parked flags), "test done: rides" 240 frames into it (or at t=5000).
  *   Lines: "rides t=N: goal hole nrv X holds ball B" on each change.
+ *   With -D MP_DEBUG_RIDES_HOLE_KILL (a Star Ball stage): as the hole
+ *   takes the first ball, its rider is killed (on the frame the second
+ *   ball is put above the hole). The rider respawns at the partner with
+ *   their ball; the hole lets go of the ball with no rider at once
+ *   (rides.cpp) and takes the second ball as it arrives ("the hole takes
+ *   ball B, F frames after the kill"; held on, it kept the other ball out
+ *   for up to 225 frames). Once the second ball is gone and no cutscene
+ *   runs, the first ball's rider (put above it every 2 seconds until they
+ *   ride it) has it put above the hole again: it goes through as the
+ *   second, then the star as above.
  *   A manta ray stage (Loopdeeloop, Loopdeeswoop): as above to the race's
  *   start (A held 100 frames by both). From 120 frames into the race,
  *   every 10 frames the first player's ray is put 2000 further along the
@@ -290,10 +300,38 @@ static void goalBallsFrame(MpState* state, LiveActor* ball1, LiveActor* ball2) {
         dropBall(first, hole, GOAL_FIRST, t);
         debug->ridesDropped = 1;
     }
+#ifdef MP_DEBUG_RIDES_HOLE_KILL
+    // The first ball's rider goes down as the hole takes the ball (on the
+    // frame the second ball is put above the hole).
+    if (debug->ridesDropped == 1 && holds == GOAL_FIRST) {
+        debug->ridesKillT = t;
+        OSReport("[mp] rides t=%u: player %d killed while the hole holds ball %d\n", t, GOAL_FIRST, GOAL_FIRST);
+        (GOAL_FIRST == 1 ? state->player1 : state->player2)->forceKill(0);
+    }
+    if (debug->ridesKillT != 0 && holds == 3 - GOAL_FIRST) {
+        OSReport("[mp] rides t=%u: the hole takes ball %d, %u frames after the kill\n", t, holds, t - debug->ridesKillT);
+        debug->ridesKillT = 0;
+    }
+#endif
     if (debug->ridesDropped == 1 && (holds != 0 || t == 1800)) {
         dropBall(second, hole, 3 - GOAL_FIRST, t);
         debug->ridesDropped = 2;
     }
+#ifdef MP_DEBUG_RIDES_HOLE_KILL
+    // The second ball is gone: the first one (with its rider, back from
+    // the respawn; put above it every 2 seconds until they ride it) is put
+    // above the hole again, and goes through as the second.
+    if (debug->ridesDropped == 2 && MR::isDead(second) && !MR::isDead(first) && holds == 0 && !MR::isDemoActive() && t % 10 == 0) {
+        MarioActor* rider = GOAL_FIRST == 1 ? state->player1 : state->player2;
+
+        if (mpIsBindHost(rider, first)) {
+            dropBall(first, hole, GOAL_FIRST, t);
+            debug->ridesDropped = 3;
+        } else if (t % 120 == 0 && !(GOAL_FIRST == 1 ? state->player1Parked : state->player2Parked)) {
+            putAbove(rider, first, GOAL_FIRST);
+        }
+    }
+#endif
     if (MR::isDead(ball1) && MR::isDead(ball2)) {
         takeStar(state, 3 - GOAL_FIRST);
     }

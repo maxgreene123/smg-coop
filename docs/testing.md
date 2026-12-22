@@ -11,13 +11,13 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Test run in the test Dolphin | `UNTIL='test done' FRAMES=0 sh scripts/dolphin-test.sh run 100` (stops at the test's end marker; 100 is only the upper limit in seconds; `FRAMES=1` dumps frames) |
 | Contact sheet of dumped frames | `python -I scripts/frames.py build/dolphin-user/Dump/Frames OUT.png COUNT FIRST LAST` |
 | Load galaxies one after another | `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` (each stops at t=2400 or END; SECONDS is the limit, default 150; results in `build/sweep/GALAXY/`) |
-| The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 89 tests; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
+| The round: every scripted test of a list, one build and one run each | `sh tests/round.sh [LIST [NAMES]]` (default list `tests/round.txt`, 191 tests on 2026-12-22; the boss fights: `tests/fights.txt`, 14, and `tests/fights-p1.txt`, 12; `tests/pointers-wii.txt`: the twelve pointer tests of the round, for a Wii-like run of them alone; a line that starts with `#` is a comment; NAMES is a `grep -E` pattern on test names; logs in `build/round/`), then `sh tests/judge.sh` (PASS, FAIL or NONE per test) |
 | Is a Dolphin of the user's running? | `sh scripts/dolphin-test.sh busy` (lists them; exit status 1 when there is one). `run` refuses by itself then |
 | Name the code at addresses from a crash screen or a log | `python -I scripts/where.py [--map DIR/mod.map] ADDRESS...` (every build writes `mod.map`, the mod's functions with their addresses, beside its `main.dol`; the game's own come from Petari's symbol list) |
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
 | The camera areas of a galaxy, with each one's camera (kind, angles, the direction it looks) | `python -I scripts/camareas.py` (`--help` for its options; `--count`: how many areas use each kind of camera) |
-| Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. Nine release hooks are flagged and known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/wii-audit.md`) |
+| Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. With `--all` it ends `394 hooks, 11 flagged` (2026-12-21). The eleven are known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/wii-audit.md`), starbits.cpp's `li r3, 0` in `FullnessMeter::control` (0x803571C0, like the cannon's), one debug-only branch in `debug_bosses.cpp` |
 | Wii image (only when the user asks, and no Dolphin has it open) | `python scripts/build.py wbfs` |
 
 Every build copies `build/main.dol` into `build/smg1/sys/main.dol`: the extracted game always holds the last build, and a test run boots it. After a test run that is a debug build. `wbfs` compiles first and refuses `-D` options (except `MP_PROFILE`), so a Wii image is always a release build.
@@ -46,11 +46,12 @@ The release starts in split mode Auto (since 2026-12-06; it was 60 fps). Debug b
 - skips the Wii strap screen at boot;
 - logs both players' positions once a second, each cutscene's start and end, and player 2's state when it changes;
 - gives both players the spin (it is story-locked, and debug runs start with no save);
+- logs `draw buffer group T overflows: N models, room for M (model)` when a draw buffer group gets more models than the scene made room for (`debug_memory.cpp`, since 2026-12-21; the game writes past the group's array unchecked). No test of the round logs one;
 - logs `[mp] test done: <name>` when its scripted test is over (names: `src/debug*.cpp`, or the Until column in [test-recipes.md](test-recipes.md)).
 
 One scripted test per build. The options in "Goes with any test" can be added to it.
 
-The header of `src/debug/debug.cpp` lists most options, and each `src/debug/debug_*.cpp` describes its own test frame by frame. This table is the full list (checked against `src/` at commit 9baa14f, plus `MP_DEBUG_STARBITS_FEED` of f3c50dc, 2026-12-06 evening). Not in `debug.cpp`'s header: `MP_DEBUG_APART`, `MP_DEBUG_AUTO`, `MP_DEBUG_GAPS` (in `debug_gaps.cpp`'s), `MP_DEBUG_STARBITS` (in `debug_starbits.cpp`'s), `MP_DEBUG_GLOW_OFF`, `MP_DEBUG_BAND_OFF`, `MP_DEBUG_NO_PLAYER2` and `MP_DEBUG_CIOS_MEM2` (in `debug_memory.cpp`'s).
+The header of `src/debug/debug.cpp` lists most options, and each `src/debug/debug_*.cpp` describes its own test frame by frame: those headers are the full list. The tables below were checked against `src/` at commit 9baa14f (plus `MP_DEBUG_STARBITS_FEED` of f3c50dc, 2026-12-06 evening) and have the options added since in their own tables; some options of 2026-12-12 and 2026-12-18 (the races of `debug_race.cpp`, the rides to their goals of `debug_rides.cpp`) are only in the headers. Not in `debug.cpp`'s header: `MP_DEBUG_APART`, `MP_DEBUG_AUTO`, `MP_DEBUG_GAPS` (in `debug_gaps.cpp`'s), `MP_DEBUG_STARBITS` (in `debug_starbits.cpp`'s), `MP_DEBUG_GLOW_OFF`, `MP_DEBUG_BAND_OFF`, `MP_DEBUG_NO_PLAYER2` and `MP_DEBUG_CIOS_MEM2` (in `debug_memory.cpp`'s).
 
 ### Goes with any test
 | Option | What it does | Where |
@@ -167,6 +168,28 @@ Each is described in the header comment of its file; the commands that passed ar
 | `MP_DEBUG_STARBITS_FEED_VTABLE=v` | `debug_starbits.cpp` | The feeding test on another Luma class |
 | `MP_DEBUG_POINTER_WATCH` | `debug_pointer.cpp` | Logs each cursor's state when it changes |
 
+### Added on 2026-12-21 (session 12)
+
+Each is described in the header comment of its file; the commands that passed are in [test-recipes.md](test-recipes.md), "Added on 2026-12-21".
+
+| Option | File | What it does |
+|---|---|---|
+| `MP_DEBUG_AREAS_CAMERA` (with `MP_DEBUG_AREAS=7 -D MP_DEBUG_AREAS_BOTH`, Beach Bowl) | `debug_areas.cpp` | Player 2's camera beside player 1 swimming in the pool: put 3000 back at t=1010, as a cut left it; `pool camera t=N: p1 swim S ground G still K \| p1 camera back B height H \| p2 camera back B2 height H2` every 30 frames; at t=1890 `eased 1` when player 2's distance is within 15% of player 1's camera's |
+| `MP_DEBUG_STORY_JUMP` (with `MP_DEBUG_STORY=1`) | `debug.cpp` | From the cutscene's end (t=1320) to t=1800 player 1 jumps on the spot each time they have stood 10 frames; `story jump` lines say when player 2 came back, how far apart, and how far player 1 landed from where they stood then. `test done: story 1` at t=1900 |
+| `MP_DEBUG_NUNCHUK2` | `debug.cpp` | Nunchuk 2 counts as unplugged t=1100-1159 (too short for a notice) and t=1300-1699 (the game's window from about 90 frames on, for 150), as the game's extension callback marks it; `nunchuk t=N: Nunchuk 2 in\|out, notice count C, warning W (message) \| p2 parked P` on each change. `test done: nunchuk` at t=1900 |
+| `MP_DEBUG_RIDES_HOLE_KILL` (with `MP_DEBUG_RIDES=3` or `4`, a Star Ball stage) | `debug_rides.cpp` | The first ball's rider is killed as the goal hole takes the ball: `the hole takes ball B, F frames after the kill`; then that ball, with its rider back on it, is put above the hole again and goes through as the second |
+| `MP_DEBUG_STARBITS_FEED_ONE_SCREEN` | `debug_starbits.cpp` | The feeding test with "When close: One screen" on from t=1100 (the players stand 500 apart: one picture). The `feed ... layouts` lines also give the screen now (`split S 60 fps E one screen O`) and whose the guidance's last text request was (`text of player N`) |
+| `MP_DEBUG_STARBITS_FEED_P1_AWAY=d` | `debug_starbits.cpp` | (Changed.) Player 2 held 200 from the Luma, player 1 d away. With `_WHO=1` Wii Remote 1 feeds and the meter stays player 1's; with Wii Remote 2 feeding and `_OFF`, the guidance stays player 2's after Wii Remote 2 leaves the screen |
+| `MP_DEBUG_RACE_P1_DOWN` (with `MP_DEBUG_RACE=2 -D MP_DEBUG_RACE_GHOST`) | `debug_race.cpp` | Player 1's health is kept at 0 from the runner's first put at the star until they hold it (`race t=N: player 1 at no health`): player 1 sits the star-get out, and Cosmic Mario's lost state must still come |
+| `MP_DEBUG_RACE_LOSE` with `MP_DEBUG_RACE_GHOST` | `debug_race.cpp` | (New use.) The run is lost: Cosmic Mario takes the star (`race lost N: Cosmic Mario wins`), the game's miss follows, the comet's "retry?" buttons are answered as their Yes does, and the test ends once both players have been in play 300 frames in the new start (`test done: cosmic lost`). With a Boo race (`MP_DEBUG_TALK`, `MP_DEBUG_RACE=2`): its Boo comes in first, then its talk and the game's retry |
+| `MP_DEBUG_RACE_BOO` [`_BOO_WHO=1\|2`] [`_BOO_GAP=N`] | `debug_race.cpp` | Boo's Boneyard (`TeresaMario2DGalaxy` 1): both players become Boos t=1100-1189, before the talk at t=1200 (`race t=N: player P becomes a Boo`). `_WHO`: only that player; `_GAP`: player 2 N frames after player 1 |
+| `MP_DEBUG_BOSS_STORY_JOIN` (with `MP_DEBUG_PROGRESS`, the airship's fight) | `debug_bosses.cpp` | After the star-get, the Observatory's story runs to its end: its "Save your progress?" window is answered No by Wii Remote 1's pointer (`fight t=N: the save window: ...`); the test ends once player 2 has been in play 300 frames in a row after at least two story cutscenes (`fight: player 2 in play after the story ...`). `MP_DEBUG_BOSS_AFTER` is then the latest end |
+| `MP_DEBUG_PODS` at a pod with a Toad (Space Junk, `_X=-61111.0f _Y=-28932.0f _Z=-23474.0f`, with `_WHO=1`) | `debug_pods.cpp` | Player 1 is put above the Toad's pod (the Toad keeps it: no bind), lands below it and launches the Toad with the pointer and A; the script goes on while player 2 is parked (the Toad's aim cutscene parks him). The `pods` lines now give the pod's rider (0 none, 1 player 1, 2 player 2, 3 another: a Toad). It did not reach the pod (WIP 71) |
+| `MP_DEBUG_TURN_BOTH` (with `MP_DEBUG_TURN`; a stage whose start has a camera that turns: Honeyhive) | `debug.cpp` | Player 1 walks t=1000-1029 (the game keeps a stage's start camera until player 1 has moved), then both Wii Remotes' D-pad left t=1100-1119. `turn both: the game's camera (vtable V) may turn left L, right R` at t=1095 (0x80560530 a `CameraFollow`, 0x805620b0 a `CameraTower`, 0x80561580 a `CameraParallel`, which does not turn); `turn both t=N: camera 1 (x y z)/1000 sine S cosine C \| camera 2 ...` at t=1095, 1130, 1160, 1200, 1300: each camera's turn since t=1095 about its player's "up" (a positive sine: the view turned left); `turn both: the same way 1` at t=1300. `test done: turn` at t=1330 |
+| `MP_DEBUG_POINTERS=1..4` (goes with any test) | `debug_pointer.cpp` | Both pointers are held on the screen from the moment the debug stage is asked for, through cutscenes, loads and every split start and end. 1: both in the left half; 2: both in the right; 3: Wii Remote 1 left, Wii Remote 2 right; 4: both sweep across the split line (Wii Remote 1 crosses every 48 frames, Wii Remote 2 every 5). `pointers t=N: split S (F frames) every E \| 1 at (x y) in I half H read R ready D world (x y z) \| 2 at ... \| beam2 B cursor2 K guidance G` at each split change, on the first 12 frames of a split and every 120 frames |
+| `MP_DEBUG_AREAS_SWIM_X/_Y/_Z` (with `MP_DEBUG_AREAS=7`) | `debug_areas.cpp` | Both players are held every frame 600 under the water's surface at that spot (Beach Bowl's twin-falls lake: 11097 7325 43443), so that player 2's camera stays under water and the swimming screen box shows |
+| `MP_DEBUG_BINDS_CANNON` | `debug_binds.cpp` | (Changed.) Also `cannon guidance t=N: frame1 A frame2 B text C drawn in half H` every 20 frames: Wii Remote 1's frame, Wii Remote 2's "2P" frame, the text, and the half the guidance was drawn in (-1 whole screen, 2 each player's parts in their own half) |
+
 ### A/B switches (build without one fix, to show the bug)
 The switches for fixes long proven were taken out of the source on 2026-12-11 (git has them). Two stay, as possible fallbacks on a slow Wii:
 
@@ -252,6 +275,9 @@ A tour (`TOUR=N`) looks for what one stage leaves behind for the next: at a t be
 - `[mp] player 2 down with no lives left: out for this stage`: player 2 sits out the rest of the stage.
 - `[mp] player 2 sits out the cutscene` (or `the star get`, `the miss`): player 2 is parked for it.
 - `[mp] player 2 missed the landing spot: put above player 1`: just after the fly-in, player 2 was in the air more than 250 units below a player 1 who stands (flyin.cpp).
+- `[mp] player 2 stops waiting for player 1 to settle`: after a cutscene, player 1 has been free 180 frames without standing 30 in a row (jumping all the time): player 2 comes back at their next landing of 4 frames (player2.cpp).
+- `[mp] the goal hole lets go of a ball with no rider`: a Star Ball whose rider went down, was parked or dropped out no longer holds the goal hole (rides.cpp).
+- `[mp] draw buffer group 0xT overflows: N models, room for M (model)` (every debug build): the scene made a draw buffer group too small for its models (`debug_memory.cpp`). Must not appear.
 - `[mp] test done: <name>` (debug builds): the scripted test is over; `test done: t=N` with `-D MP_DEBUG_END=N`. `UNTIL='test done'` stops the run there.
 - `[mp] player N celebrates the star too`: the other player joins a Power Star's star-get.
 - `[mp] player 2 talks`: a conversation started as player 2's.
@@ -296,6 +322,11 @@ The failing sample, in the order it happened:
 
 A new test gets a line in `tests/round.txt` and one in `tests/judge.sh`; frames to keep as pictures go in `tests/keep.txt` (`name frame...`). The round skips a test while a Dolphin of the user's runs. It builds into `build/smg1` and uses `build/dolphin-user`: nothing else may build or run in the main folder meanwhile (`--check DIR` builds are fine).
 
+On 2026-12-22 the round had 191 tests and ended `PASS 193, FAIL 0, NONE 26` on that day's code. `judge.sh` prints one PASS or FAIL per judge line, and a few tests have more than one, so the PASS count can be a little above the number of tests; the fight lists' lines are NONE in a round that did not run them (26 lines).
+
+- **Carriage returns (Linux).** Dolphin's log lines end in a carriage return on Linux, and `judge.sh` compares whole lines (`y-follow*` against `y-follow0`): four follow tests failed for that alone. `tests/round.sh` strips it (`tr -d '\r'`) since 2026-12-21. A log read by hand needs the same.
+- **zsh.** zsh does not split an unquoted `$opts`: a loop over `tests/round.txt` typed into zsh passes each test's options as one word (`Token 'equals' not expected ... option '-d'`). Run such loops with `sh`.
+
 ## Galaxy sweep
 `[END=N] sh scripts/sweep.sh [SECONDS] GALAXY...` makes a debug build per galaxy (jumping there from the title, with `-D MP_DEBUG_END=${END:-2400}`), runs it with `UNTIL='test done'` and frames, and stops it at t=2400 (about 1400 frames after player 2 joins) or after SECONDS (default 150) when the stage does not get that far. It writes to `build/sweep/GALAXY/`: `build.txt`, `run.txt` (the test script's output, with its `stopped:` line), `mp.txt` (the `[mp]` lines without the diagnostics), `errors.txt`, `sheet.png` (a contact sheet from dumped frame 1680 on, about t=1500). It prints one line per galaxy: error count, `player 2 joins` count, frame count, why it stopped. Results so far: [checklist.md](checklist.md).
 
@@ -316,6 +347,8 @@ Rules for agents and the merge steps: `CLAUDE.md`, "Parallel agents".
 - The main session merges an agent's changes and re-tests in the main folder.
 - `sh scripts/agent-watch.sh MINUTES NAME...` prints a line when a sandbox shows no file activity.
 - A sandbox also serves the main session as a second test runner: `sh scripts/sandbox.sh NAME`, copy `src/` and `include/` into it, build and run there. The main folder stays free for editing and `--check` builds.
+- `sh scripts/sandbox.sh NAME` copies the main folder's source. A sandbox for work on top of another sandbox's source needs that source copied over its `src`, `include`, `tests` and `base/`.
+- Four test Dolphins at once (the main folder and three sandboxes, 2026-12-21, Linux) worked: no test stopped at its time limit, but each run is slower.
 
 ## Hard rules
 - Before every test run, list `Dolphin.exe` processes. If one is running whose command line does not contain `dolphin-user`, the user is playing: do not run tests; wait.

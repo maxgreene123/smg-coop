@@ -32,7 +32,24 @@ Per frame on a real Wii: one more `GXSetDrawSync` + `DrawSyncManager::pushBreakP
 
 ### 4. Feeding (giftToTarget)
 
-Not done; see the report: the Hungry Lumas read Wii Remote 1's pointer and B (`TicoFat`: `MR::isStarPointerPointing(this, 0, ...)`, `isStarPointerPointing1PWithoutCheckZ`, `testCorePadButtonB(0)`), and `StarPieceDirector::giftToTarget` starts the bit from player 1's camera (`calcPosCameraShoot(0)`).
+Not done by the agent. The Hungry Lumas read Wii Remote 1's pointer and B (`TicoFat`: `MR::isStarPointerPointing(this, 0, ...)`, `isStarPointerPointing1PWithoutCheckZ`, `testCorePadButtonB(0)`), and `StarPieceDirector::giftToTarget` starts the bit from player 1's camera (`calcPosCameraShoot(0)`). The main session added it after the merge (commit f3c50dc, 2026-12-06): `TicoFat::updatePointing`'s two pointer questions (0x802908B4, 0x802908CC), `TicoFat::control`'s B test (0x8028FD7C) and the gift's start in `TicoFat::shootStarPiece` and `TicoGalaxy::shootStarPiece` (0x80290270, 0x80291BA8) take Wii Remote 2 through player 2's half (`MpState::feedPlayer2`).
+
+### 5. A Hungry Luma's meter, counter and pointer guidance (2026-12-18, 2026-12-21)
+
+How the game does it: `TicoFat::control` calls `updateGuidance`, which asks for Wii Remote 1's pointer guidance through `StarPointerGuidance::request1PGuidance`. `checkRequest1P` then shows the request's text ("Aim at the Luma and press B") while Wii Remote 1 points at the screen, and Wii Remote 1's "point at the screen" frame while it does not. The guidance is one layout, centred on the screen, across the split line.
+
+Whose Luma it is (`lumaOfPlayer2`, starbits.cpp):
+- The meter and its counter go to the feeder: when this Luma is the one a Wii Remote pointed at last (`MpState::feedLuma`), that Wii Remote's player; else the nearer player (by the Luma's own "near", its talk's: player 2 is near and player 1 is not, or both are and player 2 is nearer). The meter follows the feeder's pointer (`FullnessMeter::control`'s `li r3, 0`, 0x803571C0); the counter is drawn in the feeder's half (`banner.cpp`). Since 2026-12-18.
+- The pointer guidance goes to the player the game's rule picks now: the Wii Remote that was on the Luma within its last 4 frames (its "pointed" counter, `_178`), else the nearer player. Not the last feeder: by the last feeder, a Luma player 2 had fed kept its guidance player 2's after player 2 left and player 1 came, until Wii Remote 1 pointed at it. Since 2026-12-21.
+
+Player 2's guidance (2026-12-21; before, it was only Wii Remote 2's "2P" frame, with no text):
+- `kmCall(0x8028FCC8)`, `TicoFat::control`'s call of `updateGuidance`: sets `MpState::guidanceAsk2` for the call when the guidance is player 2's.
+- `kmBranch(0x80386AD0)`, `request1PGuidance`, written out with the request's player: a request of player 2's is Wii Remote 2's. While Wii Remote 2 points off the screen it is the game's own request for Wii Remote 2 (its "2P" frame); while it points at the screen it is the request with its text. `MpState::guidanceBy2` keeps whose the last request was.
+- `kmCall(0x803866B4)`, `checkRequest1P`'s `MR::isStarPointerInScreen(0)`: a request of player 2's counts as on the screen (it is made only while Wii Remote 2 points there), so it shows the text, never Wii Remote 1's frame or its sound.
+
+Drawing (`cannon.cpp`, `drawGuidance`, for cannons and Lumas alike): while split each part goes to its player's half: Wii Remote 1's frame to player 1's, the "2P" frame to player 2's, the text to the half of `guidanceBy2`'s player. With parts of both players up at once (two cannons, or player 1 feeding) the layout is drawn once in each half, each time with the other player's parts hidden; before 2026-12-21 the whole layout went to player 1's half. With the split off or one picture ("When close: One screen") it is drawn over the whole screen.
+
+Tests: `f-feed2`, `f-feed1` (`feed t=1400 layouts: ... text 1 drawn in half 1 ... text of player 2`, and half 0 for player 1), `f-feed2-off` (nobody points, player 1 is nearer: player 1's frame), `f-feed2-off-away` (player 2 alone near: the "2P" frame in player 2's half), `f-feed*-split0`, `f-feed*-one`, `f-feed*-30`; for cannons `v-guide2`, `v-guide-two`. Commands: [test-recipes.md](../test-recipes.md). Left: Luigi in a cannon gets no "Aim with the pointer..." text ([WIP.md](../WIP.md) row 70).
 
 ## Hooks
 

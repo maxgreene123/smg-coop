@@ -13,7 +13,8 @@
  *   - the ride's music is started and stopped by the first rider only, and
  *     its tempo follows one ball: player 1's while ridden, else player 2's;
  *   - the first ball to reach the goal lets the star out; the second one
- *     just breaks;
+ *     just breaks; the goal hole takes one ball at a time, and lets go of
+ *     one whose rider is gone;
  *   - a rider who goes down respawns like any player (respawn.cpp), and
  *     their ball comes along: it is put where the partner's ball last
  *     rolled on the ground, the player above it, and they land on it. The
@@ -99,9 +100,8 @@ static bool isRiding(s32 index) {
 }
 
 // The manta ray's race runs (its count-down is over, nobody has finished).
-static bool isRaceRunning() {
-    return MR::isExistSceneObj(SceneObj_RaceManager) && MR::getSceneObj< LiveActor >(SceneObj_RaceManager)->isNerve(NERVE_RACE_RUNS);
-}
+// (Defined at the end of the file: called, not inlined into each caller.)
+static bool isRaceRunning();
 
 // Player 1 is on the manta ray and the race does not run: player 2 rides
 // along, parked (player2.cpp).
@@ -198,7 +198,7 @@ kmCall(0x80339058, endTutorial);
 
 // The partner of the player the running ball code acts for rides a ball:
 // the ride's music plays already.
-static bool isPartnerRiding() {
+static inline bool isPartnerRiding() {
     return isRiding(mpState()->p2Context ? 0 : 1);
 }
 
@@ -253,7 +253,8 @@ static void appearBallStar(const NameObj* ball, const TVec3f& pos) {
 kmCall(0x80339D24, appearBallStar);
 
 // BallOpener's vtable entry for receiveOtherMsg (a ball rolls into the goal
-// hole): a second ball waits while the hole holds the first. (The hole
+// hole): a second ball waits while the hole holds the first (and its rider:
+// moveHole below). (The hole
 // keeps one ball: it took the newcomer and left the first one in it, its
 // rider stuck on it, its collision off for good.)
 static bool takeBallInHole(BallOpener* hole, u32 msg, HitSensor* sender, HitSensor* receiver) {
@@ -264,6 +265,30 @@ static bool takeBallInHole(BallOpener* hole, u32 msg, HitSensor* sender, HitSens
 }
 
 kmWritePointer(0x8057AF60, takeBallInHole);
+
+// BallOpener's vtable entry for movement (LiveActor::movement): before the
+// hole's nerve runs, a ball whose rider is gone (taken off it by a respawn,
+// a cutscene, Wii Remote 2 dropping out: the ball waits for a rider again,
+// NERVE_STAND_BY_BIND) no longer holds the hole. Held on, it kept the
+// other ball out for up to 225 frames (the hole's centring, at most 180,
+// then its opening); the hole went on setting its velocity after it was
+// brought along to the partner (pulled back towards the hole's axis), and
+// the opening's end message broke it there once its rider was back on it.
+// The hole waits again (its wait nerve is the one that reads mBoundSensor
+// before using it): the next ball to roll in is taken. (In the game alone
+// a ball in the hole always has its rider: a miss ends the stage.)
+#define NERVE_HOLE_WAIT reinterpret_cast< const Nerve* >(0x806A0478)  // BallOpenerNrvWait
+
+static void moveHole(BallOpener* hole) {
+    if (hole->mBoundSensor != nullptr && hole->mBoundSensor->mHost->isNerve(NERVE_STAND_BY_BIND)) {
+        mpLog("[mp] the goal hole lets go of a ball with no rider\n");
+        hole->mBoundSensor = nullptr;
+        hole->setNerve(NERVE_HOLE_WAIT);
+    }
+    hole->LiveActor::movement();
+}
+
+kmWritePointer(0x8057AF00, moveHole);
 
 /* --- the manta ray -------------------------------------------------------- */
 
@@ -403,12 +428,14 @@ void mpRidesFrame() {
     bool wanted;
     s32 i;
 
-    // Not while the stage loads (player 1 is placed first; the loader
+    // Nothing to do in a stage with neither ride (most). Not while the
+    // stage loads (player 1 is placed first; the loader
     // thread still places the rest, the map's collision with it: the ground
     // probe and the actor list changes below raced it) or after its end was
     // asked for (MR::isInitializeStateEnd is false from then on), nor while
     // a reset runs (that leaves the state at its end until the stage goes).
-    if (player1 == nullptr || !MR::isInitializeStateEnd() || GameSystemFunction::isResetProcessing()) {
+    if (second == nullptr && state->ray[1] == nullptr || player1 == nullptr || !MR::isInitializeStateEnd() ||
+        GameSystemFunction::isResetProcessing()) {
         return;
     }
     if (state->ray[1] != nullptr) {
@@ -473,4 +500,8 @@ void mpRidesSceneEnd() {
     state->ball[1] = nullptr;
     state->ray[0] = nullptr;
     state->ray[1] = nullptr;
+}
+
+static bool isRaceRunning() {
+    return MR::isExistSceneObj(SceneObj_RaceManager) && MR::getSceneObj< LiveActor >(SceneObj_RaceManager)->isNerve(NERVE_RACE_RUNS);
 }

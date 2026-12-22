@@ -13,9 +13,17 @@
  *   t=1700       "test done: pods"
  * Logs every 20 frames from t=1180: both players (position, bound), the
  * pod (nerve, where it is, how far from its rest place, the Wii Remote it
- * listens to), the pointer. A pass: the pod goes BindWait, BindAim (dragged:
+ * listens to, its rider: 0 none, 1 player 1, 2 player 2, 3 another, a
+ * Toad), the pointer. A pass: the pod goes BindWait, BindAim (dragged:
  * "from rest" grows), BindAttack; the player flies off and is free again;
  * the other player never moves and is never bound.
+ * A pod with a Toad on it (StarDustGalaxy: MP_DEBUG_PODS_X=-61111.0f
+ * _Y=-28932.0f _Z=-23474.0f, with _WHO=1): the player is put above it as
+ * above (the Toad keeps it: no bind), lands below it, and the pointer and
+ * A launch the Toad: nerves KinopioWait (0x806a1a58), WaitKinopioAimDemo
+ * (0x806a1a5c, its cutscene parks player 2), KinopioAim (0x806a1a60),
+ * KinopioAttack (0x806a1a64), FreeInvalid (0x806a1a50). With _WHO=1 the
+ * script goes on while player 2 is parked.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -92,7 +100,7 @@ void mpDebugPodsFrame(MpState* state) {
     if (t == (pod != nullptr ? 1700 : 1200)) {
         mpDebugTestDone("pods");
     }
-    if (pod == nullptr || state->player2Parked) {
+    if (pod == nullptr || state->player2Parked && MP_DEBUG_PODS_WHO == 2) {
         return;
     }
     if (t >= 1200 && t < 1300 && !who->_934) {
@@ -117,13 +125,14 @@ void mpDebugPodsFrame(MpState* state) {
         debug->pointerAimSet = true;
     }
     if (t >= 1180 && t % 20 == 0) {
-        OSReport("[mp] pods t=%u: p1 (%d %d %d) bound %d | p2 (%d %d %d) bound %d parked %d | pod nrv %p at (%d %d %d), %d from rest, remote %ld | pointer (%d %d) set %d | camera 1 at (%d %d %d)\n",
+        OSReport("[mp] pods t=%u: p1 (%d %d %d) bound %d | p2 (%d %d %d) bound %d parked %d | pod nrv %p at (%d %d %d), %d from rest, remote %ld | pointer (%d %d) set %d | camera 1 at (%d %d %d) | rider %d\n",
                  t, (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p1->_934, (int)p2->mPosition.x,
                  (int)p2->mPosition.y, (int)p2->mPosition.z, p2->_934, state->player2Parked, pod->mSpine->getCurrentNerve(),
                  (int)pod->mPosition.x, (int)pod->mPosition.y, (int)pod->mPosition.z,
                  (int)pod->mPosition.distance(pod->mNeutralPos), pod->mPadChannel, (int)debug->pointerAim[0],
                  (int)debug->pointerAim[1], debug->pointerAimSet, (int)MR::getCamPos().x, (int)MR::getCamPos().y,
-                 (int)MR::getCamPos().z);
+                 (int)MR::getCamPos().z,
+                 pod->mRider == nullptr ? 0 : (pod->mRider == p1 ? 1 : (pod->mRider == p2 ? 2 : 3)));
     }
 }
 

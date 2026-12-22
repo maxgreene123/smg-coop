@@ -33,7 +33,12 @@
  * levelled; "p1 camera ... dot" the same for player 1's camera. A is
  * "cat C" (the areas looked up: 1 walking, 2 swimming, 4 at the water's
  * surface) and the area's chunk and camera type (0 a fixed direction, 1 a
- * tower, 5 a fixed point...). Ends at t=1700 with "test done: camera area".
+ * tower, 5 a fixed point, 34 a 2D section's slide...). Ends at t=1700 with
+ * "test done: camera area". In a 2D section (y-camslide: Bowser's Star
+ * Reactor's first 2D room, a CAM_TYPE_2D_SLIDE area) the camera views the
+ * plane head-on from the area's side: dot about 998 (levelled, the area's
+ * camera looks 3 degrees off the plane's normal), "dot -9999" if the area's
+ * kind is not read.
  *
  * MP_DEBUG_CAMERA_AREA=2 [_X/_Y/_Z] [_STICK_X/_STICK_Y] [_BACK]: player 2
  * walks (or swims) through camera areas. t=1150 put at the spot; t=1200 to

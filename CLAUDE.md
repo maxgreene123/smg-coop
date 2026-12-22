@@ -60,7 +60,9 @@ sh scripts/sandbox.sh NAME                                # own workspace for a 
 
 Every scripted test logs `[mp] test done: <name>` at its end. `-D MP_DEBUG_END=N` logs `[mp] test done: t=N` (a run with no script, or a longer look at one). The run's last output line says why it stopped: `stopped: time limit` means the test did not finish. `t=0` is about dumped frame 175. Commands per test: `docs/test-recipes.md`.
 
-Log: `build/dolphin-user/Logs/dolphin.log`, lines with `[mp]`. Errors: `grep -ciE "invalid (read|write)|exception|panic"` must give 0.
+Log: `build/dolphin-user/Logs/dolphin.log`, lines with `[mp]`. Errors: `grep -ciE "invalid (read|write)|exception|panic"` must give 0. On Linux each log line ends in a carriage return: strip it (`tr -d '\r'`, as `tests/round.sh` does) before comparing whole lines.
+
+On Linux the shell may be zsh, which does not split an unquoted `$opts`: run loops over a test list's lines with `sh`, not typed into zsh.
 
 Judge a run by expected `[mp]` lines, in order. Never by error count alone: a run can fail with 0 errors.
 
@@ -74,7 +76,7 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 80 KB for release (0x14000; it was 64 KB until 2026-12-12). Build prints the size. Release is at 69.9 KB (0x11780); about 72.2 KB with `MP_PROFILE` and `MP_DIAG`. Debug builds have 96 KB (own layout in `include/mp.hpp`).
+- Code limit 80 KB for release (0x14000; it was 64 KB until 2026-12-12). Build prints the size. Release is at 68.2 KB (0x110C0, 2026-12-21); 70.5 KB (0x119E0) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 96 KB (own layout in `include/mp.hpp`).
 - A log line of the mod itself (not of a test): `mpLog(...)`, not `OSReport`. Release builds compile it to nothing (1 KB saved); `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds log. Inside `#ifdef MP_DEBUG`: `OSReport`.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.

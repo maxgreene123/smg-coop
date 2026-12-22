@@ -25,6 +25,7 @@
 #include "Game/AreaObj/DeathArea.hpp"
 #include "Game/LiveActor/Spine.hpp"
 #include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/System/GameDataFunction.hpp"
@@ -32,20 +33,11 @@
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
 #include <revolution/os.h>
+#include <cstring>
 
 #define RESPAWN_HEIGHT 250.0f  // above the partner's safe spot
 #define SAFE_FRAMES 30         // standing this long makes a spot safe (not a ledge brushed in a fall)
 #define RESPAWN_STALE 4000.0f  // a safe spot farther than this from its player is stale: the next ground counts at once
-
-static bool isGameOverNerve(const Nerve* nerve) {
-    return nerve == &NrvMarioActor::MarioActorNrvGameOver::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverAbyss::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverAbyss2::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverFire::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverBlackHole::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverNonStop::sInstance ||
-           nerve == &NrvMarioActor::MarioActorNrvGameOverSink::sInstance;
-}
 
 // 0 = player 1, 1 = player 2, -1 = not a player.
 static s32 playerIndex(const LiveActor* actor) {
@@ -113,7 +105,10 @@ static bool catchDeath(const LiveActor* actor) {
 
 // MarioActor's seven game-over nerve objects lie in a row in the game's
 // data, one word each (US: MarioActorNrvGameOver at 0x8069F03C to
-// ...GameOverSink at 0x8069F054, in isGameOverNerve's order).
+// ...GameOverSink at 0x8069F054, in this order: GameOver, GameOverAbyss,
+// GameOverAbyss2, GameOverFire, GameOverBlackHole, GameOverNonStop,
+// GameOverSink). A nerve in that row is one of the seven: nothing else lies
+// between them.
 #define GAME_OVER_NERVES_SIZE (7 * 4)
 
 // Replaces LiveActor::setNerve (two instructions: mSpine->setNerve): every
@@ -133,8 +128,9 @@ static void setNerveQuick(LiveActor* actor, const Nerve* nerve) {
 
 kmBranch(0x80165824, setNerveQuick);
 
+// A game-over nerve (setNerveQuick checked the row).
 static void setNerve(LiveActor* actor, const Nerve* nerve) {
-    if (isGameOverNerve(nerve) && catchDeath(actor)) {
+    if (catchDeath(actor)) {
         return;
     }
     actor->mSpine->setNerve(nerve);
@@ -158,7 +154,7 @@ static asm void forceKillOriginal(register MarioActor* actor, register u32 type)
 // stage restarts. Caught as deaths, a lost race restarted nothing, and a
 // timer that had run out killed player 1 again on every frame until the
 // lives were gone.
-static bool isRetryKill(u32 type) {
+static inline bool isRetryKill(u32 type) {
     return type == 1 || type == 2 || type == 5;
 }
 
@@ -201,8 +197,13 @@ static asm bool updateRacerOriginal(register LiveActor*, register const void*) {
 // start line is also at the rail's end, and read as "further along" there
 // they held the judge, so the other player's finish never counted.
 // (The feet, not the judge's body centre (MR::getPlayerCenterPos): with the
-// centre the scripted finish of p-race1 never counted: the centre at the
-// rail's end is nearest a place 1000 before it.)
+// centre the scripted finish of p-race1 never counted, the place stuck about
+// 1000 short. The script jumps to 5 before the rail's end, then across it;
+// a centre even 10 past the end is nearest the rail's start (the ring's ends
+// meet), a step the limit refuses, and crossing the goal's plane counts only
+// within 100 of the end. A swimmer passes the last 100 units over several
+// frames and is judged there. Where the centre is refused so, the judge's
+// own check below falls back to this place.)
 static void followRacer(f32* coord, const LiveActor* racer, const MarioActor* player) {
     f32 now = MR::calcNearestRailCoord(racer, player->mPosition);
     f32 step = now - *coord;
@@ -252,6 +253,32 @@ static bool updateRacer(LiveActor* racer, const void* manager) {
 
 kmBranch(0x8019823C, updateRacer);  // PlayerRacer::updateRacer
 
+/* Cosmic Mario (GhostPlayer) loses his race once "the player" plays the
+ * star-get animation: his control goes from Run to his lost state then
+ * (GhostPlayer::control), and his touch of the star wins only while it does
+ * not (GhostPlayer::attackSensor). Both read MR::getPlayerCurrentBckName,
+ * player 1's animation outside player 2's scope. When player 2 takes the
+ * star, player 1 celebrates beside them in the same animation
+ * (cutscenes.cpp), but not when player 1 cannot (a respawn pending, no
+ * health): then only player 2 played it, and Cosmic Mario ran on through
+ * the star-get. Either player's star-get animation counts. (The function's
+ * only other caller, the Observatory's star return, waits for
+ * "ResultWait".)
+ */
+#define STAR_GET_BCK "powerstarget"  // the bck of the star-get animation (MR::startBckPlayer("PowerStarGet"))
+
+static const char* playerBckName() {
+    MpState* state = mpState();
+    const MarioActor* other = MR::getMarioHolder()->getMarioActor() == state->player2 ? state->player1 : state->player2;
+
+    if (other != nullptr && strcmp(other->getMario()->getCurrentBckName(), STAR_GET_BCK) == 0) {
+        return STAR_GET_BCK;
+    }
+    return MarioAccess::getCurrentBckName();  // the player's (MarioHolder's actor)
+}
+
+kmBranch(0x803F2318, playerBckName);  // MR::getPlayerCurrentBckName (a single branch to MarioAccess::getCurrentBckName)
+
 // The player's safe spot is set and farther than RESPAWN_STALE from them.
 static bool isSafeSpotFar(const MpState* state, s32 index, const MarioActor* actor) {
     TVec3f spot(state->safeSpot[index][0], state->safeSpot[index][1], state->safeSpot[index][2]);
@@ -266,8 +293,6 @@ static bool isSafeSpotFar(const MpState* state, s32 index, const MarioActor* act
 void mpRememberSafeSpot(MarioActor* actor, s32 index) {
     MpState* state = mpState();
     const LiveActor* ride = mpRideOnGround(actor);
-    const TVec3f& gravity = ride != nullptr ? ride->mGravity : actor->getAirGravityVec();
-    TVec3f pos = actor->mPosition;
 
     if (ride == nullptr && (!actor->getMovementStates()._1 || actor->_934) || actor->_482 ||
         !actor->isEnableNerveChange() || state->respawnPending[index]) {
@@ -284,6 +309,11 @@ void mpRememberSafeSpot(MarioActor* actor, s32 index) {
         state->standFrames[index]++;
         return;
     }
+    // (Place and "up" only now, for a spot that counts: most frames end
+    // above.)
+    const TVec3f& gravity = ride != nullptr ? ride->mGravity : actor->getAirGravityVec();
+    TVec3f pos = actor->mPosition;
+
     if (ride != nullptr) {
         pos = ride->mPosition + gravity * 150.0f;  // the ball's radius below its centre
     }

@@ -62,41 +62,46 @@ static bool player2Sees(const TVec3f& center, f32 radius, f32 farDistance) {
     return plane->mNormal.dot(center) - (plane->mDot - farDistance) >= -radius;
 }
 
-// Replaces ClippingJudge::isJudgedToClipFrustum(center, radius): the game's
-// test with the far plane.
-static bool isJudgedToClip(const ClippingJudge* judge, const TVec3f& center, f32 radius) {
-    if (judge->mFrustum.mayIntersectBall3(center, radius)) {
-        return false;
-    }
-    return !player2Sees(center, radius, mpState()->split.p2FarZ);
-}
-
-kmBranch(0x8015FD74, isJudgedToClip);
-
 // Replaces ClippingJudge::isJudgedToClipFrustum(center, radius, level): the
 // test out to a far-clip level's distance (level 0: the far plane).
 static bool isJudgedToClipLevel(const ClippingJudge* judge, const TVec3f& center, f32 radius, s32 level) {
     const THex3f* volume = level == 0 ? &judge->mFrustum : &judge->mClipFrustums[level];
-    f32 farDistance = level == 0 ? mpState()->split.p2FarZ : judge->mClipDistances[level];
+    const f32* farDistance = level == 0 ? &mpState()->split.p2FarZ : &judge->mClipDistances[level];
 
     if (volume->mayIntersectBall3(center, radius)) {
         return false;
     }
-    return !player2Sees(center, radius, farDistance);
+    return !player2Sees(center, radius, *farDistance);
 }
 
 kmBranch(0x8015FDA0, isJudgedToClipLevel);
+
+// Replaces ClippingJudge::isJudgedToClipFrustum(center, radius): the game's
+// test with the far plane (level 0 above).
+static bool isJudgedToClip(const ClippingJudge* judge, const TVec3f& center, f32 radius) {
+    return isJudgedToClipLevel(judge, center, radius, 0);
+}
+
+kmBranch(0x8015FD74, isJudgedToClip);
+
+// ClippingJudge::movement's first instruction (overwritten below), then the
+// rest of it: the game's volumes (CLIP_LEVELS) from the camera in the
+// CameraContext.
+static asm void judgeMovementOriginal(register ClippingJudge* judge) {
+    nofralloc
+    stwu r1, -32(r1)
+    lis r12, 0x8015
+    ori r12, r12, 0xFD00  // ClippingJudge::movement + 4
+    mtctr r12
+    bctr
+}
 
 // Replaces ClippingJudge::movement: the game's volumes from the camera in
 // the CameraContext (player 1's during the update), then player 2's.
 static void updateJudge(ClippingJudge* judge) {
     MpSplit* split = &mpState()->split;
-    u32 i;
 
-    judge->calcViewingVolume(&judge->mFrustum, MR::getFarZ());
-    for (i = 1; i < CLIP_LEVELS; i++) {
-        judge->calcViewingVolume(&judge->mClipFrustums[i], judge->mClipDistances[i]);
-    }
+    judgeMovementOriginal(judge);
 
     split->p2VolumeValid = false;
     // Not while player 2's view is already set (it would be built twice and

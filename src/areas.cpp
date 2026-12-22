@@ -307,9 +307,10 @@ kmCall(0x80187DA0, loadPlayerLight);
 // ClipFieldSwitch's vtable entry for control: either player.
 static void controlClipFieldSwitch(LiveActor* field) {
     const MarioActor* player2 = mpActivePlayer2();
-    bool inside = MR::isInClipArea(*MR::getPlayerPos(), 5.0f);
+    const TVec3f* playerPos = MR::getPlayerPos();
+    bool inside = MR::isInClipArea(*playerPos, 5.0f);
 
-    field->mPosition = *MR::getPlayerPos();
+    field->mPosition = *playerPos;
     if (!inside && player2 != nullptr && MR::isInClipArea(player2->mPosition, 5.0f)) {
         inside = true;
         field->mPosition = player2->mPosition;

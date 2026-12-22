@@ -176,7 +176,7 @@ static asm void setStarPointerDrawSyncTokenOriginal() {
 // after half 1 (the depth under the pointers in that half only).
 #define PEEK_RANGE 2
 
-static DrawSyncManager::TDrawSyncTokenRange* peekTokens() {
+static inline DrawSyncManager::TDrawSyncTokenRange* peekTokens() {
     return &DrawSyncManager::sInstance->mTokenRanges[PEEK_RANGE];
 }
 

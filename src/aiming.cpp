@@ -116,30 +116,32 @@ static MarioActor* aimFor(const LiveActor* actor) {
 /* --- the actor's own logic --------------------------------------------- */
 
 /* The three hooks in LiveActor::movement run for every moving actor, every
- * frame, and for nearly all of them the functions below (updateSpine,
- * controlActor, updateSensors) change nothing. The hooks see that first and
- * then go straight on to the game's function (no stack frame: both ends are
+ * frame, and for nearly all of them the functions below (runLogic,
+ * updateSensors) change nothing. The hooks see that first and then go
+ * straight on to the game's function (no stack frame: both ends are
  * jumps). Nothing to do means:
  *   - no aim to put back afterwards (not inside an aimed actor's logic), and
  *   - player 2 is not in play (no bind, no aim), or
- *   - player 2 is bound to nothing and swings no Bomb Boo (mpEnterBind
- *     enters nothing), and the class's init function lies in none of the
- *     64 KB pages that hold aimFor's ranges (so aimFor gives null). The
- *     pages hold a little more than the ranges: those actors take the full
- *     functions, which decide as before.
+ *   - player 2 is not bound to this actor, holds nothing and swings no Bomb
+ *     Boo (mpEnterBind enters nothing; updateSensors enters no scope, so
+ *     its hook skips this test), and the class's init function lies in none
+ *     of the 64 KB pages that hold aimFor's ranges (so aimFor gives null).
+ *     The pages hold a little more than the ranges: those actors take the
+ *     full functions, which decide as before.
+ * (So while player 2 holds a pole, a ride or a launch star, every other
+ * actor outside those pages stays on the quick path.)
  * (always_inline: built for size, CodeWarrior would call isNothingToAim.
  * The full functions are defined after the hooks so that they are called,
  * not inlined into them.)
  */
-static void updateSpine(Spine* spine, LiveActor* actor);
-static void controlActor(LiveActor* actor);
+static void runLogic(Spine* spine, LiveActor* actor);
 static void updateSensors(LiveActor* actor);
 
 #define AIM_PAGE(address) ((address) >> 16)
 
 #pragma push
 #pragma always_inline on
-inline bool isNothingToAim(const LiveActor* actor) {
+inline bool isNothingToAim(const LiveActor* actor, bool bindScope) {
     const MpState* state = mpState();
     const MarioActor* player2 = state->player2;
     u32 page;
@@ -150,7 +152,10 @@ inline bool isNothingToAim(const LiveActor* actor) {
     if (player2 == nullptr || state->player2Parked) {
         return true;
     }
-    if (player2->_934 || player2->_468 != 0 || player2->_424 != nullptr || state->player2BooCount != 0 || actor == state->pullBeam2) {
+    // (mpEnterBind's test, binds.cpp; mpIsBindHost written out.)
+    if (bindScope && (player2->_934 && player2->_924 != nullptr && player2->_924->mHost == actor ||
+                      player2->_468 != 0 || player2->_424 != nullptr || state->player2BooCount != 0 ||
+                      actor == state->pullBeam2)) {
         return false;
     }
     page = AIM_PAGE((*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT]);
@@ -159,11 +164,11 @@ inline bool isNothingToAim(const LiveActor* actor) {
 }
 
 static void updateSpineQuick(Spine* spine, LiveActor* actor) {
-    if (isNothingToAim(actor)) {
+    if (isNothingToAim(actor, true)) {
         spine->update();
         return;
     }
-    updateSpine(spine, actor);
+    runLogic(spine, actor);
 }
 
 // Replaces LiveActor::movement's call of Spine::update (the actor's nerve);
@@ -176,17 +181,17 @@ static asm void updateSpineInMovement(register Spine* spine) {
 
 // Replaces LiveActor::movement's (virtual) call of control.
 static void controlActorQuick(LiveActor* actor) {
-    if (isNothingToAim(actor)) {
+    if (isNothingToAim(actor, true)) {
         actor->control();
         return;
     }
-    controlActor(actor);
+    runLogic(nullptr, actor);
 }
 
 // Replaces LiveActor::movement's call of MR::tryUpdateHitSensorsAll (the
 // actor places its hit sensors: LiveActor::updateHitSensor).
 static void updateSensorsQuick(LiveActor* actor) {
-    if (isNothingToAim(actor)) {
+    if (isNothingToAim(actor, false)) {
         MR::tryUpdateHitSensorsAll(actor);
         return;
     }
@@ -194,28 +199,20 @@ static void updateSensorsQuick(LiveActor* actor) {
 }
 #pragma pop
 
-static void updateSpine(Spine* spine, LiveActor* actor) {
+// The actor's nerve (spine: movement calls it only for an actor with one)
+// or, spine null, its control.
+static void runLogic(Spine* spine, LiveActor* actor) {
     MpState* state = mpState();
     MarioActor* outer = state->aimPlayer;  // an actor running another's logic
     MpPlayerScope saved;
     bool bound = mpEnterBind(actor, &saved);  // binds.cpp: player 2 holds it
 
     state->aimPlayer = bound ? nullptr : aimFor(actor);
-    spine->update();
-    state->aimPlayer = outer;
-    if (bound) {
-        mpLeavePlayer2(&saved);
+    if (spine != nullptr) {
+        spine->update();
+    } else {
+        actor->control();
     }
-}
-
-static void controlActor(LiveActor* actor) {
-    MpState* state = mpState();
-    MarioActor* outer = state->aimPlayer;
-    MpPlayerScope saved;
-    bool bound = mpEnterBind(actor, &saved);
-
-    state->aimPlayer = bound ? nullptr : aimFor(actor);
-    actor->control();
     state->aimPlayer = outer;
     if (bound) {
         mpLeavePlayer2(&saved);
@@ -322,24 +319,16 @@ static bool enterAimedPlayer(MpPlayerScope* saved) {
 
 // Replace MR::jumpPlayer, MR::forceJumpPlayer, MR::forceFlyPlayer and
 // MR::pushPlayer (each a jump to its MarioAccess function).
-static void jumpPlayer(const TVec3f& velocity) {
-    MpPlayerScope saved;
-    bool entered = enterAimedPlayer(&saved);
+typedef void (*PlayerPush)(const TVec3f&, u32);
 
-    MarioAccess::freeJump(velocity, 0);
-    if (entered) {
-        mpLeavePlayer2(&saved);
-    }
+static void pushAimedPlayer(PlayerPush push, const TVec3f& velocity);
+
+static void jumpPlayer(const TVec3f& velocity) {
+    pushAimedPlayer(MarioAccess::freeJump, velocity);
 }
 
 static void forceJumpPlayer(const TVec3f& velocity) {
-    MpPlayerScope saved;
-    bool entered = enterAimedPlayer(&saved);
-
-    MarioAccess::forceJump(velocity, 0);
-    if (entered) {
-        mpLeavePlayer2(&saved);
-    }
+    pushAimedPlayer(MarioAccess::forceJump, velocity);
 }
 
 static void forceFlyPlayer(const TVec3f& target, const TVec3f& direction, s32 frames) {
@@ -352,11 +341,19 @@ static void forceFlyPlayer(const TVec3f& target, const TVec3f& direction, s32 fr
     }
 }
 
+// (MarioAccess::addVelocity takes the velocity alone: the 0 after it goes
+// unread.)
 static void pushPlayer(const TVec3f& velocity) {
+    pushAimedPlayer(reinterpret_cast< PlayerPush >(MarioAccess::addVelocity), velocity);
+}
+
+// The push (push(velocity, 0)) as the player the running logic aims at.
+// (Defined after its callers: called, not inlined into each.)
+static void pushAimedPlayer(PlayerPush push, const TVec3f& velocity) {
     MpPlayerScope saved;
     bool entered = enterAimedPlayer(&saved);
 
-    MarioAccess::addVelocity(velocity);
+    push(velocity, 0);
     if (entered) {
         mpLeavePlayer2(&saved);
     }

@@ -1,0 +1,22 @@
+# WIP 57: the two real-Wii crash moments (a new game's opening to the Star Festival; the Gateway's story past
+# Rosalina's Luma hand-over) and Good Egg's start and a cutscene there (pull stars: Luigi's beam), with both Wii
+# Remotes' pointers on the screen all the time (MP_DEBUG_POINTERS: -pl both left, -pr both right, -pe one in each
+# half, -ps both sweeping across the split line). The same tests as in tests/round.txt, judged by the same lines
+# of tests/judge.sh. Run them as a Wii's CPU sees them (interpreter core: alignment faults; MMU: bad pointers fault;
+# rubbish in memory at boot):
+#   SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh tests/pointers-wii.txt
+# and with split mode Auto fallen back to 30 fps from the third frame of every split, as on a slow Wii:
+#   EXTRA_D='-D MP_DEBUG_SLOW' sh tests/round.sh tests/pointers-wii.txt
+# then: sh tests/judge.sh | grep -E 'ptr|ERR|errors'
+m-newgame-pl 200 0 -D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000 -D MP_DEBUG_POINTERS=1
+m-newgame-pr 200 0 -D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000 -D MP_DEBUG_POINTERS=2
+m-newgame-pe 200 0 -D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000 -D MP_DEBUG_POINTERS=3
+m-newgame-ps 200 0 -D MP_DEBUG_STAGE=PeachCastleGardenGalaxy -D MP_DEBUG_NEWGAME -D MP_DEBUG_END=3000 -D MP_DEBUG_POINTERS=4
+p-gateway-pl 200 0 -D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY -D MP_DEBUG_POINTERS=1
+p-gateway-pr 200 0 -D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY -D MP_DEBUG_POINTERS=2
+p-gateway-pe 200 0 -D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY -D MP_DEBUG_POINTERS=3
+p-gateway-ps 200 0 -D MP_DEBUG_STAGE=HeavensDoorGalaxy -D MP_DEBUG_GATEWAY -D MP_DEBUG_POINTERS=4
+p-story1-pl 150 0 -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_STORY=1 -D MP_DEBUG_POINTERS=1
+p-story1-pr 150 0 -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_STORY=1 -D MP_DEBUG_POINTERS=2
+p-story1-pe 150 0 -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_STORY=1 -D MP_DEBUG_POINTERS=3
+p-story1-ps 150 0 -D MP_DEBUG_STAGE=EggStarGalaxy -D MP_DEBUG_STORY=1 -D MP_DEBUG_POINTERS=4

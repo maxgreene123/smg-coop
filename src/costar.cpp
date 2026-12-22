@@ -39,17 +39,38 @@ static asm bool pointing2POnTriggerOriginal(register const LiveActor*, register 
     bctr
 }
 
+// Player 2 plays (mpActivePlayer2() != nullptr, its two fields read here:
+// the checks below run per actor; with no call to make, they need no stack
+// frame and end in a jump to the original).
+#pragma push
+#pragma always_inline on
+static inline bool isPlayer2Playing() {
+    const MpState* state = mpState();
+
+    return state->player2 != nullptr && !state->player2Parked;
+}
+
 static bool pointing2P(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
-    return mpActivePlayer2() == nullptr && pointing2POriginal(actor, strength, touch, noShoot);
+    if (isPlayer2Playing()) {
+        return false;
+    }
+    return pointing2POriginal(actor, strength, touch, noShoot);
 }
 
 static bool pointing2POnPress(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
-    return mpActivePlayer2() == nullptr && pointing2POnPressOriginal(actor, strength, touch, noShoot);
+    if (isPlayer2Playing()) {
+        return false;
+    }
+    return pointing2POnPressOriginal(actor, strength, touch, noShoot);
 }
 
 static bool pointing2POnTrigger(const LiveActor* actor, const char* strength, bool touch, bool noShoot) {
-    return mpActivePlayer2() == nullptr && pointing2POnTriggerOriginal(actor, strength, touch, noShoot);
+    if (isPlayer2Playing()) {
+        return false;
+    }
+    return pointing2POnTriggerOriginal(actor, strength, touch, noShoot);
 }
+#pragma pop
 
 #define POINTER2_SETTLE 4  // frames on screen in a half before Wii Remote 2's pointer counts
 
@@ -65,12 +86,14 @@ bool mpPointer2DepthRead() {
 // pointer is in the other half than Wii Remote 1's (star bits ask this of
 // every loose bit, every frame).
 s32 mpPlayer2Pointing(const LiveActor* actor, const char* strength, bool touch) {
-    s32 half = mpPointerHalf(1);
-    bool other = half != mpState()->split.pointerHalf;
+    s32 half;
+    bool other;
 
     if (!mpPointer2DepthRead()) {
         return 0;
     }
+    half = mpPointerHalf(1);
+    other = half != mpState()->split.pointerHalf;
     if (other) {
         mpPointerCamera(1);
     }

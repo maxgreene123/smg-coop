@@ -116,13 +116,14 @@ kmCall(0x800C2ABC, startFlightBckWithInterpole);
 // Before each of player 2's updates (player2.cpp).
 void mpGuardLanding(MarioActor* player2, MarioActor* player1) {
     MpState* state = mpState();
-    const TVec3f& gravity = player1->getAirGravityVec();
     TVec3f pos;
 
     if (state->landingFrames == 0) {
         return;
     }
     state->landingFrames--;
+    // (Only now: every other frame of player 2's ends above.)
+    const TVec3f& gravity = player1->getAirGravityVec();
     if (!player1->getMovementStates()._1 || player2->getMovementStates()._1 ||
         (player2->mPosition - player1->mPosition).dot(gravity) < LANDING_BELOW) {
         return;

@@ -26,7 +26,16 @@
  * result (pages by the runner's A), then the game's retry: the stage
  * starts again ("race lost N: the stage starts again"). In the new try,
  * once player 1 has played 300 frames: "race lost N: again t=T: p1 ...
- * p2 parked P ..." and "test done: race lost".
+ * p2 parked P ..." and "test done: race lost". A Boo race the same: its
+ * Boo comes in first; after its talk about the result the game's retry
+ * (MR::forceKillPlayerByGroundRace, as the penguins' coach).
+ *
+ * MP_DEBUG_RACE_BOO (Boneyard, TeresaMario2DGalaxy scenario 1): both
+ * players become Boos first, t=1100-1189, each once in play and in their
+ * normal form ("race t=N: player P becomes a Boo (mode 6)"), before the
+ * talk at t=1200. MP_DEBUG_RACE_BOO_WHO=1|2: only that player;
+ * MP_DEBUG_RACE_BOO_GAP=N: player 2 N frames after player 1. (Two Boos at
+ * once overflowed the Boo skin's draw buffer group: powerups.cpp.)
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -44,9 +53,11 @@ void mpDebugRaceInput() {
 #include "Game/Map/RaceManager.hpp"
 #include "Game/Map/RaceRail.hpp"
 #include "Game/Player/Mario.hpp"
+#include "Game/Player/MarioAccess.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Util/DemoUtil.hpp"
+#include "Game/Util/EventUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
 #include <revolution/os.h>
 
@@ -57,6 +68,12 @@ void mpDebugRaceInput() {
 #define NERVE_RACE_GOAL reinterpret_cast< const Nerve* >(0x806A0260)  // RaceManagerNrvGoal
 #define NERVE_RACE_WAIT reinterpret_cast< const Nerve* >(0x806A0238)  // RaceManagerNrvWait
 #define KPAD_A 0x0800
+#ifndef MP_DEBUG_RACE_BOO_WHO
+#define MP_DEBUG_RACE_BOO_WHO 3  // MP_DEBUG_RACE_BOO: who becomes a Boo (1 player 1, 2 player 2, 3 both)
+#endif
+#ifndef MP_DEBUG_RACE_BOO_GAP
+#define MP_DEBUG_RACE_BOO_GAP 0  // ... player 2 this many frames after player 1
+#endif
 #ifndef MP_DEBUG_RACE_A
 #define MP_DEBUG_RACE_A MP_DEBUG_RACE  // whose A turns the result talk's pages (default: the runner's)
 #endif
@@ -65,8 +82,10 @@ void mpDebugRaceInput() {
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/Scene/GameSceneFunction.hpp"
+#include "Game/System/GameDataFunction.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/SequenceUtil.hpp"
 
 // Defaults: Honeyhive's Cosmic Mario race (HoneyBeeKingdomGalaxy, scenario
 // 4): beside Cosmic Mario, inside the switch cube that brings him out, and
@@ -83,6 +102,7 @@ void mpDebugRaceInput() {
 #endif
 #define GHOST_VTABLE 0x805A3038                                          // __vt__11GhostPlayer
 #define GHOST_NRV_RUN reinterpret_cast< const Nerve* >(0x806A18BC)       // HostTypeNrvRun (Wait A0, WinDemo A4, LostDemo A8, PreStartDemo0-2 AC-B4, StartDemo B8)
+#define GHOST_NRV_WIN reinterpret_cast< const Nerve* >(0x806A18A4)       // HostTypeNrvWinDemo: Cosmic Mario took the star
 #define GHOST_STAR_FRAMES 240                                            // the test ends this long after the runner took the star
 
 static LiveActor* findGhost() {
@@ -107,6 +127,27 @@ static LiveActor* findGhost() {
  * ends) "test done: cosmic".
  * Pass: Run, the runner takes the star, Cosmic Mario's LostDemo (0x806a18a8)
  * and never WinDemo (0x806a18a4), the star-get with the partner celebrating.
+ *
+ * MP_DEBUG_RACE_P1_DOWN (with MP_DEBUG_RACE=2): from the first time the
+ * runner is put at the star until they hold it, player 1's health is kept
+ * at 0 (as in a damage animation at no health: "race t=N: player 1 at no
+ * health"): player 1 cannot celebrate and sits the star-get out ("player 2
+ * takes the star: player 1 sits out the star get"). Cosmic Mario's lost
+ * state waits for the player's star-get animation (respawn.cpp: either
+ * player's counts). Pass: as above, without "player 1 celebrates the star
+ * too"; LostDemo still comes (before the fix he stayed in Run, 0x806a18bc).
+ *
+ * MP_DEBUG_RACE_LOSE: the run lost. The runner starts it (t=1200) and is
+ * never put at the star: Cosmic Mario takes it (WinDemo, 0x806a18a4: "race
+ * lost N: Cosmic Mario wins"), and the game's miss follows 180 frames
+ * later (MR::forceKillPlayerByGhostRace: a retry kill). A comet's miss ends
+ * at its "retry?" buttons: 700 frames after his win, with player 1 still
+ * down, the test answers them as their Yes does ("race lost N: player 1 is
+ * down: the comet's retry, yes"; again 500 frames later if need be). The
+ * stage starts again ("race lost N: the stage starts again"); in the new
+ * start nothing is done: once both players have been in play (player 1
+ * free, no cutscene, player 2 not parked) for 300 frames in a row, "race
+ * lost N: again t=T: in play 1 ..." and "test done: cosmic lost".
  */
 static void ghostFrame(MpState* state) {
     MpDebug* debug = &state->debug;
@@ -116,10 +157,16 @@ static void ghostFrame(MpState* state) {
     const Nerve* nerve;
 
     if (state->player1 == nullptr || state->player2 == nullptr) {
+#ifdef MP_DEBUG_RACE_LOSE
+        if (debug->raceWon && debug->raceLost) {
+            OSReport("[mp] race lost %d: the stage starts again\n", debug->raceLost);
+        }
+#else
         if (debug->raceWon && debug->racePlayed < GHOST_STAR_FRAMES) {
             debug->racePlayed = GHOST_STAR_FRAMES;
             mpDebugTestDone("cosmic");
         }
+#endif
         debug->raceGhost = nullptr;
         debug->raceNerve = nullptr;
         debug->raceFrames = 0;
@@ -127,6 +174,26 @@ static void ghostFrame(MpState* state) {
         debug->racePlayed = 0;
         return;
     }
+#ifdef MP_DEBUG_RACE_LOSE
+    // The new start after the lost run: both players in play?
+    if (debug->raceLost && !debug->raceWon) {
+        bool free = state->player1->isEnableNerveChange() && !MR::isDemoActive();
+        bool inPlay = free && !state->player2Parked;
+
+        debug->racePlayed = inPlay ? debug->racePlayed + 1 : 0;
+        if (t % 100 == 0 || debug->racePlayed == 300) {
+            OSReport("[mp] race lost %d: again t=%u: in play %d | p1 free %d (%d %d %d) | p2 parked %d hidden %d (%d %d %d), %d from p1\n",
+                     debug->raceLost, t, inPlay, free, (int)state->player1->mPosition.x, (int)state->player1->mPosition.y,
+                     (int)state->player1->mPosition.z, state->player2Parked, state->player2->_482,
+                     (int)state->player2->mPosition.x, (int)state->player2->mPosition.y, (int)state->player2->mPosition.z,
+                     (int)state->player2->mPosition.distance(state->player1->mPosition));
+        }
+        if (debug->racePlayed == 300) {
+            mpDebugTestDone("cosmic lost");
+        }
+        return;
+    }
+#endif
     if (t == 1150) {
         debug->raceGhost = findGhost();
         OSReport("[mp] race: Cosmic Mario %p\n", debug->raceGhost);
@@ -146,6 +213,26 @@ static void ghostFrame(MpState* state) {
         OSReport("[mp] race t=%u: Cosmic Mario nerve %p dead %d | p1 parked %d p2 parked %d split %d\n", t, nerve,
                  MR::isDead(ghost), state->player1Parked, state->player2Parked, state->split.active);
     }
+#ifdef MP_DEBUG_RACE_LOSE
+    // Cosmic Mario took the star: the game's miss, then the comet's "retry?"
+    // buttons (pointer buttons), answered as their Yes does.
+    if (nerve == GHOST_NRV_WIN && !debug->raceWon) {
+        debug->raceWon = 1;
+        debug->raceLost++;
+        debug->racePlayed = 0;
+        OSReport("[mp] race lost %d: Cosmic Mario wins (p1 parked %d, p2 parked %d)\n", debug->raceLost, state->player1Parked,
+                 state->player2Parked);
+    }
+    if (debug->raceWon) {
+        debug->racePlayed++;
+        if ((debug->racePlayed == 700 || debug->racePlayed == 1200) && !state->player1->isEnableNerveChange()) {
+            OSReport("[mp] race lost %d: player 1 is down, lives %ld: the comet's retry, yes\n", debug->raceLost,
+                     GameDataFunction::getPlayerLeft());
+            MR::requestChangeStageAfterMiss();
+        }
+    }
+    return;  // the runner is never put at the star
+#endif
     if (!debug->raceWon && runner->_934 && runner->_924 != nullptr && runner->_924->isType(ATYPE_POWER_STAR_BIND)) {
         debug->raceWon = 1;
         OSReport("[mp] race t=%u: player %d takes the star\n", t, MP_DEBUG_RACE);
@@ -169,6 +256,14 @@ static void ghostFrame(MpState* state) {
         return;
     }
     debug->raceFrames++;
+#ifdef MP_DEBUG_RACE_P1_DOWN
+    // From the runner's first put at the star until they hold it: player 1
+    // at no health (cutscenes.cpp: a partner at 0 does not celebrate).
+    if (debug->raceFrames >= 120 && state->player1->mHealth != 0) {
+        state->player1->mHealth = 0;
+        OSReport("[mp] race t=%u: player 1 at no health (respawn pending %d)\n", t, state->respawnPending[0]);
+    }
+#endif
     if (debug->raceFrames >= 120 && debug->raceFrames % 30 == 0 && !runner->_934) {
         mpWarpPlayer(runner, TVec3f(MP_DEBUG_RACE_GOAL_X, MP_DEBUG_RACE_GOAL_Y, MP_DEBUG_RACE_GOAL_Z));
         runner->getMario()->invalidateRelativePosition();
@@ -190,6 +285,26 @@ void mpDebugRaceFrame(MpState* state) {
 #ifdef MP_DEBUG_RACE_GHOST
     ghostFrame(state);
     return;
+#endif
+#ifdef MP_DEBUG_RACE_BOO
+    // Boneyard's race is run as Boo Mario (its host's talk asks for the
+    // form; its course floats over the void): each player in their normal
+    // form and in play becomes a Boo (the first-time explanation counted as
+    // seen), t=1100-1189.
+    if (state->player1 != nullptr && state->player2 != nullptr && t >= 1100 && t < 1190) {
+        if (t == 1100) {
+            MR::onGameEventFlagTeresaMarioAtFirst();
+        }
+        if ((MP_DEBUG_RACE_BOO_WHO & 1) && state->player1->mPlayerMode == 0 && state->player1->isEnableNerveChange()) {
+            MarioAccess::changeItemStatus(3);  // 3: Boo (outside any scope: player 1)
+            OSReport("[mp] race t=%u: player 1 becomes a Boo (mode %u)\n", t, state->player1->mPlayerMode);
+        }
+        if ((MP_DEBUG_RACE_BOO_WHO & 2) && t >= 1100 + MP_DEBUG_RACE_BOO_GAP && state->player2->mPlayerMode == 0 && !state->player2Parked &&
+            state->player2->isEnableNerveChange()) {
+            mpActAsPlayer2(MarioAccess::changeItemStatus, 3);
+            OSReport("[mp] race t=%u: player 2 becomes a Boo (mode %u)\n", t, state->player2->mPlayerMode);
+        }
+    }
 #endif
     if (state->player1 == nullptr || state->player2 == nullptr || !MR::isExistSceneObj(SceneObj_RaceManager)) {
         if (debug->raceWon && debug->raceLost) {

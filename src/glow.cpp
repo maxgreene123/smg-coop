@@ -43,9 +43,10 @@
 
 #ifndef MP_DEBUG_GLOW_OFF
 
-// A scene object, or null.
-static void* sceneObj(int id) {
-    return MR::isExistSceneObj(id) ? MR::getSceneObj< NameObj >(id) : nullptr;
+// A scene object, or null. (MR::getSceneObj, without a copy of the
+// template.)
+static inline void* sceneObj(int id) {
+    return MR::isExistSceneObj(id) ? MR::getSceneObjHolder()->getObj(id) : nullptr;
 }
 
 // A half is being drawn.
@@ -54,12 +55,12 @@ static bool drawingHalf() {
     return split->active && split->drawHalf >= 0;
 }
 
-static void openScissor() {
+static inline void openScissor() {
     mpSetScissorUnclipped(0, 0, mpState()->split.fbWidth, MR::getFrameBufferHeight());
 }
 
 // The screen's scissor, which split.cpp keeps inside the half.
-static void halfScissor() {
+static inline void halfScissor() {
     GXSetScissor(0, 0, mpState()->split.fbWidth, MR::getFrameBufferHeight());
 }
 

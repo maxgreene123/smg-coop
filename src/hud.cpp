@@ -129,7 +129,7 @@ void mpHudFrame() {
     if (!MR::isExistSceneObj(SceneObj_GameSceneLayoutHolder) || hud->meter2 == nullptr) {
         return;
     }
-    holder = MR::getSceneObj< GameSceneLayoutHolder >(SceneObj_GameSceneLayoutHolder);
+    holder = MR::getGameSceneLayoutHolder();
     if (holder->mMarioMeter != hud->meter1) {
         return;
     }

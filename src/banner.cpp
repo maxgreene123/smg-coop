@@ -96,8 +96,18 @@ static void drawMoved(const LayoutActor* layout, f32 x) {
 }
 
 // ... once per half, centred in it.
-static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
+static inline void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
     drawTwice(layout, scale, -HALF_CENTRE, HALF_CENTRE, y);
+}
+
+// A layout drawn twice while split (drawTwice), else once, as the game draws
+// it (LayoutActor's draw).
+static void drawSplit(const LayoutActor* layout, f32 scale, f32 x1, f32 x2, f32 y) {
+    if (mpState()->split.active && !MR::isDead(layout)) {
+        drawTwice(layout, scale, x1, x2, y);
+        return;
+    }
+    layout->LayoutActor::draw();
 }
 
 // SimpleLayout's vtable entry for draw (every frame, shown or not). A Hungry
@@ -106,15 +116,17 @@ static void drawInEachHalf(const LayoutActor* layout, f32 scale, f32 y) {
 static void drawSimpleLayout(const LayoutActor* layout) {
     const MpState* state = mpState();
 
+#ifdef MP_DEBUG_STARBITS_FEED
+    if (layout->mName == reinterpret_cast< const char* >(LUMA_COUNTER_NAME) && !MR::isDead(layout)) {
+        mpState()->debug.counterHalf = state->split.active ? state->feedHalf : -1;
+    }
+#endif
     if (state->split.active && !MR::isDead(layout)) {
         if (layout->mName == reinterpret_cast< const char* >(WELCOME_LAYOUT_NAME)) {
             drawInEachHalf(layout, 0.5f, 0.0f);
             return;
         }
         if (layout->mName == reinterpret_cast< const char* >(LUMA_COUNTER_NAME)) {
-#ifdef MP_DEBUG_STARBITS_FEED
-            mpState()->debug.counterHalf = state->feedHalf;
-#endif
             drawMoved(layout, state->feedHalf ? 0.0f : -LAYOUT_HALF_WIDTH - LUMA_COUNTER_IN);
             return;
         }
@@ -138,11 +150,7 @@ static void drawTimer(const LayoutActor* layout) {
         mpState()->debug.gapsTimer = const_cast< LayoutActor* >(layout);
     }
 #endif
-    if (mpState()->split.active && !MR::isDead(layout)) {
-        drawInEachHalf(layout, TIMER_SCALE, TIMER_RAISE - (1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
-        return;
-    }
-    layout->LayoutActor::draw();
+    drawSplit(layout, TIMER_SCALE, -HALF_CENTRE, HALF_CENTRE, TIMER_RAISE - (1.0f - TIMER_SCALE) * LAYOUT_HALF_HEIGHT);
 }
 
 kmWritePointer(0x805C5F28, drawTimer);
@@ -153,11 +161,7 @@ kmWritePointer(0x80577894, drawTimer);  // RaceManagerLayout's (a race's count-d
 // coin counter sits at the left of the screen: it was in player 1's half
 // only).
 static void drawCounter(const LayoutActor* layout) {
-    if (mpState()->split.active && !MR::isDead(layout)) {
-        drawInEachHalf(layout, 0.5f, 0.0f);
-        return;
-    }
-    layout->LayoutActor::draw();
+    drawSplit(layout, 0.5f, -HALF_CENTRE, HALF_CENTRE, 0.0f);
 }
 
 /* The shared counters: coins and star bits (bottom right of the screen:
@@ -172,12 +176,8 @@ static void drawCounter(const LayoutActor* layout) {
  * Their own show and hide animations move panes inside the layout and run
  * untouched.
  */
-static void drawCounterTwice(const LayoutActor* layout, f32 x1, f32 x2) {
-    if (mpState()->split.active && !MR::isDead(layout)) {
-        drawTwice(layout, 1.0f, x1, x2, 0.0f);
-        return;
-    }
-    layout->LayoutActor::draw();
+static inline void drawCounterTwice(const LayoutActor* layout, f32 x1, f32 x2) {
+    drawSplit(layout, 1.0f, x1, x2, 0.0f);
 }
 
 // CoinCounter's vtable entry for draw (LayoutActor's).

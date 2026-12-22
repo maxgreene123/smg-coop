@@ -20,7 +20,7 @@ Start outside this folder: `README.md` (what the mod is, how to build and play i
 
 | Path | What it is |
 |---|---|
-| [design/](design/) | Designs of the larger features, written by the agents that built them before coding, with their results: [cannon](design/cannon.md) (player 2 in a cannon), [glow](design/glow.md) (bloom per half, the split line on ripples), [star bits](design/starbits.md) (Wii Remote 2's star bits, the per-half pointer depth), [talk prompts](design/talk-prompts.md) (two "A" prompts). |
+| [design/](design/) | Designs of the larger features, written by the agents that built them before coding, with their results: [cannon](design/cannon.md) (player 2 in a cannon), [glow](design/glow.md) (bloom per half, the split line on ripples), [star bits](design/starbits.md) (Wii Remote 2's star bits, the per-half pointer depth, a Hungry Luma's feeding and pointer guidance), [talk prompts](design/talk-prompts.md) (two "A" prompts). |
 | [wii-audit.md](wii-audit.md) | The real-Wii review of 2026-12-05 and its correction by the audit of 2026-12-06: hardware differences, memory per galaxy (section 1.6), frame time. Its header says which parts are out of date. |
 | [log-samples/](log-samples/) | Real `[mp]` logs of the regression test: one pass, one fail. `testing.md` walks through both. |
 

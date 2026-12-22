@@ -58,6 +58,11 @@
  *       debug_pointer.cpp: Wii Remote 1's pointer is held on player 2 in
  *       their half, then on player 1: the world position under it should
  *       be at that player (screenpos.cpp)
+ *   MP_DEBUG_POINTERS=1..4 (goes with any test, not with MP_DEBUG_POINTER)
+ *       debug_pointer.cpp: both Wii Remotes' pointers on the screen from
+ *       when the debug stage is asked for, through cutscenes, loads and
+ *       split starts: 1 both in the left half, 2 both in the right, 3 one
+ *       in each, 4 both sweeping across the split line; `pointers` lines
  *   MP_DEBUG_TALK [MP_DEBUG_TALK_WHO=1]
  *       debug_talk.cpp: player 2 (or player 1) is put beside the nearest
  *       character and presses A: that player should talk (talk.cpp)
@@ -74,6 +79,8 @@
  *   MP_DEBUG_TURN
  *       Wii Remote 2's D-pad turns player 2's camera half a circle, to look
  *       where player 1's camera does not (clipping)
+ *   MP_DEBUG_TURN with MP_DEBUG_TURN_BOTH
+ *       both D-pads left: each player's camera must turn the same way
  *   MP_DEBUG_AIMING=VTABLE [MP_DEBUG_AIMING_NEAR=d] [MP_DEBUG_AIMING_FAR=d]
  *       debug_aiming.cpp: player 2 is put beside the nearest enemy with that
  *       vtable and player 1 far away, then the other way round: the enemy
@@ -124,6 +131,23 @@
  *          with MP_DEBUG_STORY_WHO=1) is put on it from t=1300: that
  *          player takes it, the other one celebrates beside them
  *          ("player N celebrates the star too"), the stage clears
+ *   [MP_DEBUG_STORY_JUMP] (with MP_DEBUG_STORY=1)
+ *       from the cutscene's end (t=1320) to t=1800 player 1 jumps on the
+ *       spot each time they have stood for 10 frames (never the half
+ *       second player 2's come-back waited for: player2.cpp). Player 2
+ *       must come back after 3 seconds, at a landing, beside player 1, and
+ *       player 1 must not be pushed: "story jump t=N: player 2 back F
+ *       frames after the cutscene, p1 on the ground G, D apart along the
+ *       ground"; "story jump t=1800: player 1 landed at most M from where
+ *       they stood when player 2 came back". "test done: story 1" at t=1900
+ *   MP_DEBUG_NUNCHUK2 (input.cpp: Nunchuk 2's notice)
+ *       Nunchuk 2 counts as unplugged t=1100-1159 (too short for a
+ *       notice) and t=1300-1699: player 2 sits out each time; the second
+ *       time the game's "connect the Nunchuk" window shows from about 90
+ *       frames on, for 150 frames, the game held still, then the game goes
+ *       on until the Nunchuk is back and player 2 comes back. "nunchuk t=N:
+ *       Nunchuk 2 in|out, notice count C, warning W (message) | p2 parked P"
+ *       on each change. "test done: nunchuk" at t=1900
  *   MP_DEBUG_BOSS_X=x MP_DEBUG_BOSS_Y=y MP_DEBUG_BOSS_Z=z [MP_DEBUG_BOSS_FRAME=N]
  *   [MP_DEBUG_BOSS2_X/Y/Z, MP_DEBUG_BOSS3_X/Y/Z]
  *       put player 1 at that spot (a boss arena), player 2 beside, at t=N
@@ -272,9 +296,15 @@
 #elif defined(MP_DEBUG_POWERUP)
 #define TEST_END 2400
 #define TEST_NAME "powerup"
+#elif defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 1 && defined(MP_DEBUG_STORY_JUMP)
+#define TEST_END 1900  // the jumps end at t=1800
+#define TEST_NAME "story 1"
 #elif defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 1
 #define TEST_END 1500
 #define TEST_NAME "story 1"
+#elif defined(MP_DEBUG_NUNCHUK2)
+#define TEST_END 1900  // Nunchuk 2 back at t=1700
+#define TEST_NAME "nunchuk"
 #elif defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 2
 #define TEST_END 1460
 #define TEST_NAME "story 2"
@@ -326,6 +356,33 @@ bool mpDebugSceneRuns() {
     return controller->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SCENE_CONTROLLER_NRV_NORMAL) &&
            controller->mNextNerve == nullptr;
 }
+
+#ifdef MP_DEBUG_NUNCHUK2
+#include "Game/System/GameSystemErrorWatcher.hpp"
+#include "Game/System/GameSystemFunction.hpp"
+
+// MP_DEBUG_NUNCHUK2 (input.cpp's notice): Nunchuk 2, the notice's count,
+// the game's warning (the error watcher's window, which holds the game
+// still) and its message, player 2 parked: on each change.
+static void debugNunchuk2(MpState* state) {
+    const GameSystemErrorWatcher* watcher = (*reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE))->mErrorWatcher;
+    const WPad* pad = MR::getWPad(1);
+    const char* const* message = *reinterpret_cast< const char* const* const* >(reinterpret_cast< const u8* >(watcher) + 0x0C);  // mMessage (its mId first)
+    bool warning = GameSystemFunction::isOccurredSystemWarning();
+    u32 key;
+
+    if (pad == nullptr) {
+        return;
+    }
+    key = pad->mIsSubPadConnected | warning << 1 | state->player2Parked << 2 | (state->nunchuk2Gone > 90) << 3;
+    if (key != state->debug.nunchukWatch) {
+        state->debug.nunchukWatch = key;
+        OSReport("[mp] nunchuk t=%u: Nunchuk 2 %s, notice count %u, warning %d (%s) | p2 parked %d\n", state->debug.stageFrames,
+                 pad->mIsSubPadConnected ? "in" : "out", state->nunchuk2Gone, warning, message != nullptr ? *message : "none",
+                 state->player2Parked);
+    }
+}
+#endif
 
 // Replaces LogoScene::exeStrapFadein (the first step of the Wii strap
 // reminder at boot: fade in, up to 20 seconds on screen without a button
@@ -1003,6 +1060,9 @@ static void debugBossActor(MpState* state) {
 #define POWER_STAR_VTABLE 0x80587430    // __vt__9PowerStar
 #define POWER_STAR_NRV_WAIT 0x806A0BF0  // NrvPowerStar::PowerStarNrvWait::sInstance
 #define TEST_DEMO_NAME "mpStoryTest"
+#define STORY_CUTSCENE_END 1320  // MP_DEBUG_STORY=1: the cutscene ends
+#define STORY_JUMP_END 1800      // MP_DEBUG_STORY_JUMP: player 1 jumps until then...
+#define STORY_JUMP_STAND 10      // ... each time they have stood this long (player2.cpp's come-back waited for 30)
 
 static void logStory(MpState* state, const char* what) {
     MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
@@ -1049,6 +1109,54 @@ static void debugStory(MpState* state) {
     if (t >= 1190 && t < 1500 && t % 10 == 0) {
         logStory(state, "cutscene test");
     }
+#ifdef MP_DEBUG_STORY_JUMP
+    // Player 1 jumps on the spot after the cutscene (Wii Remote 1's A:
+    // debugInput, once they have stood STORY_JUMP_STAND frames).
+    if (t > STORY_CUTSCENE_END && t <= STORY_JUMP_END) {
+        MpDebug* debug = &state->debug;
+        MarioActor* p1 = state->player1;
+        MarioActor* p2 = state->player2;
+        TVec3f stood(debug->storyStood[0], debug->storyStood[1], debug->storyStood[2]);
+
+        if (p1->getMovementStates()._1) {
+            // A landing after player 2 came back: how far from where
+            // player 1 stood then (a push would move them).
+            // (Along the ground: the landing frame is up to 20 above where
+            // player 1 comes to rest.)
+            if (debug->storyGround == 0 && debug->storyBackT != 0) {
+                const TVec3f& up = p1->getAirGravityVec();
+                TVec3f moved = p1->mPosition - stood;
+
+                moved -= up * moved.dot(up);
+                if (moved.length() > debug->storyMoved) {
+                    debug->storyMoved = moved.length();
+                }
+            }
+            if (debug->storyGround < 255) {
+                debug->storyGround++;
+            }
+        } else {
+            debug->storyGround = 0;
+        }
+        if (debug->storyBackT == 0 && !state->player2Parked) {
+            const TVec3f& gravity = p1->getAirGravityVec();
+            TVec3f apart = p2->mPosition - p1->mPosition;
+
+            debug->storyBackT = t;
+            debug->storyStood[0] = p1->mPosition.x;
+            debug->storyStood[1] = p1->mPosition.y;
+            debug->storyStood[2] = p1->mPosition.z;
+            apart -= gravity * apart.dot(gravity);
+            OSReport("[mp] story jump t=%u: player 2 back %u frames after the cutscene, p1 on the ground %d, %d apart along the ground (%d in all)\n",
+                     t, t - STORY_CUTSCENE_END, p1->getMovementStates()._1, (int)apart.length(),
+                     (int)p2->mPosition.distance(p1->mPosition));
+        }
+        if (t == STORY_JUMP_END) {
+            OSReport("[mp] story jump t=%u: player 1 landed at most %d from where they stood when player 2 came back, along the ground (at t=%u)\n", t,
+                     (int)debug->storyMoved, debug->storyBackT);
+        }
+    }
+#endif
 #elif MP_DEBUG_STORY == 2
     // (Wii Remote 2's input: debugInput.)
     if (t == 1200) {
@@ -1427,6 +1535,9 @@ void mpDebugFrame() {
 #ifdef MP_DEBUG_STORY
     debugStory(state);
 #endif
+#ifdef MP_DEBUG_NUNCHUK2
+    debugNunchuk2(state);
+#endif
     if (state->debug.stageFrames % 20 == 0 && state->debug.stageFrames >= 600 && state->debug.stageFrames < 2400) {
         MarioActor* p1 = MR::getMarioHolder()->getMarioActor();
         MarioActor* p2 = state->player2;
@@ -1466,6 +1577,84 @@ void mpDebugFrame() {
     }
 #endif
 }
+
+#ifdef MP_DEBUG_TURN_BOTH
+#include "Game/Camera/CameraContext.hpp"
+#include "Game/Camera/CameraDirector.hpp"
+#include "Game/Camera/CameraManGame.hpp"
+#include "Game/Util/CameraUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
+// MP_DEBUG_TURN_BOTH (with MP_DEBUG_TURN): player 1 walks a little (t=1000 to
+// 1029: the game keeps a stage's start camera until then), then both Wii
+// Remotes' D-pad left at t=1100 (held 20 frames), and which way each
+// player's camera turns for it. The turn is that of the camera's level
+// direction about its player's "up" since t=1095, as sine and cosine x1000
+// (a positive sine: the view turns left). A pass: "the same way 1" (the
+// stage's start must have a camera that turns: Honeyhive's does).
+static void turnBoth(MpState* state, u32 t) {
+    const MarioActor* who[2] = { state->player1, state->player2 };
+    CameraContext* context;
+    const f32(*view)[4];
+    TVec3f now[2];
+    s32 sine[2];
+    s32 cosine[2];
+
+    if (who[0] == nullptr || who[1] == nullptr) {
+        return;
+    }
+    // (The game keeps a stage's start camera until player 1 has moved.)
+    if (t >= 1000 && t < 1030 && MR::getWPad(0) != nullptr) {
+        MR::getWPad(0)->mStick->mStick.x = 0.0f;
+        MR::getWPad(0)->mStick->mStick.y = 1.0f;
+        MR::getWPad(0)->mStick->mSpeed = 1.0f;
+    }
+    if (t >= 1100 && t < 1120) {
+        pressPad(0, KPAD_LEFT, t == 1100);
+        pressPad(1, KPAD_LEFT, t == 1100);
+    }
+    if (t != 1095 && t != 1130 && t != 1160 && t != 1200 && t != 1300) {
+        return;
+    }
+    context = MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
+    view = state->split.p2ViewSet ? state->split.p1View : context->mView.mMtx;
+    now[0].set(-view[2][0], -view[2][1], -view[2][2]);
+    now[1].set(state->split.p2Forward[0], state->split.p2Forward[1], state->split.p2Forward[2]);
+    for (s32 i = 0; i < 2; i++) {
+        TVec3f up = -who[i]->getAirGravityVec();
+        TVec3f start;
+        f32* kept = state->debug.turnStart[i];
+
+        MR::normalize(&up);
+        now[i] -= up * now[i].dot(up);
+        MR::normalize(&now[i]);
+        if (t == 1095) {
+            kept[0] = now[i].x;
+            kept[1] = now[i].y;
+            kept[2] = now[i].z;
+        }
+        start.set(kept[0], kept[1], kept[2]);
+        // (start x now) . up
+        sine[i] = (s32)(1000.0f * ((start.y * now[i].z - start.z * now[i].y) * up.x + (start.z * now[i].x - start.x * now[i].z) * up.y +
+                                   (start.x * now[i].y - start.y * now[i].x) * up.z));
+        cosine[i] = (s32)(1000.0f * start.dot(now[i]));
+    }
+    OSReport("[mp] turn both t=%u: camera 1 (%d %d %d)/1000 sine %ld cosine %ld | camera 2 (%d %d %d)/1000 sine %ld cosine %ld\n", t,
+             (int)(now[0].x * 1000.0f), (int)(now[0].y * 1000.0f), (int)(now[0].z * 1000.0f), sine[0], cosine[0],
+             (int)(now[1].x * 1000.0f), (int)(now[1].y * 1000.0f), (int)(now[1].z * 1000.0f), sine[1], cosine[1]);
+    if (t == 1095) {
+        // (The game's camera turns for the D-pad only where it is a
+        // CameraFollow, vtable 0x80560530, or a CameraTower, 0x805620b0.)
+        CameraDirector* director = MR::getCameraDirector();
+        Camera* camera = director->mCameraManGame->mCamera;
+
+        OSReport("[mp] turn both: the game's camera (vtable 0x%08x) may turn left %d, right %d\n", camera != nullptr ? *(u32*)camera : 0,
+                 director->isEnableToRoundLeft(), director->isEnableToRoundRight());
+    }
+    if (t == 1300) {
+        OSReport("[mp] turn both: the same way %d\n", (sine[0] > 0) == (sine[1] > 0) && sine[0] != 0 && sine[1] != 0);
+    }
+}
+#endif
 
 // After the Wii Remotes are read: scripted input.
 static void debugInput() {
@@ -1655,6 +1844,31 @@ static void debugInput() {
     case 1880: pressPad(0, KPAD_PLUS, true); break;  // +: unpause
     }
 #endif
+#if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 1 && defined(MP_DEBUG_STORY_JUMP)
+    {
+        u32 st = mpState()->debug.stageFrames;
+
+        if (st > STORY_CUTSCENE_END && st <= STORY_JUMP_END && mpState()->debug.storyGround >= STORY_JUMP_STAND) {
+            pressPad(0, KPAD_A, true);  // a jump on the spot
+        }
+    }
+#endif
+#ifdef MP_DEBUG_NUNCHUK2
+    // Nunchuk 2 unplugged t=1100-1159 and t=1300-1699 (as the game's
+    // extension callback marks it; the test Dolphin's stays plugged in).
+    {
+        u32 nt = mpState()->debug.stageFrames;
+        WPad* nunchukPad = MR::getWPad(1);  // not swapped: only player 2's update swaps
+
+        if (nunchukPad != nullptr && mpState()->player2 != nullptr) {
+            if (nt >= 1100 && nt < 1160 || nt >= 1300 && nt < 1700) {
+                nunchukPad->mIsSubPadConnected = false;
+            } else if (nt == 1160 || nt == 1700) {
+                nunchukPad->mIsSubPadConnected = true;
+            }
+        }
+    }
+#endif
 #if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 2
     {
         u32 st = mpState()->debug.stageFrames;
@@ -1668,7 +1882,9 @@ static void debugInput() {
         }
     }
 #endif
-#ifdef MP_DEBUG_TURN
+#ifdef MP_DEBUG_TURN_BOTH
+    turnBoth(mpState(), mpState()->debug.stageFrames);
+#elif defined(MP_DEBUG_TURN)
     if (mpState()->debug.stageFrames >= 1100 && mpState()->debug.stageFrames < 1172) {
         pressPad(1, KPAD_LEFT, false);
     }

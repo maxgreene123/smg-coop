@@ -78,6 +78,18 @@ kmCall(0x80200A94, addBothCharacters);  // IceMario
 kmCall(0x80200AD8, addBothCharacters);  // InvincibleLuigi
 kmCall(0x80200AE8, addBothCharacters);  // InvincibleMario
 
+/* The Boo form's skin (MarioActor::_9A4, "TeresaMario" or "TeresaLuigi")
+ * draws in its own draw buffer group (DrawBufferType 0x17), which the
+ * scene makes with room for one model (SceneNameObjListExecutor's
+ * cDrawBufferListInitTable). With both characters' Boo models in a stage the
+ * second model's executer was written past the group's one-entry array
+ * (DrawBufferGroup::registerDrawBuffer, at the stage's start, unchecked),
+ * and with both players Boos at once its list of active executers too: the
+ * draw then read a pointer of rubbish (Boo's Boneyard with two Boos:
+ * thousands of invalid reads and writes in DrawBuffer). Room for two.
+ */
+kmWrite32(0x80538ADC, 2);  // cDrawBufferListInitTable's capacity for DrawBufferType 0x17 (was 1)
+
 /* The spin is story-locked: MR::setPlayerSwingPermission (the scene's
  * start: off before the save's spin event; that event: on) sets
  * MarioActor::_EEB on MarioHolder's actor only, and a MarioActor is made
@@ -150,7 +162,7 @@ static bool hasSubMusic(const MarioActor* player) {
                                  player->mPlayerMode == MODE_ICE);
 }
 
-static bool hasFlightMusic(const MarioActor* player) {
+static inline bool hasFlightMusic(const MarioActor* player) {
     return player != nullptr && player->mPlayerMode == MODE_FLYING;
 }
 

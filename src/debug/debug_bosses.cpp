@@ -103,6 +103,17 @@
  * The test ends ("test done: fight") MP_DEBUG_BOSS_AFTER frames (default
  * 120) into the scene after the star-get (with player 2 in it, frames since
  * player 2 appeared).
+ * MP_DEBUG_BOSS_STORY_JOIN (with MP_DEBUG_PROGRESS, after Bowser Jr.'s
+ * airship: the Observatory's return cutscene and Rosalina's talk): in the
+ * scene after the star-get the test ends once at least two story cutscenes
+ * have started and player 2 has then been in play for 300 frames in a row
+ * (no cutscene, not parked, free to act): "fight: player 2 in play after
+ * the story (N story cutscenes), t=T, D from p1, split S". The talks' pages
+ * turn by Wii Remote 1's A (debug.cpp, MP_DEBUG_BOSS_X). The story's last
+ * step asks "Save your progress?" (a debug run has no save; it waits for an
+ * answer): Wii Remote 1's pointer on No ("fight t=N: the save window: ...").
+ * MP_DEBUG_BOSS_AFTER is then the latest end ("fight: next scene ..., p2
+ * parked P").
  * MP_DEBUG_BOSS_LOSE (with the above, no attacks): the fight lost and won
  * back. Once the fight runs (the last spot, then 300 frames with no
  * cutscene): both players are killed in the same frame; 400 frames later
@@ -141,6 +152,14 @@ void mpDebugBossesInput() {
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include <revolution/os.h>
+#ifdef MP_DEBUG_BOSS_STORY_JOIN
+#include "Game/Screen/SysInfoWindow.hpp"
+#include "Game/System/GameSequenceDirector.hpp"
+#include "Game/System/GameSystem.hpp"
+#include "Game/System/SaveDataHandleSequence.hpp"
+#include "Game/Util/LayoutUtil.hpp"
+#define GAME_SYSTEM_INSTANCE 0x806A1228  // SingletonHolder<GameSystem>::sInstance
+#endif
 #ifdef MP_DEBUG_BOSS_TARANTOX
 #include "Game/Ride/SlingShooter.hpp"
 #include "Game/Screen/StarPointerController.hpp"
@@ -1781,6 +1800,9 @@ static bool logStoryDemo(NameObj* obj, const char* name, const char* part) {
     started = MR::tryStartTimeKeepDemoMarioPuppetable(obj, name, part);
     OSReport("[mp] fight t=%u story cutscene in %s: started %d, name (Shift JIS) %s\n", mpState()->debug.stageFrames,
              MR::getCurrentStageName(), started, name);
+    if (started && mpState()->debug.fightStoryDemos < 0xFF) {
+        mpState()->debug.fightStoryDemos++;  // MP_DEBUG_BOSS_STORY_JOIN: the test's end waits for two
+    }
     return started;
 }
 
@@ -1816,8 +1838,27 @@ void mpDebugBossesFrame(MpState* state) {
         // them while bossStep is below their count).
         debug->fightStarGet = 3;
         debug->bossStep = 0xFF;
+        debug->fightAfterFrames = 0;  // (MP_DEBUG_BOSS_STORY_JOIN: frames player 2 has been in play in a row)
         OSReport("[mp] fight: next scene %s, player 2 in it\n", MR::getCurrentStageName());
     }
+#ifdef MP_DEBUG_BOSS_STORY_JOIN
+    // The Observatory's story after the star (its cutscenes park player 2):
+    // player 2 back in play after them?
+    if (debug->fightStarGet == 3) {
+        bool inPlay = debug->fightStoryDemos >= 2 && !MR::isDemoActive() && !state->player2Parked &&
+                      state->player2->isEnableNerveChange();
+
+        debug->fightAfterFrames = inPlay ? debug->fightAfterFrames + 1 : 0;
+        if (debug->fightAfterFrames == 300) {
+            OSReport("[mp] fight: player 2 in play after the story (%u story cutscenes), t=%u, %d from p1, split %d\n",
+                     debug->fightStoryDemos, debug->stageFrames,
+                     state->player1 != nullptr ? (int)state->player2->mPosition.distance(state->player1->mPosition) : -1,
+                     state->split.active);
+            debug->fightStarGet = 2;
+            mpDebugTestDone("fight");
+        }
+    }
+#endif
     if (debug->fightStarGet == 3 && debug->stageFrames == MP_DEBUG_BOSS_AFTER) {
         OSReport("[mp] fight: next scene %s, t=%u, p2 parked %d\n", MR::getCurrentStageName(), debug->stageFrames, state->player2Parked);
         debug->fightStarGet = 2;
@@ -1952,6 +1993,26 @@ void mpDebugBossesInput() {
     u32 since = debug->stageFrames - debug->fightHitFrame;
     s32 channel;
 
+#ifdef MP_DEBUG_BOSS_STORY_JOIN
+    // The story's last step in the Observatory: "Save your progress?"
+    // (StorySequenceExecutor::tryStartSave: the save's cutscene and the save
+    // sequence's confirm window; nothing ends it but an answer). Wii Remote
+    // 1's pointer on No (the window's BoxLeft); its A is pressed through
+    // cutscenes (debug.cpp, MP_DEBUG_BOSS_X). No save is written into the
+    // test profile.
+    if (state->player2 != nullptr && debug->fightStarGet == 3) {
+        const GameSystem* system = *reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE);
+        const SaveDataHandleSequence* save = system->mSequenceDirector->mSaveDataHandleSequence;
+
+        if (save != nullptr && save->mSysInfoWindowConfirm != nullptr && !MR::isDead(save->mSysInfoWindowConfirm)) {
+            bool found = mpDebugPointAt(save->mSysInfoWindowConfirm, "BoxLeft", 0);
+
+            if (debug->stageFrames % 30 == 0) {
+                OSReport("[mp] fight t=%u: the save window: Wii Remote 1's pointer on No (found %d)\n", debug->stageFrames, found);
+            }
+        }
+    }
+#endif
     if (state->player2 == nullptr || debug->fightHitFrame == 0) {
         return;
     }

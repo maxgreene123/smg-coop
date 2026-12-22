@@ -67,6 +67,11 @@
  *                camera) is put at the same spot as its star pointer.
  *                With MP_DEBUG_BINDS_CANNON_LATE=T: the pointer is off the
  *                screen t=1260 to T-1, on it from T (the pointer guidance).
+ *                Lines `cannon guidance t=N: frame1 A frame2 B text C drawn
+ *                in half H` every 20 frames: Wii Remote 1's frame, Wii
+ *                Remote 2's "2P" frame, the text, the half the guidance
+ *                was drawn in (-1 whole screen, 2 each player's parts in
+ *                their own half: cannon.cpp)
  *                With MP_DEBUG_BINDS_CANNON_B: B at t=1400 instead of A at
  *                t=1500 (out of the cannon: Reject, standing beside it).
  *                With MP_DEBUG_BINDS_CANNON_P1_X/_Y/_Z: player 1 is held at
@@ -125,6 +130,7 @@ void mpDebugBindsInput() {
 #include "Game/Util/StarPointerUtil.hpp"
 #endif
 #ifdef MP_DEBUG_BINDS_CANNON
+#include "Game/Screen/StarPointerGuidance.hpp"
 #include "Game/System/WPadPointer.hpp"
 #endif
 #include <revolution/os.h>
@@ -466,6 +472,16 @@ void mpDebugBindsFrame(MpState* state) {
                  (int)target->mPosition.x, (int)target->mPosition.y, (int)target->mPosition.z,
                  (int)target->mPosition.distance(p1->mPosition), (int)target->mPosition.distance(p2->mPosition), MR::isDead(target));
         debug->bindScopes = 0;
+#ifdef MP_DEBUG_BINDS_CANNON
+        // The pointer guidance's parts and where they were drawn last frame
+        // (cannon.cpp: -1 whole screen, 2 each player's parts in their half).
+        {
+            StarPointerGuidance* guidance = StarPointerFunction::getStarPointerDirector()->mGuidance;
+            OSReport("[mp] cannon guidance t=%u: frame1 %d frame2 %d text %d drawn in half %d | split %d\n", t,
+                     guidance->isExistFrame1P(), guidance->isExistFrame2P(), guidance->isExistGuidance(),
+                     debug->guidanceHalf, state->split.active);
+        }
+#endif
 #ifdef MP_DEBUG_BINDS_HOLD
         // Who holds it (MarioActor::_428[0], the held object's sensor), each player's
         // water state, and the shell's look (JetTurtle::exeThrowWait: swim

@@ -17,7 +17,7 @@ The first run on the user's Wii (2026-12-10, the image of commit 7b482e9) went b
 2. **The hang detector** (`-D MP_DIAG` builds only). When the game stops running frames for 8 seconds, the same screen appears, headed `SYSTEM RESET`. Do not keep the HOME menu open for longer than that in such a build.
 3. **Safer starts** (`-D MP_DIAG` builds only). Buttons held on Wii Remote 1 from picking the file (or the star) until the stage shows: **1** = no player 2 at all, the game as it is; **2** = split screen Off; **B** = split screen at 30 fps.
 
-Build for this: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (69.3 KB of code).
+Build for this: `python scripts/build.py wbfs -D MP_PROFILE -D MP_DIAG` (70.5 KB of code, 0x119E0, on the code of 2026-12-21).
 
 What to do on the Wii, and what to write down or photograph:
 
@@ -58,3 +58,5 @@ Reading the photo: `python -I scripts/where.py ADDRESS...` names the function at
 - Luigi's talks that trigger events (shops, Hungry Lumas, Rosalina, Lubba).
 - Pause from Wii Remote 2; A on Wii Remote 2 closes letters and the storybook.
 - Fireball hits rumble the thrower's Wii Remote.
+- Nunchuk 2 unplugged in play: the game's "connect the Nunchuk" window for about 2.5 seconds, the game held still, then play goes on without Luigi; plugged back in, Luigi comes back. Is the freeze's length right?
+- Both players Boos at once (Boo's Boneyard's race): nothing freezes or flickers.

@@ -86,9 +86,12 @@ bool mpIsBindHost(const MarioActor* player, const LiveActor* actor) {
 }
 
 bool mpPlayer2TakesStar() {
-    const MarioActor* player2 = mpState()->player2;
+    return mpIsBoundByType(mpState()->player2, ATYPE_POWER_STAR_BIND);
+}
 
-    return player2 != nullptr && player2->_934 && player2->_924 != nullptr && player2->_924->isType(ATYPE_POWER_STAR_BIND);
+// (Defined after mpPlayer2TakesStar: called there, not inlined.)
+bool mpIsBoundByType(const MarioActor* player, u32 type) {
+    return player != nullptr && player->_934 && player->_924 != nullptr && player->_924->isType(type);
 }
 
 // The player holds the actor or is picking it up (a shell, a Bob-omb):
@@ -312,12 +315,12 @@ kmBranch(0x803C7860, resetCameraMan);
 #define ASK_PLAYER2_VIEW 4  // ... in player 2's half
 
 // The stage's own beam: player 1's.
-static GCapture* beam1() {
+static inline GCapture* beam1() {
     return MR::getSceneObj< GCapture >(SceneObj_GCapture);
 }
 
 // Player 2's, or null.
-static GCapture* beam2() {
+static inline GCapture* beam2() {
     return static_cast< GCapture* >(mpState()->pullBeam2);
 }
 

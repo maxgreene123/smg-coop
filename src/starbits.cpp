@@ -29,10 +29,13 @@
  *     Wii Remote 2's pointer on it counts too (through the camera of the
  *     half it is in), and then Wii Remote 2's B feeds; the bit flies from
  *     player 2's camera when that pointer is in player 2's half. The Luma's
- *     feeder (Wii Remote 2 fed it last, or player 2 alone is near it) is
- *     player 2: the meter follows Wii Remote 2's pointer, its counter is
- *     drawn in player 2's half and the pointer guidance is Wii Remote 2's
- *     ("point at the screen" in player 2's half while it is off).
+ *     feeder (Wii Remote 2 fed it last, or player 2 is the nearer player)
+ *     is player 2: the meter follows Wii Remote 2's pointer and its counter
+ *     is drawn in player 2's half. Its pointer guidance goes to the player
+ *     the game's rule picks now (the Wii Remote on it, else the nearer
+ *     player); player 2's is Wii Remote 2's: "Aim at the Luma and press B"
+ *     while it points at the screen, its "point at the screen" frame while
+ *     it does not, both in player 2's half.
  * Without player 2 in play, all as the game does.
  */
 #include "kamek.h"
@@ -139,18 +142,19 @@ typedef void (*PieceExe)(StarPiece*);
 #define EXE_THROW 0x802405A0          // -> StarPiece::exeThrow
 
 // A bit's nerve, with player 2 as "the player" (and, for player 2's shots,
-// player 2's view) if it is player 2's.
-static void runPiece(Spine* spine, u32 exe, bool player2, bool view) {
+// player 2's view) if it is player 2's: a shot (shot: the Throw nerve)
+// thrown by player 2, else a bit going to player 2.
+static void runPiece(Spine* spine, u32 exe, bool shot) {
     MpState* state = mpState();
     StarPiece* piece = static_cast< StarPiece* >(spine->mExecutor);
     MpPlayerScope saved;
     bool setView;
 
-    if (!player2 || mpActivePlayer2() == nullptr) {
+    if (!(shot ? isPlayer2Shot(piece) : isForPlayer2(piece)) || mpActivePlayer2() == nullptr) {
         reinterpret_cast< PieceExe >(exe)(piece);
         return;
     }
-    setView = view && !state->split.p2ViewSet;
+    setView = shot && !state->split.p2ViewSet;
     if (setView) {
         mpUsePlayer2View();
     }
@@ -166,15 +170,15 @@ static void runPiece(Spine* spine, u32 exe, bool player2, bool view) {
 // "the player" or a gift's receiver: a receiver is never player 2),
 // ToPlayerEnd (shrinks into "the player") and Throw (a shot).
 static void executeToTarget(const void*, Spine* spine) {
-    runPiece(spine, EXE_TO_TARGET, isForPlayer2(static_cast< StarPiece* >(spine->mExecutor)), false);
+    runPiece(spine, EXE_TO_TARGET, false);
 }
 
 static void executeToPlayerEnd(const void*, Spine* spine) {
-    runPiece(spine, EXE_TO_PLAYER_END, isForPlayer2(static_cast< StarPiece* >(spine->mExecutor)), false);
+    runPiece(spine, EXE_TO_PLAYER_END, false);
 }
 
 static void executeThrow(const void*, Spine* spine) {
-    runPiece(spine, EXE_THROW, isPlayer2Shot(static_cast< StarPiece* >(spine->mExecutor)), true);
+    runPiece(spine, EXE_THROW, true);
 }
 
 kmBranch(0x802405B4, executeToTarget);     // NrvStarPiece::HostTypeNrvToTarget::execute
@@ -215,8 +219,6 @@ static void shooterControl(StarPieceShooter* shooter) {
 kmWritePointer(0x8058F518, shooterControl);
 
 /* --- feeding a Hungry Luma with Wii Remote 2 ------------------------------ */
-
-#define KPAD_B 0x0400
 
 // After TicoFat::updatePointing's question "is Wii Remote 1's pointer on
 // me?": Wii Remote 2's pointer on the Luma counts too.
@@ -328,52 +330,101 @@ kmCall(0x80290290, rumbleFeeder);  // TicoFat::shootStarPiece
 kmCall(0x80290328, rumbleFeeder);  // TicoFat::receiveStarPiece
 kmCall(0x80291BC8, rumbleFeeder);  // TicoGalaxy::shootStarPiece
 
-// Player 2 is the Luma's feeder: Wii Remote 2 pointed at it last, or (no
-// Wii Remote has pointed at it yet) player 2 alone is near it (talk.cpp
-// lets either player near start its feeding).
-static bool fedByPlayer2(const TicoFat* luma) {
+// Whether a Hungry Luma is player 2's. By its last pointer: Wii Remote 2
+// was the last Wii Remote to point at it (with now: within its last 4
+// frames, its "pointed" counter _178, which updatePointing sets after the
+// guidance). Else by nearness, the game's rule for one player (its talk's
+// "near"; talk.cpp lets either player near start its feeding): player 2 is
+// near it and player 1 is not, or both are and player 2 is the nearer.
+//   - its meter and counter (the feeder): the last pointer at any time;
+//   - its pointer guidance (now): whom the game's rule picks now. (By the
+//     last pointer, a Luma player 2 fed kept its guidance player 2's after
+//     player 2 left and player 1 came, until Wii Remote 1 pointed at it.)
+static bool lumaOfPlayer2(const TicoFat* luma, bool now) {
+    const MpState* state = mpState();
+    const MarioActor* player1 = state->player1;
+    const MarioActor* player2 = mpActivePlayer2();
     MpPlayerScope saved;
-    bool near2;
+    bool near1, near2;
 
-    if (mpActivePlayer2() == nullptr) {
+    if (player2 == nullptr || player1 == nullptr) {
         return false;
     }
-    if (mpState()->feedLuma == luma) {
-        return mpState()->feedLumaBy2;
+    if (state->feedLuma == luma && (!now || luma->_178 > 0)) {
+        return state->feedLumaBy2;
     }
-    if (luma->_16C->isNearPlayer(-1.0f)) {
-        return false;
-    }
+    near1 = luma->_16C->isNearPlayer(-1.0f);
     mpEnterPlayer2(&saved);
     near2 = luma->_16C->isNearPlayer(-1.0f);
     mpLeavePlayer2(&saved);
+    if (near1 && near2) {
+        return player2->mPosition.squared(luma->mPosition) < player1->mPosition.squared(luma->mPosition);
+    }
     return near2;
 }
 
-// Replaces TicoFat::control's call of updateGuidance (its request of Wii
-// Remote 1's pointer guidance: "point at the Luma", and "point at the
-// screen" while Wii Remote 1 is off it). For player 2 as the feeder the
-// request is Wii Remote 2's instead: its "2P" frame while Wii Remote 2 is
-// off the screen, drawn in player 2's half (cannon.cpp's drawGuidance).
+// Replaces TicoFat::control's call of updateGuidance (its requests of Wii
+// Remote 1's pointer guidance: the text "Aim at the Luma and press B" while
+// Wii Remote 1 points at the screen, its "point at the screen" frame while
+// it does not). The requests made in it are player 2's when the guidance
+// is (requestGuidance1P below).
 static void lumaGuidance(TicoFat* luma) {
-    StarPointerGuidance* guidance = StarPointerFunction::getStarPointerDirector()->mGuidance;
-    bool asked = guidance->mIsActiveRequest1P;  // (by something else this frame)
+    MpState* state = mpState();
 
+    state->guidanceAsk2 = lumaOfPlayer2(luma, true);
     luma->updateGuidance();
-    if (!asked && guidance->mIsActiveRequest1P && fedByPlayer2(luma)) {
-        guidance->mIsActiveRequest1P = false;
-        guidance->mIsActiveRequest2P = true;
-    }
+    state->guidanceAsk2 = false;
 }
 
 kmCall(0x8028FCC8, lumaGuidance);  // TicoFat::control: updateGuidance
+
+// Replaces StarPointerGuidance::request1PGuidance (every request of Wii
+// Remote 1's guidance comes through it): the game's function written out,
+// with the request's player. A request of player 2's (guidanceAsk2) is Wii
+// Remote 2's: its "2P" frame while Wii Remote 2 points off the screen (the
+// game's request for Wii Remote 2), the request's text while it points at
+// the screen. (checkRequest1P shows the text while Wii Remote 1 points at
+// the screen, else Wii Remote 1's frame: player 2's 1P request is made only
+// while Wii Remote 2 points at the screen, and counts as on it there:
+// pointerInScreen1P.) The text is drawn in the half of the last request's
+// player (guidanceBy2, cannon.cpp's drawGuidance).
+static bool requestGuidance1P(StarPointerGuidance* guidance, const char* message, bool timeOut) {
+    MpState* state = mpState();
+
+    if (!MR::isConnectedWPad(0) || !MR::isStarPointerValid(0) && !MR::isStarPointerModeMarioLauncher()) {
+        return false;
+    }
+    if (state->guidanceAsk2) {
+        guidance->mIsActiveRequest2P = true;
+        if (!MR::isStarPointerInScreen(1)) {
+            return true;
+        }
+    }
+    state->guidanceBy2 = state->guidanceAsk2;
+    guidance->mGuidanceMessage = message != nullptr ? MR::getLayoutMessageDirect(message) : nullptr;
+    guidance->mIsActiveRequest1P = true;
+    guidance->mIsTimeOutEnabled = timeOut;
+    return true;
+}
+
+kmBranch(0x80386AD0, requestGuidance1P);  // StarPointerGuidance::request1PGuidance
+
+// Replaces StarPointerGuidance::checkRequest1P's MR::isStarPointerInScreen(0)
+// (asked only while a 1P request runs): a request of player 2's counts as
+// in the screen (it was made only while Wii Remote 2 pointed there), so it
+// shows the text, never Wii Remote 1's frame or its sound.
+static bool pointerInScreen1P(s32 channel) {
+    return mpState()->guidanceBy2 || MR::isStarPointerInScreen(channel);
+}
+
+kmCall(0x803866B4, pointerInScreen1P);  // StarPointerGuidance::checkRequest1P
 
 // Replaces FullnessMeter::control's "li r3, 0" (the meter follows Wii
 // Remote 1's pointer): the pointer of the Luma's feeder, so the meter sits
 // at Wii Remote 2's pointer, in player 2's half, while player 2 feeds. Its
 // counter ("14/100") goes to the feeder's half too (banner.cpp).
 static s32 meterChannel(const FullnessMeter* meter) {
-    u8 half = fedByPlayer2(static_cast< const TicoFat* >(meter->mHost));
+    u8 half = lumaOfPlayer2(static_cast< const TicoFat* >(meter->mHost), false);
 
     mpState()->feedHalf = half;
     return half;

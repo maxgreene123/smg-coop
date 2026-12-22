@@ -4,9 +4,32 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. What each session found: `docs/history.md`.
 
-## Where we are (2026-12-18, session 11, on Windows)
+## Where we are (2026-12-22, session 12, on Linux)
 
-Session 10 (the user: "fully complete the project as much as you can ... everything ... that does for mario also for luigi"), not committed yet:
+Session 12 (the user: update the repo, optimize the code, get it ready to test but test nothing until the user's own benchmarks are done; then the `docs/WIP.md` rows that can be done without testing, with Opus and Fable subagents). Committed and pushed on 2026-12-22, when the user asked (the commit after 07c7099).
+
+- **Pulled 4cc1cc2 to 07c7099** (sessions 8 to 11, made on Windows). The release build on Linux gave the plan's numbers for it (0x11780, 387 hooks, 11 flagged); SHA-1 of `build/main.dol` for that source: `1f51c92f1b02cdcba0da14df366db0f0add1f6b4` (the first written down for it).
+- **Code size pass, no change of behaviour** (Opus builders `opt-draw`, `opt-core`, `opt-play`, builds only; two Fable reviews of the diffs against the game's code found no behaviour difference): release 0x11780 to 0x10AC0, 3264 bytes less (SHA-1 `d76d714c7b841c7067236d56f69ddd1eb42f7077`), 387 hooks, 11 flagged. The game's `CameraContext::getAspect` and `ClippingJudge::movement` run through trampolines in place of the mod's copies. The one frame-time gain: while player 2 is bound to something, only that object takes the slow path of `isNothingToAim` and the quick message hooks (about 200 instructions per actor per frame less then). On that code alone: the whole round, 159 tests, `PASS 161, FAIL 0`, 0 error lines but the hang test's own (logs: `build/round-opt/`). All 205 option sets of `tests/round.txt`, `fights.txt`, `fights-p1.txt` and `pointer-end.txt` compile and link. Proposals not applied: `docs/history.md`, "Looked at and left".
+- **WIP rows done** (Opus builders `cam`, `rejoin`, `luma`, `races`; builds first, tests after the user's benchmarks), each with its tests (`docs/features.md`):
+  - Luigi's camera eases in beside a Mario swimming in Beach Bowl's pool (row 68, `y-campool`); a 2D section's slide area gives its side (row 29, `y-camslide`).
+  - Player 2 comes back after a cutscene while player 1 keeps jumping: after 180 free frames, at the next landing of 4 frames (row 67, `p-rejoin-jump`).
+  - The goal hole lets go of a Star Ball whose rider went down and takes the other ball (row 68, `r07c-star-ball-goal-rider-down`: 25 frames after the kill, about 225 before).
+  - Nunchuk 2 unplugged: the game's own "connect the Nunchuk" window for about 2.5 s, the game held still for both, then play goes on with player 2 parked (row 62, `m-nunchuk2`, the unplug faked; a real one only on a Wii; the freeze is a call the user may change: row 72).
+  - Hungry Lumas: "Aim at the Luma and press B" for Luigi, in his half; the guidance goes to the player pointing at the Luma, else the nearer one (row 60). Both players' pointer guidance at once (two cannons) was drawn all in player 1's half: each part goes to its owner's half now (row 52). Feeding with the split off, "One screen" and 30 fps: tested.
+  - Races (row 38): Cosmic Mario loses also when only player 2 plays the star-get animation (`p-cosmic2-down`); a lost Boo race and a lost Cosmic Mario run (`p-boo-lost`, `p-cosmic-lost`); Boo's Boneyard's race with both players Boos (`p-boo2d-2`, `p-boo2d-1`; a Boo player 1 counts as settled: player 2 had sat out the whole race).
+  - **A heap overflow of the game's, set off by the mod, fixed:** the Boo skin's draw buffer group had room for one model; with both characters' Boo models loaded the second was written past it at every load of a stage with a Boo Mushroom (a silent heap write on a Wii; with both players Boos about 30000 invalid reads in Dolphin). Room for two now; debug builds log any group that overflows (none in the round or in nine galaxies).
+  - The airship's story to its end: the Observatory's "Save your progress?" answered, player 2 joins after it (row 17, `airship-story`).
+  - From a Fable read of row 57 (no cause proven): player 2's "dummy" sensor off after each come-back; the split's flags and the guidance owner cleared at a stage's end; explanation text room 512.
+  - Not done: the tower camera's dead band (row 55: the rule is read; 928 bytes for all of it, 608 for the band and C alone, against a budget of 400); the "Aim with the pointer..." text for Luigi in a cannon (row 70); a Toad pod test that reaches the pod (row 71). Left as it is: the race judge's place check (`docs/WIP.md`, "Left as they are").
+  - **Luigi's D-pad turned his camera the other way from Mario's** (found from the maths by the `cam` builder, then seen in a run in Honeyhive, Beach Bowl and Dusty Dune): the sign is swapped, D-pad left turns both views right (`w-turn-both`, 2026-12-22).
+  - A pointer on screen at a cutscene's end and a split's start (the lead of the Fable read of row 57): twelve tests, both pointers on screen through a new game's opening, the Gateway's story and a Good Egg cutscene (`MP_DEBUG_POINTERS`); all pass plain, with Auto fallen back to 30 fps and under Wii-like settings. Not the Wii's crash, as far as Dolphin can show.
+- **Numbers on the committed code:** release 68.2 KB of 80 KB (0x110C0; 69.9 KB at 07c7099), SHA-1 of `build/main.dol` `dfb76da5c50d7388022c948c16010b66a0007cbb`; 70.5 KB (0x119E0) with `MP_PROFILE` and `MP_DIAG`. 394 hooks, 11 flagged (the known ones). The round has 191 tests (was 159), `tests/fights.txt` 14, `tests/fights-p1.txt` 12; `tests/pointers-wii.txt` holds the twelve pointer tests for a Wii-like run of them alone.
+- **Run on the final code, in the main folder:** the whole round, 191 tests: `PASS 193, FAIL 0, NONE 26` (the NONE lines are the two fight lists', not part of the round), no time-limit stop, 0 error lines but the hang test's own. (190 tests ran on the code before the D-pad sign was swapped, `PASS 192, FAIL 0`; then the thirteen tests that use Luigi's D-pad or the camera areas, the regression among them, and the new `w-turn-both` ran again on the final code.) Both fight lists, 26 of 26 pass (the airship's 15 known error lines): run before the last two merges, which changed debug code, tests and that one sign. **Not run on it: the whole round under Wii-like settings (only the twelve pointer tests were), random play.**
+- **Harness on Linux:** Dolphin's log lines end in a carriage return; `tests/round.sh` strips it (four follow tests failed for it alone). zsh does not split an unquoted `$opts`: loops over a test list run with `sh`. Four test Dolphins at once worked. Pillow was not installed until 2026-12-22 (the user installed it after the round): that round has no contact sheets, the next one makes them.
+
+Sessions 10 and 11 (on Windows), committed; the last commit is 07c7099.
+
+Session 10 (the user: "fully complete the project as much as you can ... everything ... that does for mario also for luigi"):
 
 - **Luigi has a Star Ball of his own** (`src/rides.cpp`): a second ball beside the stage's, his Wii Remote's tilt, a respawn brings his ball along, the first ball at the goal lets the star out (`r04`).
 - **Luigi has a manta ray of his own while the race runs**; before and after it he rides along as before. A fall restarts the race for both (`r06b`). The race's time shows in each half.
@@ -50,12 +73,13 @@ Session 9 (2026-12-11), committed as a147f29:
 
 | # | Task | Who |
 |---|---|---|
-| 1 | The whole round, both fight lists and the round under Wii-like settings on the final code of session 11 (about 2 hours, then about 5: `docs/testing.md`, "Wii-like runs") | main session |
-| 2 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks". The black screen (row 57): play the image; a crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
-| 3 | Ask the user about Mario's camera once on the Wii (row 59); drop `wbfs-shared` once the own-save image has booted and saved (row 58) | main session |
-| 4 | Open in the harness (`docs/WIP.md`): the race judge's place check against the game's (centre and off-rail rule), an abandoned ball in the goal hole, player 2's come-back while player 1 keeps jumping (67), Luigi's camera in Beach Bowl's pool (68), the tower camera's dead band (55), Rosalina's other story talks, Library and letters (20) | main session |
-| 5 | Code room: 69.9 KB of 80 KB (release); about 72.2 KB with `MP_PROFILE` and `MP_DIAG` | watch |
-| 6 | More random play: other seeds and scenarios, tours, the story paths (`EXTRA_D` of `sh scripts/fuzz.sh`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
+| 1 | On the final code of session 12: the round under Wii-like settings (`docs/testing.md`, "Wii-like runs"; several hours) and random play, also tours and the story paths (`sh scripts/fuzz.sh`, `EXTRA_D`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
+| 2 | A Wii image of the committed code, only when the user asks (`wbfs`; its map in `out/maps/`). Later work is committed and pushed only when the user asks | main session, when asked |
+| 3 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks" (new: Nunchuk 2 unplugged, both players Boos at once). The black screen (row 57): play the image; a crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
+| 4 | Ask the user: Mario's camera once on the Wii (row 59); whether the 2.5 s freeze of Nunchuk 2's notice stays (row 72); drop `wbfs-shared` once the own-save image has booted and saved (row 58) | main session |
+| 5 | The tower camera's dead band (row 55): the game's rule is read; 928 bytes for all of it, 608 for the band and C alone. Whether that room is worth it is the user's call | main session, user |
+| 6 | The text "Aim with the pointer..." for Luigi in a cannon (row 70); a Toad pod test that reaches the pod (row 71) | main session |
+| 7 | Code room: 68.2 KB of 80 KB (release) | watch |
 
 Each task in detail, with how to test it: `docs/WIP.md`.
 

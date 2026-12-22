@@ -47,14 +47,30 @@
  * `count` stay), as with Wii Remote 1's pointer on something in front.
  * Each `feed` line is followed by a `feed t=N layouts` line: the pointer
  * guidance's parts shown (frame 1, frame 2, text) and the half it was drawn
- * in (-1: whole screen), the meter (alive, the Wii Remote it follows) and
- * the half its counter was drawn in.
- * MP_DEBUG_STARBITS_FEED_P1_AWAY=d (with _WHO=1): player 2 is held 200 from
- * the Luma (near it), player 1 d away (not near): Wii Remote 1 feeds, and
- * the meter is still player 1's (`feed t=1300: player 1 near 0, player 2
- * near 1`, then `meter 1 follows Wii Remote 1`).
+ * in (-1: whole screen; 2: each player's parts in their own half), the
+ * meter (alive, the Wii Remote it follows), the half its counter was drawn
+ * in (-1: whole screen), the screen: split (0 or 1), both halves every
+ * frame (1: 60 fps, 0: 30 fps), one screen ("When close: One screen" in
+ * effect), and whose the guidance's last text request was (`text of
+ * player N`).
+ * The text ("Aim at the Luma and press B") shows about 30 frames after the
+ * feeder's pointer is on the screen and hides itself 240 frames after (the
+ * game's time-out), so it is judged at t=1400.
+ * MP_DEBUG_STARBITS_FEED_P1_AWAY=d: player 2 is held 200 from the Luma
+ * (near it), player 1 d away (not near). With _WHO=1: Wii Remote 1 feeds,
+ * and the meter is still player 1's (`feed t=1300: player 1 near 0, player
+ * 2 near 1`, then `meter 1 follows Wii Remote 1`). With _WHO=2 and _OFF:
+ * the guidance stays player 2's after Wii Remote 2 leaves the screen
+ * (player 2 is the only one near): its "2P" frame in player 2's half.
  * MP_DEBUG_STARBITS_FEED_OFF=t: from t on the feeding Wii Remote's pointer
- * is off the screen (its "point at the screen" guidance shows).
+ * is off the screen (its "point at the screen" guidance shows). With _WHO=2
+ * and no _P1_AWAY player 1 is the nearer player: once nobody points at the
+ * Luma its guidance is player 1's (Wii Remote 1's frame in player 1's half),
+ * not player 2's who fed it last.
+ * MP_DEBUG_STARBITS_FEED_ONE_SCREEN: the setting "When close: One screen" is
+ * turned on at t=1100 (the players stand 500 apart: one picture). Goes with
+ * -D MP_DEBUG_SPLIT=0 (split off) and =1 (30 fps) as well, which need
+ * nothing here.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -207,6 +223,9 @@ static void feedFrame(MpState* state) {
             }
         }
         debug->starbitsBit = luma;
+#ifdef MP_DEBUG_STARBITS_FEED_ONE_SCREEN
+        state->settings.together = 1;
+#endif
         if (luma == nullptr) {
             OSReport("[mp] feed t=1100: no Hungry Luma in this scenario\n");
         } else {
@@ -283,6 +302,9 @@ static void feedFrame(MpState* state) {
     if (t < 1300) {
         return;
     }
+    // (30 fps split: after a frame that drew player 2's half the
+    // CameraContext still holds player 2's view until the update starts.)
+    mpUsePlayer1View();
     if (player2Feeds) {
         mpUsePlayer2View();
     }
@@ -301,9 +323,10 @@ static void feedFrame(MpState* state) {
                  (int)screen.y, onScreen, mpPointerHalf(MP_DEBUG_STARBITS_FEED_WHO - 1), state->feedPlayer2,
                  luma->mSpine->getCurrentNerve());
         StarPointerGuidance* guidance = StarPointerFunction::getStarPointerDirector()->mGuidance;
-        OSReport("[mp] feed t=%u layouts: guidance frame1 %d frame2 %d text %d drawn in half %d | meter %d follows Wii Remote %d, counter drawn in half %d\n",
+        OSReport("[mp] feed t=%u layouts: guidance frame1 %d frame2 %d text %d drawn in half %d | meter %d follows Wii Remote %d, counter drawn in half %d | split %d 60 fps %d one screen %d | text of player %d\n",
                  t, guidance->isExistFrame1P(), guidance->isExistFrame2P(), guidance->isExistGuidance(),
-                 debug->guidanceHalf, !MR::isDead(luma->mMeter), state->feedHalf + 1, debug->counterHalf);
+                 debug->guidanceHalf, !MR::isDead(luma->mMeter), state->feedHalf + 1, debug->counterHalf,
+                 state->split.active, state->split.everyFrame, state->split.together, state->guidanceBy2 + 1);
     }
 }
 #endif

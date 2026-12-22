@@ -25,7 +25,9 @@
  *     degrees, eased as CameraDPD does; split.cpp swaps it in with player
  *     2's view), so a pointer spot aims as it does for player 1;
  *   - Wii Remote 2 off the screen while aiming: the game's "2P" pointer
- *     notice (StarPointerGuidance's second frame), in player 2's half.
+ *     notice (StarPointerGuidance's second frame), in player 2's half
+ *     (also while player 1's guidance shows in player 1's half: two
+ *     cannons at once).
  * Player 1 in a cannon while the screen is split: player 2 plays on
  * (player2.cpp); player 1's telescope frame is drawn in player 1's half,
  * the aim camera follows Wii Remote 1's pointer in that half, and player
@@ -57,6 +59,7 @@
 #include "Game/Screen/LayoutManager.hpp"
 #include <nw4r/lyt/drawInfo.h>
 #include <nw4r/lyt/layout.h>
+#include <nw4r/lyt/pane.h>
 #include <revolution/gx/GXTransform.h>
 #include <revolution/os.h>
 
@@ -80,8 +83,7 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define GUIDANCE_SCALE 0.75f       // the pointer guidance in a half: its text box (64% of the screen wide) fits
 
 bool mpInCannon(const MarioActor* player) {
-    return player != nullptr && player->_934 && player->_924 != nullptr &&
-           player->_924->isType(ATYPE_MARIO_LAUNCHER_BIND);
+    return mpIsBoundByType(player, ATYPE_MARIO_LAUNCHER_BIND);
 }
 
 /* --- the cannon's pointer and camera calls ------------------------------- */
@@ -296,26 +298,75 @@ static void drawTelescope(const MarioLauncherLayout* layout) {
 
 kmWritePointer(0x805847D8, drawTelescope);
 
-// StarPointerGuidance's vtable entry for draw (LayoutActor's): the pointer
-// guidance ("Aim with the pointer...", "point at the screen" frames) is
-// Wii Remote 1's, centred on the screen, across the split line. While
-// split: in player 1's half; only Wii Remote 2's "2P" frame (player 2's
-// cannon) in player 2's half.
-static void drawGuidance(StarPointerGuidance* guidance) {
-    s32 half;
+// The pointer guidance's three parts (each a pane and the spine that shows
+// and hides it): Wii Remote 1's "point at the screen" frame, Wii Remote 2's
+// ("2P"), and the text of a request ("Aim with the pointer...", "Aim at the
+// Luma and press B"). A part is up (or appearing, or going) unless its
+// spine waits in EndWait. (Not isExistGuidance: it says no while a text
+// that timed out plays its end animation.)
+#define GUIDANCE_END_WAIT 0x806A22BC  // NrvStarPointerGuidance::HostTypeNrvEndWait::sInstance
+#define GUIDANCE_FRAME_1P "PointerFrame1"
+#define GUIDANCE_FRAME_2P "PointerFrame2"
+#define GUIDANCE_TEXT "NPointerGuide"
 
-    if (!mpState()->split.active || !guidance->isExistGuidanceOrFrame()) {
-#ifdef MP_DEBUG_STARBITS_FEED
+static inline bool isPartUp(const Spine* spine) {
+    return spine->getCurrentNerve() != reinterpret_cast< const Nerve* >(GUIDANCE_END_WAIT);
+}
+
+// The guidance in one half, the other player's parts hidden for that draw
+// (their panes put back as they were): the other player's frame, and the
+// text when it is the other player's.
+static void drawGuidanceParts(StarPointerGuidance* guidance, s32 half) {
+    const LayoutManager* manager = guidance->mLayoutManager;
+    nw4r::lyt::Pane* frame = manager->getPane(half ? GUIDANCE_FRAME_1P : GUIDANCE_FRAME_2P);
+    nw4r::lyt::Pane* text = manager->getPane(GUIDANCE_TEXT);
+    bool frameShown = frame->IsVisible();
+    bool textShown = text->IsVisible();
+
+    frame->SetVisible(false);
+    text->SetVisible(textShown && mpState()->guidanceBy2 == half);
+    drawInHalf(guidance, half, GUIDANCE_SCALE);
+    frame->SetVisible(frameShown);
+    text->SetVisible(textShown);
+}
+
+// StarPointerGuidance's vtable entry for draw (LayoutActor's): the pointer
+// guidance is centred on the screen, across the split line. While split
+// each part goes to its player's half: Wii Remote 1's frame to player 1's,
+// Wii Remote 2's "2P" frame (player 2's cannon, a Luma player 2 feeds) to
+// player 2's, the text to the half of the player whose request it shows
+// (starbits.cpp's guidanceBy2: player 2's for a Luma player 2 feeds). With
+// parts of both players up (two cannons at once) it is drawn once in each
+// half, each time without the other player's parts.
+static void drawGuidance(StarPointerGuidance* guidance) {
+    const MpState* state = mpState();
+    u32 halves = 0;  // the halves with parts up: 1 player 1's, 2 player 2's, 3 both
+
+    if (isPartUp(guidance->mSpineFrame1P)) {
+        halves = 1;
+    }
+    if (isPartUp(guidance->mSpineFrame2P)) {
+        halves |= 2;
+    }
+    if (isPartUp(guidance->mSpineGuidance)) {
+        halves |= 1 << state->guidanceBy2;
+    }
+    if (!state->split.active || halves == 0) {
+#ifdef MP_DEBUG
         mpState()->debug.guidanceHalf = -1;
 #endif
         guidance->LayoutActor::draw();
         return;
     }
-    half = guidance->isExistFrame2P() && !guidance->isExistFrame1P() && !guidance->isExistGuidance();
-#ifdef MP_DEBUG_STARBITS_FEED
-    mpState()->debug.guidanceHalf = half;
+#ifdef MP_DEBUG
+    mpState()->debug.guidanceHalf = halves == 3 ? 2 : halves >> 1;
 #endif
-    drawInHalf(guidance, half, GUIDANCE_SCALE);
+    if (halves == 3) {
+        drawGuidanceParts(guidance, 0);
+        drawGuidanceParts(guidance, 1);
+        return;
+    }
+    drawInHalf(guidance, halves >> 1, GUIDANCE_SCALE);
 }
 
 kmWritePointer(0x805C5450, drawGuidance);

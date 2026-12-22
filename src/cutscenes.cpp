@@ -74,15 +74,15 @@
 #define EXPLANATION_DEMO_NAME "初出表示"
 
 // Player 1 is in the game's own miss (no respawn at the partner): the stage
-// is about to restart.
-static bool isPlayer1Miss(const MarioActor* player1) {
-    return player1->isNerve(&NrvMarioActor::MarioActorNrvGameOver::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverAbyss::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverAbyss2::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverFire::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverBlackHole::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverNonStop::sInstance) ||
-           player1->isNerve(&NrvMarioActor::MarioActorNrvGameOverSink::sInstance);
+// is about to restart. Player 1's nerve (LiveActor::isNerve's) is one of
+// MarioActor's seven game-over nerves: GameOver, GameOverAbyss,
+// GameOverAbyss2, GameOverFire, GameOverBlackHole, GameOverNonStop,
+// GameOverSink. They lie in a row in the game's data, one word each, with
+// nothing else between them (respawn.cpp's setNerveQuick): one compare.
+static inline bool isPlayer1Miss(const MarioActor* player1) {
+    return reinterpret_cast< u32 >(player1->mSpine->getCurrentNerve()) -
+               reinterpret_cast< u32 >(&NrvMarioActor::MarioActorNrvGameOver::sInstance) <
+           7 * 4;
 }
 
 // The running cutscene's starter (DemoDirector::_2C), or null when none
@@ -139,7 +139,7 @@ kmCall(0x80365B88, requestExplanation);
 // are filled in here once, as player 2 (talk.cpp answers MR::isPlayerLuigi
 // with player 2's character inside player 2's context), and the window
 // gets the plain text (the text box keeps a copy).
-#define EXPLANATION_TEXT_MAX 256  // the longest explanation is about 130 characters
+#define EXPLANATION_TEXT_MAX 512  // the longest English explanation is about 130 characters; French and Spanish not measured, and Replace has no limit
 
 static void appearExplanation(const wchar_t* message, bool button, const LiveActor* observer) {
     MpState* state = mpState();
@@ -224,15 +224,22 @@ const char* mpPlayer2Cutscene(const MarioActor* player1) {
 
 // Park player 2 (player2.cpp then keeps them at player 1 until player 1 has
 // settled again). A player 2 already parked (stage intro, fly-in, travel,
-// "Player 2: Off", out of lives) stays as they are.
+// "Player 2: Off", out of lives) stays as they are; one who waits for
+// player 1 to settle after an earlier cutscene waits from the start again
+// (a cutscene that holds every actor still runs no update of player 2's to
+// tell).
 void mpSitOut(const char* what) {
     MpState* state = mpState();
 
-    if (state->player2 == nullptr || state->player2Parked || mpPlayer2TakesStar()) {
+    if (state->player2 == nullptr || mpPlayer2TakesStar()) {
+        return;
+    }
+    state->player1LandedFrames = 0;
+    state->player1FreeFrames = 0;
+    if (state->player2Parked) {
         return;
     }
     mpParkPlayer2(state->player2);
-    state->player1LandedFrames = 0;
     mpLog("[mp] player 2 sits out the %s\n", what);
 }
 
@@ -382,6 +389,9 @@ bool mpPlayer2Conversation() {
     return mpState()->talkPlayer2 && MR::isDemoActive(TALK_DEMO_NAME);
 }
 
+// (Defined at the end of the file: one copy for both players.)
+static bool startListening(MarioActor* listener, const MarioActor* partner);
+
 // Before each of player 1's updates (player2.cpp): while player 2 talks to
 // a character in a conversation cutscene (talk.cpp), player 1 stands and
 // faces the speaker, as player 2 does for player 1's conversations below.
@@ -389,13 +399,9 @@ void mpPlayer1Listens(MarioActor* player1, MarioActor* player2) {
     MpState* state = mpState();
     Mario* mario = player1->getMario();
     bool talking = mpPlayer2Conversation();
-    const LiveActor* speaker;
 
     if (talking && !state->player1Listening) {
-        if (player1->getMovementStates()._1 && mario->_97C == nullptr && player1->isEnableNerveChange() &&
-            !player1->_934 && player1->mHealth > 0) {
-            speaker = MR::getTalkingActor();
-            mario->startTalk(speaker != nullptr ? speaker : player2);
+        if (startListening(player1, player2)) {
             state->player1Listening = true;
         }
     } else if (!talking && state->player1Listening) {
@@ -418,15 +424,26 @@ void mpFollowConversation(MarioActor* player2, MarioActor* player1) {
     Mario* mario = player2->getMario();
     bool talking = MR::isDemoActive(TALK_DEMO_NAME);
     bool listening = mario->isStatusActive(MarioStatus_Talk);
-    const LiveActor* speaker;
 
     if (talking && !listening) {
-        if (player2->getMovementStates()._1 && mario->_97C == nullptr && player2->isEnableNerveChange() &&
-            !player2->_934 && player2->mHealth > 0) {
-            speaker = MR::getTalkingActor();
-            mario->startTalk(speaker != nullptr ? speaker : player1);
-        }
+        startListening(player2, player1);
     } else if (!talking && listening) {
         mario->endTalk();
     }
+}
+
+// A player starts listening (Mario::startTalk, facing the speaker, or the
+// partner), once free to: on the ground, in no other state, bound to
+// nothing, alive. False: not yet.
+static bool startListening(MarioActor* listener, const MarioActor* partner) {
+    Mario* mario = listener->getMario();
+    const LiveActor* speaker;
+
+    if (listener->getMovementStates()._1 && mario->_97C == nullptr && listener->isEnableNerveChange() &&
+        !listener->_934 && listener->mHealth > 0) {
+        speaker = MR::getTalkingActor();
+        mario->startTalk(speaker != nullptr ? speaker : partner);
+        return true;
+    }
+    return false;
 }

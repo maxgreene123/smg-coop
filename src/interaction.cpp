@@ -81,31 +81,26 @@ static inline bool isBindRequest(u32 msg) {
 // A warp pad: player 2's warp starts its camera from the pad's touch and
 // ends it from player 2's own update (player2.cpp: no event cameras there);
 // started and never ended, player 1's camera stayed on the pad's view.
-static bool isWarpPod(const LiveActor* actor) {
+static inline bool isWarpPod(const LiveActor* actor) {
     return *reinterpret_cast< const u32* >(actor) == 0x8059173C;  // WarpPod (US vtable)
 }
 
-// A message that may be player 2's business (receiver's host handles it).
+// A message that is player 2's business (receiver's host handles it):
+// player 2 is in play, and one end is player 2 or the object player 2 is
+// bound to (binds.cpp). receiveMessageQuick lets through no other.
 static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
     MpState* state = mpState();
-    MarioActor* player2 = mpActivePlayer2();
+    MarioActor* player2 = state->player2;
     LiveActor* host = receiver->mHost;
     LiveActor* from = sender->mHost;
     MpPlayerScope saved;
     bool result;
 
-    if (player2 == nullptr) {
-        return host->receiveMessage(msg, sender, receiver);
-    }
     // An object holds one player: no binding to what the other is bound to
     // (most objects would take the second player and lose the first).
     if (isBindRequest(msg) && (from == player2 && mpIsBindHost(state->player1, host) ||
                                from == state->player1 && mpIsBindHost(player2, host))) {
         return false;
-    }
-    // Player 2's, or the object's player 2 is bound to (binds.cpp)?
-    if (from != player2 && host != player2 && !mpIsBindHost(player2, host) && !mpIsBindHost(player2, from)) {
-        return host->receiveMessage(msg, sender, receiver);
     }
     if (from == player2 && isPlayer1OnlyCatch(host)) {
         return false;
@@ -121,16 +116,18 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
 
 // Replaces HitSensor::receiveMessage: every message between actors, so the
 // common case is kept as short as the game's own function (no stack frame,
-// both ends are jumps). Passed straight on, as receiveMessage above would:
-// no player 2 in play, or neither end is player 2 while player 2 is bound
-// to nothing (then neither end is the object they are bound to either).
+// both ends are jumps). Passed straight on: no player 2 in play, or neither
+// end is player 2 or the object player 2 is bound to (mpIsBindHost written
+// out: a call would need a stack frame).
 static bool receiveMessageQuick(HitSensor* receiver, u32 msg, HitSensor* sender) {
     const MpState* state = mpState();
     const MarioActor* player2 = state->player2;
     LiveActor* host = receiver->mHost;
 
     if (player2 != nullptr && !state->player2Parked &&
-        (sender->mHost == player2 || host == player2 || player2->_934)) {
+        (sender->mHost == player2 || host == player2 ||
+         player2->_934 && player2->_924 != nullptr &&
+             (player2->_924->mHost == host || player2->_924->mHost == sender->mHost))) {
         return receiveMessage(receiver, msg, sender);
     }
     return host->receiveMessage(msg, sender, receiver);
@@ -161,14 +158,12 @@ kmBranch(0x80163760, receiveMessageQuick);
 
 // An object colliding with player 2 handles it with player 2 as the player,
 // and so does the object player 2 is bound to (a ride hitting things).
+// (attackSensorQuick lets through only those, player 2 in play, the host
+// not player 2.)
 static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
-    MarioActor* player2 = mpActivePlayer2();
+    MarioActor* player2 = mpState()->player2;
     MpPlayerScope saved;
 
-    if (player2 == nullptr || host == player2 || (other->mHost != player2 && !mpIsBindHost(player2, host))) {
-        host->attackSensor(own, other);
-        return;
-    }
     if (isPlayer1OnlyCatch(host)) {
         return;
     }
@@ -179,13 +174,14 @@ static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
 }
 
 // Replaces HitSensorInfo::doObjCol's (virtual) call of attackSensor: every
-// collision. Passed straight on (as attackSensor above would) unless it
-// touches player 2 or player 2 is bound to something.
+// collision. Passed straight on unless it touches player 2 or is the
+// object player 2 is bound to (mpIsBindHost written out).
 static void attackSensorQuick(LiveActor* host, HitSensor* own, HitSensor* other) {
     const MpState* state = mpState();
     const MarioActor* player2 = state->player2;
 
-    if (player2 != nullptr && !state->player2Parked && host != player2 && (other->mHost == player2 || player2->_934)) {
+    if (player2 != nullptr && !state->player2Parked && host != player2 &&
+        (other->mHost == player2 || player2->_934 && player2->_924 != nullptr && player2->_924->mHost == host)) {
         attackSensor(host, own, other);
         return;
     }
