@@ -40,6 +40,13 @@
  * camera looks 3 degrees off the plane's normal), "dot -9999" if the area's
  * kind is not read.
  *
+ * In a tower area that leaves the camera room (y-camband: the Observatory's
+ * area c:0004, angle A 0.5: 45 degrees to each side of the line to the
+ * axis) the camera stays as it comes in (dot 905), the D-pad of t=1260
+ * turns it to the room's edge and no further (dot 693: 45 degrees and the
+ * degree of slack), and the turn of t=1310, which lands inside the room on
+ * the other side, stays (dot 720).
+ *
  * MP_DEBUG_CAMERA_AREA=2 [_X/_Y/_Z] [_STICK_X/_STICK_Y] [_BACK]: player 2
  * walks (or swims) through camera areas. t=1150 put at the spot; t=1200 to
  * 1599 Wii Remote 2's stick held (default right: round a tower; _BACK: the

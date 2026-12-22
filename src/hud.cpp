@@ -155,8 +155,17 @@ void mpHudFrame() {
     life = player2->mHealth;
     if (!hud->shown) {
         // The count must be set before activating: the meter appears with
-        // its current count.
-        hud->meter2->initLifeCount(life);
+        // its current count. Which of its two meters shows goes by the most
+        // player 2 can have, as the game picks player 1's (the one-hit
+        // meter only where that is 1: a daredevil comet). Until 2026-12-22
+        // it went by the health at that moment: a player 2 who came back
+        // with one life left got the one-hit meter, and a Life Mushroom
+        // then asked it for an animation it does not have (a null read in
+        // LayoutAnmPlayer::start: random play, Melty Molten 5, seed 14).
+        hud->meter2->initLifeCount(player2->mMaxHealth);
+        if (!hud->meter2->mUseSuddenDeath) {
+            hud->meter2->mHitPointMeter->initCount(life);
+        }
         hud->meter2->activate();
         hud->shown = true;
         hud->lastLife = life;

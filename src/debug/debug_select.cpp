@@ -14,6 +14,13 @@
  *      pointer would pick star 2, Wii Remote 2's pointer picks star 1
  * The stage that follows logs "select: in S scenario N" and ends the test
  * 300 frames into it ("test done: select").
+ *
+ * MP_DEBUG_SELECT_BACK (with MP_DEBUG_SELECT=1): Wii Remote 2's B first
+ * leaves each screen once (input.cpp, menuCancel), then the way goes on as
+ * above: B in the "go to this galaxy?" window (back at the galaxy select),
+ * B in the scenario select (back in the dome: the blue star pulls Mario
+ * up again), B in the galaxy select (Mario comes down; the same). Lines
+ * "select f=N back: ..." for each, in that order.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -99,6 +106,25 @@ static void pressA(s32 channel, u32 since) {
     }
 }
 
+#ifdef MP_DEBUG_SELECT_BACK
+#define BACK_WINDOW 1
+#define BACK_SCENARIO 2
+#define BACK_GALAXY 4
+#define BACK_PENDING 8
+
+// Wii Remote 2's B, this frame.
+static void pressB(MpDebug* debug, const char* where) {
+    u32* buttons = mpPadButtons(1);
+
+    if (buttons != nullptr) {
+        buttons[1] |= KPAD_B;
+        buttons[2] |= KPAD_B;
+        debug->selectBacked |= BACK_PENDING;
+        OSReport("[mp] select f=%u back: Wii Remote 2's B in %s\n", debug->selectTicks, where);
+    }
+}
+#endif
+
 static void step(MpDebug* debug, u8 next, const char* what) {
     debug->selectStep = next;
     debug->selectFrame = debug->selectTicks;
@@ -148,6 +174,28 @@ static void watch(MpState* state) {
         step(debug, STEP_SCENARIO, "the scenario select shows");
     }
     selector = domeSelector();
+#ifdef MP_DEBUG_SELECT_BACK
+    if (debug->selectTicks % 100 == 0) {
+        OSReport("[mp] select f=%u back: stage %s, selector %p waits %d, step %d, backed %d\n", debug->selectTicks,
+                 mpDebugSceneRuns() ? MR::getCurrentStageName() : "(none)", selector,
+                 selector != nullptr && SphereSelectorFunction::isSelectWait(), debug->selectStep, debug->selectBacked);
+    }
+    if (debug->selectBacked & BACK_PENDING) {
+        // The screen B was pressed in is gone: back a step.
+        if (debug->selectStep == STEP_CONFIRM && selector != nullptr && MR::isDead(selector->mConfirmLayout)) {
+            debug->selectBacked = (debug->selectBacked & ~BACK_PENDING) | BACK_WINDOW;
+            step(debug, STEP_WAIT, "back: the galaxy's window is gone, the galaxy select again");
+        } else if (debug->selectStep == STEP_SCENARIO && mpDebugSceneRuns() && MR::isEqualStageName("AstroDome")) {
+            // (Mario stands in the dome again: the blue star pulls him up.)
+            debug->selectBacked = (debug->selectBacked & ~BACK_PENDING) | BACK_SCENARIO;
+            step(debug, STEP_WAIT, "back: the scenario select is gone, the dome again");
+        } else if (debug->selectStep == STEP_GALAXY && (selector == nullptr || !SphereSelectorFunction::isSelectWait())) {
+            debug->selectBacked = (debug->selectBacked & ~BACK_PENDING) | BACK_GALAXY;
+            step(debug, STEP_WAIT, "back: the galaxy select is left");
+        }
+        return;
+    }
+#endif
     if (debug->selectTicks % 300 == 0) {
         OSReport("[mp] select f=%u: stage %s, dome's selector %p, step %d\n", debug->selectTicks, MR::getCurrentStageName(),
                  selector, debug->selectStep);
@@ -197,6 +245,15 @@ void mpDebugSelectInput() {
     debug->selectTicks++;
     watch(state);
     since = debug->selectTicks - debug->selectFrame;
+#ifdef MP_DEBUG_SELECT_BACK
+    if (debug->selectBacked & BACK_PENDING) {
+        return;
+    }
+    if (debug->selectStep == STEP_SCENARIO && since == 160 && !(debug->selectBacked & BACK_SCENARIO)) {
+        pressB(debug, "the scenario select");
+        return;
+    }
+#endif
     if (debug->selectStep == STEP_SCENARIO && since >= 120) {
         layout = debug->selectLayout;
         if (!MR::isDead(layout)) {
@@ -225,6 +282,24 @@ void mpDebugSelectInput() {
     if (selector == nullptr || since < 30) {
         return;
     }
+#ifdef MP_DEBUG_SELECT_BACK
+    // The window first, then the scenario select (above), then the galaxy
+    // select itself.
+    // (No A before a screen's B.)
+    if (debug->selectStep == STEP_CONFIRM && !(debug->selectBacked & BACK_WINDOW)) {
+        mpDebugPointAt(selector->mConfirmLayout, "BoxStartButton", 1);
+        if (since == 60) {
+            pressB(debug, "the galaxy's window");
+        }
+        return;
+    }
+    if (debug->selectStep == STEP_GALAXY && (debug->selectBacked & (BACK_SCENARIO | BACK_GALAXY)) == BACK_SCENARIO) {
+        if (since == 40) {
+            pressB(debug, "the galaxy select");
+        }
+        return;
+    }
+#endif
     if (debug->selectStep == STEP_GALAXY && debug->selectGalaxy != nullptr) {
         MR::calcScreenPosition(&screen, debug->selectGalaxy->mPosition);
         pointerAt(1, screen);

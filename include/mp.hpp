@@ -68,6 +68,21 @@ class ImageEffectState;
 #define SPLIT_ALTERNATE 1    // one half per frame: 30 fps each
 #define SPLIT_EVERY_FRAME 2  // both halves every frame: 60 fps each (twice the drawing)
 #define SPLIT_AUTO 3         // 60 fps while frames keep up with the TV, else 30 fps for a while
+// What a start of the game sets (boot.cpp), and what a save file that never
+// stored its settings stands for (settings.cpp).
+#ifdef MP_DEBUG_SPLIT
+#define MP_DEFAULT_SPLIT MP_DEBUG_SPLIT  // debug builds: start in that split mode
+#else
+// 60 fps while the Wii keeps up, 30 fps for a while when it does not (a
+// frame-locked game that misses retraces runs in slow motion).
+#define MP_DEFAULT_SPLIT SPLIT_AUTO
+#endif
+#ifdef MP_DEBUG_TOGETHER
+#define MP_DEFAULT_TOGETHER 1  // debug builds: "When close: One screen"
+#else
+#define MP_DEFAULT_TOGETHER 0
+#endif
+
 struct MpSettings {
     u8 splitScreen;       // side-by-side split screen while both players play (SPLIT_*)
     u8 player2;           // player 2 plays (off: parked, as during the intro)
@@ -354,6 +369,7 @@ struct MpDebug {
     u32 talkMapOpen;                   // MP_DEBUG_TALK_MAP: when the galaxy map opened (0: not open; debug_talk.cpp)...
     u32 talkMapClosed;                 // ... when it closed (0: not yet)
     u8 selectStep;                     // MP_DEBUG_SELECT: the step (debug_select.cpp): 0 wait, 1 galaxy, 2 confirm, 3 scenario, 4 stage...
+    u8 selectBacked;  // MP_DEBUG_SELECT_BACK: bits 0 to 2: Wii Remote 2's B left the galaxy's window, the scenario select, the galaxy select; bit 3: a B pressed, its screen not gone yet
     u32 selectFrame;                   // ... when it began (selectTicks)
     u32 selectTicks;                   // ... system frames since the debug stage was asked for (the scenario select's scene has no stage frames)
     LiveActor* selectGalaxy;           // ... the dome's galaxy Wii Remote 2 points at
@@ -608,6 +624,7 @@ void mpDebugFuzzFrame(MpState* state);  // debug_fuzz.cpp (MP_DEBUG_FUZZ): both 
 void mpDebugFuzzInput();
 void mpDebugRidesFrame(MpState* state);  // debug_rides.cpp (MP_DEBUG_RIDES): each player on a Star Ball of their own
 void mpDebugRidesInput();
+void mpDebugSettingsCopy(bool load);  // settings.cpp (MP_DEBUG_SETTINGS): the stage-start copy's flag byte cleared, or the settings read from it
 void mpDebugTogetherFrame(MpState* state);  // debug_together.cpp (MP_DEBUG_TOGETHER): one screen while the players are close
 void mpDebugTogetherInput();
 void mpDebugRowsFrame(MpState* state);  // debug_rows.cpp (MP_DEBUG_ROWS_...): checklist rows for player 2

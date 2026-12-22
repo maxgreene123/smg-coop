@@ -4,7 +4,21 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. What each session found: `docs/history.md`.
 
-## Where we are (2026-12-22, session 12, on Linux)
+## Where we are (2026-12-22 afternoon, session 13, on Linux)
+
+Session 13 (the user: keep fixing what needs it, finish what is half done "like the settings menu", go by your own judgement). Committed on 2026-12-22, when the user asked. The Wii image in `out/` is still the one built from bbf21dc: it has none of this session's changes.
+
+- **The settings page, finished** (`settings.cpp`): the settings are kept with the save file (five spare bits of its flag byte; stored at the game's next save, read when a file is picked; a new file has the defaults); either Wii Remote works the page; the pause menu names it ("Press 2: Multiplayer" under the scenario's title). `m-settings`; through the console's memory and a later start by hand (`MP_DEBUG_SETTINGS=2`, then `=3`).
+- **The tower camera's room for Luigi** (`split.cpp`, WIP 55): inside the angle a tower area leaves the game's camera his camera stays where it is and the D-pad turns it; past it, it is held at the edge. 384 bytes. `y-camband`; `y-camswim` changed by design (the lake's area has a quarter turn of room).
+- **Two faults of the mod's found and fixed:**
+  - A player the mod moves while they stand on moving ground was taken back by the game a frame later: on such ground a downed player came back where they went down, not at the partner, and the come-back after a cutscene and the teleport were undone (`player2.cpp`: `mpWarpPlayer` forgets the game's record). `e-warp-moving`, `e-features-moving` (Space Junk's start platform).
+  - **A crash:** player 2's life meter became a daredevil comet's one-hit meter when it came back while player 2 had one life left, and a Life Mushroom then read through null (`hud.cpp`). Found by random play (Melty Molten 5, seed 14); `m-meter1`.
+- **Tested and right as it was:** Wii Remote 2's B leaves the "Fly to this galaxy" window, the scenario select and a dome's galaxy select (`u-domeback`).
+- **Not done:** the Toad's sling pod for Luigi (WIP 71: by the stage's geometry, not by a run, the pod is outside his half picture from any ground in its range; a way to build it is written down).
+- **Numbers on this code:** release 69.2 KB of 80 KB (0x114C0), SHA-1 of `build/main.dol` `7f3ec2668a3473531702168ae133c226d065871e`; 71.5 KB (0x11DE0) with `MP_PROFILE` and `MP_DIAG`. 396 hooks, 11 flagged (the known ones). The round has 197 tests.
+- **Run (all on 2026-12-22, logs in `build/round/`, summaries in `build/session13/`):** the whole round (196 tests then) and `tests/fights.txt` on the code before the meter's fix: every judge line passes, 0 error lines but the hang test's own and the airship's 15 known ones. With the meter's fix: its eight tests (`m-meter1`, the regression, the lives, Life Mushroom, power-up and daredevil tests), then `tests/fights-p1.txt`, twelve of twelve. Judge over everything: `PASS 225, FAIL 0, NONE 0`. Wii-like settings (interpreter core, MMU, dirty memory): the 34 tests the afternoon's changes touch (settings, pause, camera areas, selects, the moving-ground tests, the regression, pits, story, a new game, the Gateway), then the meter's test and four more on the final code: all pass, 0 error lines. Random play: seeds 14 and 15 on the code of the morning (scenarios 2 to 5 of the fifteen large galaxies, every galaxy's first: 104 runs), 103 clean, the one find the meter's crash; on the final code seed 16 in all 44 galaxies, the large ones' second scenarios at 30 fps and their third with the split off, two tours (ten stages from Space Junk, twelve short ones from Melty Molten), and the find's own run: 77 of 77 clean.
+
+## Session 12 (2026-12-21 and 22, on Linux)
 
 Session 12 (the user: update the repo, optimize the code, get it ready to test but test nothing until the user's own benchmarks are done; then the `docs/WIP.md` rows that can be done without testing, with Opus and Fable subagents). Committed and pushed on 2026-12-22, when the user asked: a37afb0, then bbf21dc with the cannon's text for Luigi and the web coins' fix (both below), once every test had run.
 
@@ -78,10 +92,10 @@ Session 9 (2026-12-11), committed as a147f29:
 | 1 | More random play when there is time: other seeds, scenarios other than the first (Space Junk's find came from one seed of one scenario), tours, the story paths (`sh scripts/fuzz.sh`, `EXTRA_D`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
 | 2 | The Wii image: built on 2026-12-22 on the Linux machine from bbf21dc, plain (no `MP_PROFILE`, no `MP_DIAG`), as the user asked: `out/wbfs-own-save/Super Mario Galaxy Multiplayer [RM1EMP]/RM1EMP.wbfs`, its map `out/maps/mod-bbf21dc.map` (for `scripts/where.py`, should it show the game's own crash screen; the mod's crash screen needs an `MP_DIAG` image). `out/wbfs/` on that machine is still the image of 2026-12-09. Another one only when the user asks. Later work is committed and pushed only when the user asks | main session, when asked |
 | 3 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks" (new: Nunchuk 2 unplugged, both players Boos at once). The black screen (row 57): play the image; a crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
-| 4 | Ask the user: Mario's camera once on the Wii (row 59); whether the 2.5 s freeze of Nunchuk 2's notice stays (row 72); drop `wbfs-shared` once the own-save image has booted and saved (row 58) | main session |
-| 5 | The tower camera's dead band (row 55): the game's rule is read; 928 bytes for all of it, 608 for the band and C alone. Whether that room is worth it is the user's call | main session, user |
-| 6 | A Toad pod test that reaches the pod (row 71) | main session |
-| 7 | Code room: 68.4 KB of 80 KB (release) | watch |
+| 4 | Ask the user: Mario's camera once on the Wii (row 59); whether the 2.5 s freeze of Nunchuk 2's notice stays (row 72); drop `wbfs-shared` once the own-save image has booted and saved (row 58); whether the settings come back after a power cycle (row 74) and how Luigi's camera feels in the Observatory's towers (row 55) | main session |
+| 5 | Commit and push the work of session 13, and a new Wii image from it (the image of bbf21dc has neither the saved settings nor the two fixes): when the user asks | main session, when asked |
+| 6 | The Toad's sling pod for Luigi (row 71): a way is written down; worth it only with the split off or "One screen" | main session |
+| 7 | Code room: 69.2 KB of 80 KB (release). A sixth setting needs a place of its own in the save file (the flag byte's spare bits are used up) | watch |
 
 Each task in detail, with how to test it: `docs/WIP.md`.
 

@@ -1,9 +1,16 @@
 /* Multiplayer settings page in the pause menu.
  *
- * In the pause menu, button 2 (Wii Remote 1) swaps the galaxy and scenario
- * titles for the settings: D-pad up/down chooses a setting, left/right
- * changes it, button 2 again shows the titles. Settings last until the
- * game is turned off.
+ * In the pause menu, button 2 (either Wii Remote) swaps the galaxy and
+ * scenario titles for the settings: D-pad up/down chooses a setting,
+ * left/right changes it, button 2 again shows the titles. A line under the
+ * scenario's title says so ("Press 2: Multiplayer").
+ *
+ * The settings are kept with the save file: five spare bits of its flag
+ * byte (ConfigDataMisc: the file's last character and the endings seen use
+ * bits 0 to 2, the game writes and reads the whole byte and looks at no
+ * other bit). They are written there at every change, so the game's next
+ * save stores them, and read when a file is loaded. A new file, or one
+ * the mod never wrote, has the defaults.
  *
  * Test builds (-D MP_WARP) add a last row, Warp: left/right chooses a
  * galaxy and scenario, button 1 goes there.
@@ -11,6 +18,9 @@
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/Screen/PauseMenu.hpp"
+#include "Game/System/GameDataFunction.hpp"
+#include "Game/System/GameDataHolder.hpp"
+#include "Game/System/UserFile.hpp"
 #include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/MessageUtil.hpp"
@@ -75,12 +85,86 @@ static inline u8* settingValue(u32 index) {
     return reinterpret_cast< u8* >(reinterpret_cast< char* >(&mpState()->settings) + sSettings[index].offset);
 }
 
-static wchar_t* append(wchar_t* dst, const wchar_t* src) {
-    while (*src != 0) {
+// The settings as five bits (split screen: two), stored as their difference
+// from the defaults: a flag byte the mod never wrote stands for the defaults.
+#define SAVED_SHIFT 3
+#define SAVED_DEFAULT (MP_DEFAULT_SPLIT | 1 << 2 | 1 << 3 | MP_DEFAULT_TOGETHER << 4)
+
+// A save file's flag byte: UserFile::mConfigDataHolder->mMisc->mFlag (the
+// last two are private: +0x0C and +0x04).
+static inline u8* savedFlag(const UserFile* file) {
+    return *reinterpret_cast< u8** >(reinterpret_cast< char* >(file->mConfigDataHolder) + 0xC) + 4;
+}
+
+static void storeSettingsIn(GameDataHolder* data) {
+    const MpSettings* settings = &mpState()->settings;
+    u8* flag = savedFlag(data->mUserFile);
+    u32 bits = (settings->splitScreen | settings->player2 << 2 | settings->respawnAtPartner << 3 | settings->together << 4) ^ SAVED_DEFAULT;
+
+    *flag = (*flag & ((1 << SAVED_SHIFT) - 1)) | bits << SAVED_SHIFT;
+}
+
+// Into the file in play and the copy made of it at the stage's start (a
+// save from "Quit" or a GAME OVER writes that one).
+static void storeSettings() {
+    storeSettingsIn(GameDataFunction::getCurrentGameDataHolder());
+    storeSettingsIn(GameDataFunction::getSceneStartGameDataHolder());
+#ifdef MP_DEBUG_SETTINGS
+    OSReport("[mp] settings t=%u: stored, flags 0x%02x and 0x%02x\n", mpState()->debug.stageFrames,
+             *savedFlag(GameDataFunction::getCurrentGameDataHolder()->mUserFile),
+             *savedFlag(GameDataFunction::getSceneStartGameDataHolder()->mUserFile));
+#endif
+}
+
+// Replaces SaveDataHandleSequence::startLoad's call to
+// UserFile::setLastLoadedMario, its last step: the file select's chosen
+// file is in memory.
+static void loadSettings(UserFile* file, bool isMario) {
+    MpSettings* settings = &mpState()->settings;
+    u32 bits;
+
+    file->setLastLoadedMario(isMario);
+    bits = (*savedFlag(file) >> SAVED_SHIFT) ^ SAVED_DEFAULT;
+    settings->splitScreen = bits & 3;
+    settings->player2 = bits >> 2 & 1;
+    settings->respawnAtPartner = bits >> 3 & 1;
+    settings->together = bits >> 4 & 1;
+#ifdef MP_DEBUG_SETTINGS
+    OSReport("[mp] settings: loaded from flags 0x%02x: split %d, player 2 %d, respawn %d, together %d\n", *savedFlag(file),
+             settings->splitScreen, settings->player2, settings->respawnAtPartner, settings->together);
+#endif
+}
+
+kmCall(0x803B7A7C, loadSettings);
+
+#ifdef MP_DEBUG_SETTINGS
+// debug.cpp: the copy made of the file at the stage's start. Its flag
+// byte's settings cleared (before the game writes the file's over it), or
+// the load's read from it, without the file select.
+void mpDebugSettingsCopy(bool load) {
+    UserFile* copy = const_cast< UserFile* >(GameDataFunction::getSceneStartGameDataHolder()->mUserFile);
+
+    if (load) {
+        loadSettings(copy, true);
+    } else {
+        *savedFlag(copy) &= (1 << SAVED_SHIFT) - 1;
+        OSReport("[mp] settings: the copy's flags cleared to 0x%02x\n", *savedFlag(copy));
+    }
+}
+#endif
+
+// At most `room` characters.
+static wchar_t* append(wchar_t* dst, const wchar_t* src, s32 room = 64) {
+    while (*src != 0 && room-- > 0) {
         *dst++ = *src++;
     }
     *dst = 0;
     return dst;
+}
+
+// Buttons just pressed on either Wii Remote: the page is both players'.
+static inline u32 pagePressed() {
+    return mpPadTrigger(0) | mpPadTrigger(1);
 }
 
 // The scenario title is hidden in the prologue and the Comet Observatory.
@@ -111,27 +195,33 @@ static void showSettings(PauseMenu* menu) {
     MR::showPaneRecursive(menu, "ScenarioTitle");
 }
 
-// What PauseMenu::init puts there.
+// What PauseMenu::init puts there, and under the scenario's title (or in
+// its place where the game hides it) the way to the settings.
 static void showTitles(PauseMenu* menu) {
+    wchar_t* p = mpState()->menu.text;
+
     if (MR::isEqualStageName("AstroDome")) {
         MR::setTextBoxMessageRecursive(menu, "ShaStageTitle", MR::getCurrentScenarioNameOnCurrentLanguage());
     } else {
         MR::setTextBoxMessageRecursive(menu, "ShaStageTitle", MR::getCurrentGalaxyNameOnCurrentLanguage());
     }
-    if (isScenarioTitleHidden()) {
-        MR::hidePaneRecursive(menu, "ScenarioTitle");
-    } else {
-        MR::setTextBoxMessageRecursive(menu, "ScenarioTitle", MR::getCurrentScenarioNameOnCurrentLanguage());
+    if (!isScenarioTitleHidden()) {
+        p = append(p, MR::getCurrentScenarioNameOnCurrentLanguage());
+        p = append(p, L"\n");
     }
+    append(p, L"Press 2: Multiplayer");
+    MR::setTextBoxMessageRecursive(menu, "ScenarioTitle", mpState()->menu.text);
+    MR::showPaneRecursive(menu, "ScenarioTitle");
 }
 
 // PauseMenu's vtable entry for control: the settings page's input.
 static void controlPauseMenu(PauseMenu* menu) {
     MpMenu* page = &mpState()->menu;
+    u32 pressed = pagePressed();
 
     menu->PauseMenu::control();
 
-    if (mpPadTrigger(0) & KPAD_2) {  // button 2 (the game has no MR:: helper for it)
+    if (pressed & KPAD_2) {  // button 2 (the game has no MR:: helper for it)
         page->open = !page->open;
         MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
         if (page->open) {
@@ -146,18 +236,18 @@ static void controlPauseMenu(PauseMenu* menu) {
     }
     // (Each button asked once; every change ends with the sound and the
     // page drawn again, below.)
-    if (MR::testCorePadTriggerUp(0)) {
+    if (pressed & KPAD_UP) {
         page->selected = page->selected == 0 ? ROW_COUNT - 1 : page->selected - 1;
-    } else if (MR::testCorePadTriggerDown(0)) {
+    } else if (pressed & KPAD_DOWN) {
         page->selected = (page->selected + 1) % ROW_COUNT;
     }
 #ifdef MP_WARP
     else if (page->selected == WARP_ROW) {
-        if (MR::testCorePadTriggerLeft(0)) {
+        if (pressed & KPAD_LEFT) {
             page->warpChoice = page->warpChoice == 0 ? DESTINATION_COUNT - 1 : page->warpChoice - 1;
-        } else if (MR::testCorePadTriggerRight(0)) {
+        } else if (pressed & KPAD_RIGHT) {
             page->warpChoice = (page->warpChoice + 1) % DESTINATION_COUNT;
-        } else if (mpPadTrigger(0) & KPAD_1) {
+        } else if (pressed & KPAD_1) {
             const Destination& destination = sDestinations[page->warpChoice];
             MR::startSystemSE("SE_SY_DECIDE_PAUSE_ITEM");
             MR::requestChangeStageInGameMoving(destination.stage, destination.scenario);
@@ -170,13 +260,14 @@ static void controlPauseMenu(PauseMenu* menu) {
     else {
         const Setting& setting = sSettings[page->selected];
         u8* value = settingValue(page->selected);
-        if (MR::testCorePadTriggerLeft(0)) {
+        if (pressed & KPAD_LEFT) {
             *value = *value == 0 ? setting.count - 1 : *value - 1;
-        } else if (MR::testCorePadTriggerRight(0)) {
+        } else if (pressed & KPAD_RIGHT) {
             *value = (*value + 1) % setting.count;
         } else {
             return;
         }
+        storeSettings();
     }
     MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
     showSettings(menu);
@@ -184,7 +275,8 @@ static void controlPauseMenu(PauseMenu* menu) {
 
 kmWritePointer(0x805C3344, controlPauseMenu);
 
-// PauseMenu's vtable entry for appear: the pause menu opens on its titles.
+// PauseMenu's vtable entry for appear: the pause menu opens on its titles
+// (with the settings' line under them).
 static void appearPauseMenu(PauseMenu* menu) {
     MpMenu* page = &mpState()->menu;
 
@@ -196,10 +288,8 @@ static void appearPauseMenu(PauseMenu* menu) {
     mpState()->debug.menusPause = menu;  // debug_menus.cpp
     OSReport("[mp] menus t=%u: pause menu appears\n", mpState()->debug.stageFrames);
 #endif
-    if (page->open) {
-        page->open = false;
-        showTitles(menu);
-    }
+    page->open = false;
+    showTitles(menu);
 }
 
 kmWritePointer(0x805C333C, appearPauseMenu);

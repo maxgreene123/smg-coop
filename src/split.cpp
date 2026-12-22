@@ -490,16 +490,18 @@ static void player1Forward(f32* forward, const CameraContext* context) {
 //      the most common camera of the areas; CAM_TYPE_2D_SLIDE,
 //      CameraSlide: 2D sections), or circles a tower
 //      (CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS: from outside, on the line from
-//      the tower's axis through the player): that way, from the camera to
-//      the player, goes in out;
+//      the tower's axis through the player, or up to the area's angle off
+//      that line): that way, from the camera to the player, goes in out;
 //   2  its camera stands at a fixed point and turns to the player
 //      (CAM_TYPE_EYEPOS_FIX, CameraFixedPoint: rooms of the Comet
 //      Observatory, corners of many stages; CAM_TYPE_POINT_FIX, CameraFix,
 //      whose camera looks at a fixed point too): that point goes in out;
 //   3  its camera stays where it is (CAM_TYPE_EYEPOS_FIX_THERE,
 //      CameraFixedThere) and turns to the player.
-// 0: no such area. category: which areas count (cameraCategory: by the
-// player's state); up: the player's. CameraManGame::setCubeChunk finds the
+// 0: no such area, or a tower's whose angle lets the camera be where it is.
+// category: which areas count (cameraCategory: by the player's state); up:
+// the player's; forward: the way the camera looks now (none: a tower's line
+// alone counts). CameraManGame::setCubeChunk finds the
 // area's camera so: chunk "c:%04x" of its ID in its zone.
 #define AREA_NONE 0
 #define AREA_HEADING 1
@@ -521,7 +523,7 @@ static s32 cameraCategory(const Mario* mario) {
     return 1 << CubeCameraArea::ECategory_Swim;
 }
 
-static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32* up) {
+static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32* up, const f32* forward = nullptr) {
     s32 saved = CubeCameraArea::sCubeCategory;
     CubeCameraArea* area;
     CameraParamChunk* chunk;
@@ -602,7 +604,40 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         d = dot(out, a);
         subScaled(out, d, a);
         // (On the axis itself the way is none: the camera stays free.)
-        return dot(out, out) > 1.0f ? AREA_HEADING : AREA_NONE;
+        if (!(dot(out, out) > 1.0f)) {
+            return AREA_NONE;
+        }
+        if (forward != nullptr) {
+            // The game's camera may be off that line by up to
+            // pi * (1 - angle A) / 2 round the axis (CamTranslatorTower::
+            // setParam, CameraTower::arrangeHorizontalPose: it stays where
+            // it is inside that angle, the D-pad turns it there, and past
+            // it the camera is held at the angle's edge). Angle A is 1 in a
+            // third of the towers (no room: the line itself), 0 in others
+            // (a quarter turn to each side). Inside the angle (and a degree
+            // past it: eased, the camera only comes near the edge) this
+            // camera is free too; past it, it goes to the edge on its side.
+            f32 f[3];
+            f32 sinB = MR::cos(param->mAngleA * HALF_PI);
+            f32 cosB = MR::sin(param->mAngleA * HALF_PI);
+
+            normalize(out);
+            copy(f, forward);
+            subScaled(f, dot(f, a), a);
+            if (sinB > 0.01f && normalize(f)) {
+                d = dot(f, out);
+                if (d >= cosB - 0.02f * sinB) {
+                    return AREA_NONE;
+                }
+                subScaled(f, d, out);
+                if (normalize(f)) {
+                    out[0] = out[0] * cosB + f[0] * sinB;
+                    out[1] = out[1] * cosB + f[1] * sinB;
+                    out[2] = out[2] * cosB + f[2] * sinB;
+                }
+            }
+        }
+        return AREA_HEADING;
     }
     if (type == 0) {
         // CAM_TYPE_XZ_PARA. CamTranslatorParallel::setParam and
@@ -832,9 +867,10 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     // camera looking steeply down turns this one as fast). One whose camera
     // stands at a fixed point: the camera goes there and looks at player 2
     // (not from straight above or below: this camera needs a level heading).
-    // In both, as in a 2D section, the D-pad and C do not turn it.
+    // In both, as in a 2D section, the D-pad and C do not turn it. (A tower
+    // area that leaves the camera room counts only at the room's edge.)
     if (!fixed && !mpState()->p2FirstPerson) {
-        s32 kind = cameraArea(normal, player2->mPosition, cameraCategory(mario), up);
+        s32 kind = cameraArea(normal, player2->mPosition, cameraCategory(mario), up, split->p2Forward);
 
         if (kind == AREA_THERE) {
             // Where the camera is now: it stays there (not on a cut: that

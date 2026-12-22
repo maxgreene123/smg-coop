@@ -17,6 +17,25 @@
  *   MP_DEBUG_PAUSE
  *       scripted pause menu: open the settings page and change settings
  *       (starts in the 60 fps split mode itself unless MP_DEBUG_SPLIT is given)
+ *   MP_DEBUG_METER1
+ *       player 2's life meter after a come-back with one life left
+ *       (hud.cpp): t=1100 player 2's health 1; t=1110 to 1169 "Player 2:
+ *       Off" (parked, the meter goes), then on again: the meter comes back,
+ *       and must be the ordinary one ("one-hit meter 0"); t=1400 player 2
+ *       has caught a Life Mushroom (the flag its catch sets): the meter
+ *       grows to six. Before the fix the one-hit meter came back and the
+ *       mushroom was a crash. "test done: meter" at t=1700
+ *   MP_DEBUG_SETTINGS=N
+ *       the settings kept with the save file (settings.cpp). 1: Wii Remote 2
+ *       pauses, opens the settings page and turns the split screen off,
+ *       Wii Remote 1 sets "When close: One screen"; then, as a power cycle
+ *       would, the file's flag byte goes through the game's own writer and
+ *       reader (into the copy made at a stage's start), the settings are
+ *       put back to the defaults and read from the file as a load reads
+ *       them. 2: the same, then the file is written to the console's
+ *       memory (file 1, the game's "Saving" window). 3: a later start: file
+ *       1 is loaded as the file select loads it, and its settings logged
+ *       (run 2 first; then remove the test profile's save: test-recipes.md)
  *   MP_DEBUG_MENUS=N
  *       debug_menus.cpp: lives, pause menu buttons, skipped fly-in, first-
  *       person view, purple coins, daredevil comet (see its header)
@@ -252,6 +271,16 @@
 #include "Game/System/GameSystemObjHolder.hpp"
 #include "Game/System/GameSystem.hpp"
 #include "Game/System/GameSystemSceneController.hpp"
+#ifdef MP_DEBUG_METER1
+#include "Game/Screen/MarioMeter.hpp"
+#endif
+#ifdef MP_DEBUG_SETTINGS
+#include "Game/System/GameSequenceDirector.hpp"
+#include "Game/System/GameSequenceFunction.hpp"
+#include "Game/System/SaveDataHandleSequence.hpp"
+#include "Game/System/SaveDataHandler.hpp"
+#include "Game/System/UserFile.hpp"
+#endif
 #include "Game/Demo/DemoDirector.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Scene/LogoScene.hpp"
@@ -293,6 +322,18 @@
 #elif defined(MP_DEBUG_PAUSE)
 #define TEST_END 1960  // unpaused at t=1880
 #define TEST_NAME "pause"
+#elif defined(MP_DEBUG_METER1)
+#define TEST_END 1700  // the Life Mushroom at t=1400
+#define TEST_NAME "meter"
+#elif defined(MP_DEBUG_SETTINGS) && MP_DEBUG_SETTINGS == 3
+#define TEST_END 400  // loaded at t=300
+#define TEST_NAME "settings"
+#elif defined(MP_DEBUG_SETTINGS) && MP_DEBUG_SETTINGS == 2
+#define TEST_END 2500  // the save asked for at t=2100
+#define TEST_NAME "settings"
+#elif defined(MP_DEBUG_SETTINGS)
+#define TEST_END 2100  // read back at t=2000
+#define TEST_NAME "settings"
 #elif defined(MP_DEBUG_POWERUP)
 #define TEST_END 2400
 #define TEST_NAME "powerup"
@@ -1331,6 +1372,61 @@ static void pressPad(s32 channel, u32 buttons, bool trigger) {
     }
 }
 
+#ifdef MP_DEBUG_SETTINGS
+static void logSettings(MpState* state, const char* what) {
+    OSReport("[mp] settings t=%u: %s: split %d, player 2 %d, respawn %d, together %d\n", state->debug.stageFrames, what,
+             state->settings.splitScreen, state->settings.player2, state->settings.respawnAtPartner, state->settings.together);
+}
+
+// MP_DEBUG_SETTINGS (this file's header; the menu's buttons: debugInput).
+static void settingsTest(MpState* state) {
+    u32 t = state->debug.stageFrames;
+
+#if MP_DEBUG_SETTINGS == 3
+    if (t == 290) {
+        logSettings(state, "before the load");
+    } else if (t == 300) {
+        GameSequenceFunction::startGameDataLoadSequence(1, true);  // file 1; settings.cpp logs what it read
+        logSettings(state, "after the load");
+    }
+#else
+    if (t == 1280) {
+        logSettings(state, "before the menu");
+    } else if (t == 1960) {
+        logSettings(state, "after the menu");
+    } else if (t == 2000) {
+        // The file's config data written by the game's writer and read by
+        // its reader, into the stage-start copy (what a save and a later
+        // start do with it); then the defaults, and the load's read.
+        mpDebugSettingsCopy(false);  // (the copy holds them already: cleared, so the reader's are seen)
+        GameSequenceFunction::storeSceneStartGameDataHolder();
+        state->settings.splitScreen = SPLIT_AUTO;
+        state->settings.player2 = 1;
+        state->settings.respawnAtPartner = 1;
+        state->settings.together = 0;
+        logSettings(state, "put back to the defaults");
+        mpDebugSettingsCopy(true);
+        logSettings(state, "read from the file's copy");
+    }
+#if MP_DEBUG_SETTINGS == 2
+    if (t == 2100) {
+        // (SingletonHolder< GameSystem >::sInstance, 0x806A1228: the template's
+        // own definition would be data in the mod.)
+        SaveDataHandleSequence* sequence = (*reinterpret_cast< GameSystem** >(0x806A1228))->mSequenceDirector->mSaveDataHandleSequence;
+
+        sequence->mCurrentUserFile->setCreated();
+        sequence->mSaveDataHandler->storeUserFile(sequence->mCurrentUserFile);
+        GameSequenceFunction::startSaveAllUserFileSequence();
+        OSReport("[mp] settings t=%u: file 1 goes to the console's memory\n", t);
+    } else if (t > 2100 && t % 60 == 0) {
+        OSReport("[mp] settings t=%u: save running %d, ok %d\n", t, GameSequenceFunction::isActiveSaveDataHandleSequence(),
+                 GameSequenceFunction::isSuccessSaveDataHandleSequence());
+    }
+#endif
+#endif
+}
+#endif
+
 // The stage goes away (player2.cpp): forget its objects.
 void mpDebugSceneEnd() {
     MpDebug* debug = &mpState()->debug;
@@ -1459,6 +1555,28 @@ void mpDebugFrame() {
         for (;;) {
         }
 #endif
+    }
+#endif
+#ifdef MP_DEBUG_SETTINGS
+    settingsTest(state);
+#endif
+#ifdef MP_DEBUG_METER1
+    {
+        u32 t = state->debug.stageFrames;
+
+        if (t == 1100 && state->player2 != nullptr) {
+            state->player2->mHealth = 1;
+        }
+        if (t >= 1110 && t <= 1170) {
+            state->settings.player2 = t == 1170;
+        }
+        if (t == 1400 && state->player2 != nullptr) {
+            state->player2->mSuperKinokoCollected = true;
+        }
+        if (t >= 1090 && t <= 1600 && t % 30 == 0 && state->player2 != nullptr && state->hud.meter2 != nullptr) {
+            OSReport("[mp] meter t=%u: p2 health %d of %d, parked %d | meter shown %d, one-hit meter %d\n", t, state->player2->mHealth,
+                     state->player2->mMaxHealth, state->player2Parked, state->hud.shown, state->hud.meter2->mUseSuddenDeath);
+        }
     }
 #endif
 #if defined(MP_DEBUG_PAUSE) && !defined(MP_DEBUG_SPLIT)
@@ -1822,6 +1940,23 @@ static void debugInput() {
                      features->respawnPending[0], features->respawnPending[1],
                      GameDataFunction::getPlayerLeft(), features->player2Lives);
         }
+    }
+#endif
+#if defined(MP_DEBUG_SETTINGS) && MP_DEBUG_SETTINGS != 3
+    // Wii Remote 2 pauses (+ held 12 frames), opens the settings page and
+    // turns the split screen off (Auto, right: Off); Wii Remote 1 goes up to
+    // the last row, "When close", and sets "One screen"; Wii Remote 2 shows
+    // the titles again and unpauses.
+    if (mpState()->debug.stageFrames >= 1300 && mpState()->debug.stageFrames < 1315) {
+        pressPad(1, KPAD_PLUS, true);
+    }
+    switch (mpState()->debug.stageFrames) {
+    case 1400: pressPad(1, KPAD_2, true); break;
+    case 1460: pressPad(1, KPAD_RIGHT, true); break;
+    case 1520: pressPad(0, KPAD_UP, true); break;
+    case 1580: pressPad(0, KPAD_RIGHT, true); break;
+    case 1700: pressPad(1, KPAD_2, true); break;
+    case 1800: pressPad(1, KPAD_PLUS, true); break;
     }
 #endif
 #ifdef MP_DEBUG_PAUSE

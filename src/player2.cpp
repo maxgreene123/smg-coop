@@ -97,6 +97,14 @@ void mpWarpPlayer(MarioActor* actor, const TVec3f& pos) {
     if (actor->getMovementStates()._37) {
         actor->getMario()->_688 = pos;
     }
+    // A player standing on ground that moves is kept on it by the game: each
+    // frame Mario goes to the place recorded on that ground
+    // (Mario::moveRelativePosition), which took a moved player straight
+    // back (found 2026-12-22 on Space Junk's start platform: a player put
+    // 60000 units away stood on the platform again a frame later; the
+    // game's own setTrans has no such line, its callers move a player who
+    // is bound or hidden). Forget that record.
+    actor->getMario()->invalidateRelativePosition();
     actor->_1C0 = true;
     actor->mCameraTrans = pos;
     MR::updateHitSensorsAll(actor);

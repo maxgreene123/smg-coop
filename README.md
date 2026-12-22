@@ -30,7 +30,7 @@ No game files here. Bring your own disc image.
 - **Pause and windows from either remote.** Wii Remote 2's + pauses too, and its pointer works on the pause menu's buttons. A on either Wii Remote closes letters, explanations and result screens. A yes/no question in a talk is answered by the player who talks.
 - **First-person view for Luigi.** D-pad up on Wii Remote 2, in his half only.
 - **Bosses with two.** Boss fights run in both halves; the boss goes for either player. Luigi can catch Bouldergeist's Bomb Boos, and his ground pound counts against Major Burrows.
-- **Settings page.** In pause menu.
+- **Settings page.** In the pause menu, which says so ("Press 2: Multiplayer"); either Wii Remote works it. The settings are kept with the save file.
 
 ## Controls
 
@@ -38,16 +38,16 @@ No game files here. Bring your own disc image.
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi (without the Nunchuk, or with the remote off, Luigi sits out) |
-| D-pad left/right, Wii Remote 2 | Turn Luigi's camera, the way Wii Remote 1's turns Mario's (not where the stage fixes its direction) |
+| D-pad left/right, Wii Remote 2 | Turn Luigi's camera, the way Wii Remote 1's turns Mario's (not where the stage fixes its direction; round a tower, as far as the stage lets Mario's camera turn there) |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
 | D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
 | Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |
 | Wii Remote 2 pointer and B | Luigi shoots star bits; pointing at loose bits collects them for Luigi |
 | Wii Remote 2 pointer and A, in a cannon | Luigi aims and fires |
 | + on either Wii Remote | Pause |
-| + then button 2, Wii Remote 1 | Multiplayer settings |
+| + then button 2, either Wii Remote | Multiplayer settings (button 2 again: back to the titles) |
 
-Settings (D-pad up/down picks, left/right changes):
+Settings (D-pad up/down picks, left/right changes, on either Wii Remote). They are saved with the file at the game's next save (a Power Star, or "Quit" and save) and come back when the file is picked; a new file starts with the defaults:
 
 | Setting | Values |
 |---|---|
