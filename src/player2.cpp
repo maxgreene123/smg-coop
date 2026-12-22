@@ -482,7 +482,8 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->feedLuma = nullptr;  // starbits.cpp: only compared, but the next stage's Luma may get its address
     state->feedLumaBy2 = false;
     state->guidanceAsk2 = false;
-    state->guidanceBy2 = false;
+    state->guidanceNew = 0;
+    state->guidanceBy = 0;
     // split.cpp: no split without a stage (mpSplitBeforeCalcAnim took these
     // back a frame late: one frame of the loading screen cut to a half, and
     // the projection updated on the camera of the stage that is gone).

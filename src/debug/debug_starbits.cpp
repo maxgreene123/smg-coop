@@ -326,7 +326,7 @@ static void feedFrame(MpState* state) {
         OSReport("[mp] feed t=%u layouts: guidance frame1 %d frame2 %d text %d drawn in half %d | meter %d follows Wii Remote %d, counter drawn in half %d | split %d 60 fps %d one screen %d | text of player %d\n",
                  t, guidance->isExistFrame1P(), guidance->isExistFrame2P(), guidance->isExistGuidance(),
                  debug->guidanceHalf, !MR::isDead(luma->mMeter), state->feedHalf + 1, debug->counterHalf,
-                 state->split.active, state->split.everyFrame, state->split.together, state->guidanceBy2 + 1);
+                 state->split.active, state->split.everyFrame, state->split.together, (state->guidanceBy & 2) ? 2 : 1);
     }
 }
 #endif

@@ -102,15 +102,22 @@ kmCall(0x801FAAE0, pointerChannel);  // ... MR::getStarPointerScreenPosition's (
 
 // Replaces the cannon's calls of MR::requestMarioLauncherGuidance (Wii
 // Remote 1 is asked to point at the screen, "aim with the pointer" shows):
-// for player 2, the guidance's request for Wii Remote 2 instead (its "2P"
-// frame shows while Wii Remote 2 points off the screen; drawn in player 2's
-// half: drawGuidance).
+// for player 2, the guidance's request for Wii Remote 2 (its "2P" frame
+// shows while Wii Remote 2 points off the screen) and the same text as
+// player 2's request (starbits.cpp's requestGuidance1P), both drawn in
+// player 2's half (drawGuidance). (The "2P" request also here: the text's
+// is refused while Wii Remote 1's pointer is not in use.)
 static bool requestGuidance() {
-    if (mpState()->p2Context) {
+    MpState* state = mpState();
+    bool result;
+
+    if (state->p2Context) {
         StarPointerFunction::getStarPointerDirector()->mGuidance->mIsActiveRequest2P = true;
-        return false;
+        state->guidanceAsk2 = true;
     }
-    return MR::requestMarioLauncherGuidance();
+    result = MR::requestMarioLauncherGuidance();
+    state->guidanceAsk2 = false;
+    return result;
 }
 
 kmCall(0x801F9F14, requestGuidance);  // MarioLauncher::exeAim, pointer on screen
@@ -324,7 +331,7 @@ static void drawGuidanceParts(StarPointerGuidance* guidance, s32 half) {
     bool textShown = text->IsVisible();
 
     frame->SetVisible(false);
-    text->SetVisible(textShown && mpState()->guidanceBy2 == half);
+    text->SetVisible(textShown && (mpState()->guidanceBy >> half & 1));
     drawInHalf(guidance, half, GUIDANCE_SCALE);
     frame->SetVisible(frameShown);
     text->SetVisible(textShown);
@@ -334,10 +341,11 @@ static void drawGuidanceParts(StarPointerGuidance* guidance, s32 half) {
 // guidance is centred on the screen, across the split line. While split
 // each part goes to its player's half: Wii Remote 1's frame to player 1's,
 // Wii Remote 2's "2P" frame (player 2's cannon, a Luma player 2 feeds) to
-// player 2's, the text to the half of the player whose request it shows
-// (starbits.cpp's guidanceBy2: player 2's for a Luma player 2 feeds). With
-// parts of both players up (two cannons at once) it is drawn once in each
-// half, each time without the other player's parts.
+// player 2's, the text to the halves of the players whose request it shows
+// (starbits.cpp's guidanceBy: player 2's for a Luma player 2 feeds or a
+// cannon of player 2's; player 1's when nobody's is known). With parts of
+// both players up (two cannons at once) it is drawn once in each half, each
+// time without the other player's parts.
 static void drawGuidance(StarPointerGuidance* guidance) {
     const MpState* state = mpState();
     u32 halves = 0;  // the halves with parts up: 1 player 1's, 2 player 2's, 3 both
@@ -349,7 +357,7 @@ static void drawGuidance(StarPointerGuidance* guidance) {
         halves |= 2;
     }
     if (isPartUp(guidance->mSpineGuidance)) {
-        halves |= 1 << state->guidanceBy2;
+        halves |= state->guidanceBy != 0 ? state->guidanceBy : 1;
     }
     if (!state->split.active || halves == 0) {
 #ifdef MP_DEBUG

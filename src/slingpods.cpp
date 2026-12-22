@@ -38,7 +38,9 @@
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
+#include "Game/MapObj/SpiderThread.hpp"
 #include "Game/Ride/SlingShooter.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 
@@ -174,3 +176,27 @@ static bool podMessage(SlingShooter* pod, u32 msg, HitSensor* sender, HitSensor*
 }
 
 kmWritePointer(0x805BB884, podMessage);  // SlingShooter's vtable: receiveOtherMsg
+
+/* --- the web's coins without a web ----------------------------------------- */
+
+// Replaces SpiderCoin::exeWait's call of MR::startActorBindToSpiderThread
+// (a coin's first step: it finds its place on the web). Space Junk has the
+// web's coins in every scenario, the web (made by Tarantox) only in the
+// third: in the others the coins read through a null web once they first
+// move, when a camera first holds them unclipped (a crash; found by random
+// play, which puts a player beside far planets). Without a web the coin
+// goes away; its three pointers get something to point at for the rest of
+// that step.
+static void bindCoinToWeb(LiveActor* coin, const TVec3f** point, const TVec3f** neutral, const TVec3f** up, const TVec3f& position,
+                          const TVec3f& velocity) {
+    if (MR::isExistSceneObj(SceneObj_SpiderThread)) {
+        MR::startActorBindToSpiderThread(coin, point, neutral, up, position, velocity);
+        return;
+    }
+    *point = &coin->mPosition;
+    *neutral = &coin->mPosition;
+    *up = &coin->mPosition;
+    coin->makeActorDead();
+}
+
+kmCall(0x8022F2B4, bindCoinToWeb);

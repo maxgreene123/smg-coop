@@ -386,8 +386,9 @@ kmCall(0x8028FCC8, lumaGuidance);  // TicoFat::control: updateGuidance
 // the screen. (checkRequest1P shows the text while Wii Remote 1 points at
 // the screen, else Wii Remote 1's frame: player 2's 1P request is made only
 // while Wii Remote 2 points at the screen, and counts as on it there:
-// pointerInScreen1P.) The text is drawn in the half of the last request's
-// player (guidanceBy2, cannon.cpp's drawGuidance).
+// pointerInScreen1P.) The text is drawn in the halves of the players who
+// asked for it with their pointer on the screen (guidanceNew, then
+// guidanceBy; cannon.cpp's drawGuidance): both, with each in a cannon.
 static bool requestGuidance1P(StarPointerGuidance* guidance, const char* message, bool timeOut) {
     MpState* state = mpState();
 
@@ -399,8 +400,10 @@ static bool requestGuidance1P(StarPointerGuidance* guidance, const char* message
         if (!MR::isStarPointerInScreen(1)) {
             return true;
         }
+        state->guidanceNew |= 2;
+    } else if (MR::isStarPointerInScreen(0)) {
+        state->guidanceNew |= 1;
     }
-    state->guidanceBy2 = state->guidanceAsk2;
     guidance->mGuidanceMessage = message != nullptr ? MR::getLayoutMessageDirect(message) : nullptr;
     guidance->mIsActiveRequest1P = true;
     guidance->mIsTimeOutEnabled = timeOut;
@@ -410,11 +413,16 @@ static bool requestGuidance1P(StarPointerGuidance* guidance, const char* message
 kmBranch(0x80386AD0, requestGuidance1P);  // StarPointerGuidance::request1PGuidance
 
 // Replaces StarPointerGuidance::checkRequest1P's MR::isStarPointerInScreen(0)
-// (asked only while a 1P request runs): a request of player 2's counts as
-// in the screen (it was made only while Wii Remote 2 pointed there), so it
-// shows the text, never Wii Remote 1's frame or its sound.
+// (asked once a frame, only while a 1P request runs): a request of player
+// 2's counts as in the screen (it was made only while Wii Remote 2 pointed
+// there), so it shows the text, never Wii Remote 1's frame or its sound.
+// The requests since the last look become the text's players.
 static bool pointerInScreen1P(s32 channel) {
-    return mpState()->guidanceBy2 || MR::isStarPointerInScreen(channel);
+    MpState* state = mpState();
+
+    state->guidanceBy = state->guidanceNew;
+    state->guidanceNew = 0;
+    return (state->guidanceBy & 2) || MR::isStarPointerInScreen(channel);
 }
 
 kmCall(0x803866B4, pointerInScreen1P);  // StarPointerGuidance::checkRequest1P

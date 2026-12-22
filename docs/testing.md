@@ -17,7 +17,7 @@ How to build the mod, run it in the test Dolphin and tell a pass from a fail. Co
 | Parallel agent workspace | `sh scripts/sandbox.sh NAME`, `... diff NAME`, `... remove NAME` |
 | Where an object is placed, per galaxy and scenario | `python -I scripts/stageobjects.py NAME [NAME...] [--galaxy GALAXY] [--scenario N]` |
 | The camera areas of a galaxy, with each one's camera (kind, angles, the direction it looks) | `python -I scripts/camareas.py` (`--help` for its options; `--count`: how many areas use each kind of camera) |
-| Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. With `--all` it ends `394 hooks, 11 flagged` (2026-12-21). The eleven are known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/wii-audit.md`), starbits.cpp's `li r3, 0` in `FullnessMeter::control` (0x803571C0, like the cannon's), one debug-only branch in `debug_bosses.cpp` |
+| Check every hook against the untouched game file | `python -I scripts/check_hooks.py [--all]` (each `kmCall` site must be a `bl`, each `kmBranch` a function start, each `kmWritePointer` slot must hold a function start; `--all` adds the debug sources). Run it after adding hooks. With `--all` it ends `395 hooks, 11 flagged` (2026-12-22). The eleven are known to be safe: three `bctrl` sites (aiming.cpp, hazards.cpp, interaction.cpp), cannon.cpp's five `li r3,0` sites, split.cpp's `lwz` in `ImageEffectDirector::movement` (reasons: `docs/wii-audit.md`), starbits.cpp's `li r3, 0` in `FullnessMeter::control` (0x803571C0, like the cannon's), one debug-only branch in `debug_bosses.cpp` |
 | Wii image (only when the user asks, and no Dolphin has it open) | `python scripts/build.py wbfs` |
 
 Every build copies `build/main.dol` into `build/smg1/sys/main.dol`: the extracted game always holds the last build, and a test run boots it. After a test run that is a debug build. `wbfs` compiles first and refuses `-D` options (except `MP_PROFILE`), so a Wii image is always a release build.
@@ -231,7 +231,7 @@ Dolphin's fast CPU core (the JIT) lets through what a Wii's CPU faults on. Three
 - `-D MP_DEBUG_DIRTY=0xCD`: memory starts full of rubbish, not zeros.
 - A slow console: `-D MP_DEBUG_SLOW` (Auto falls back to 30 fps at every split), or `EXTRA_C='Dolphin.Core.OverclockEnable=True Dolphin.Core.Overclock=0.25'` (the emulated CPU at a quarter of its speed: frames really miss the TV's beat).
 
-The whole round that way (about four hours; `SCALE` multiplies every time limit, `EXTRA_D` adds build options to every test):
+The whole round that way (about four hours; 5.5 hours for 191 tests on 2026-12-22 on Linux, with other test runs beside it: `PASS 193, FAIL 0`; `SCALE` multiplies every time limit, `EXTRA_D` adds build options to every test):
 
 ```sh
 SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh
@@ -322,7 +322,7 @@ The failing sample, in the order it happened:
 
 A new test gets a line in `tests/round.txt` and one in `tests/judge.sh`; frames to keep as pictures go in `tests/keep.txt` (`name frame...`). The round skips a test while a Dolphin of the user's runs. It builds into `build/smg1` and uses `build/dolphin-user`: nothing else may build or run in the main folder meanwhile (`--check DIR` builds are fine).
 
-On 2026-12-22 the round had 191 tests and ended `PASS 193, FAIL 0, NONE 26` on that day's code. `judge.sh` prints one PASS or FAIL per judge line, and a few tests have more than one, so the PASS count can be a little above the number of tests; the fight lists' lines are NONE in a round that did not run them (26 lines).
+On 2026-12-22 the round had 191 tests and ended `PASS 193, FAIL 0, NONE 26` on that day's code (`PASS 219, FAIL 0, NONE 0` with both fight lists run too). `judge.sh` prints one PASS or FAIL per judge line, and a few tests have more than one, so the PASS count can be a little above the number of tests; the fight lists' lines are NONE in a round that did not run them (26 lines).
 
 - **Carriage returns (Linux).** Dolphin's log lines end in a carriage return on Linux, and `judge.sh` compares whole lines (`y-follow*` against `y-follow0`): four follow tests failed for that alone. `tests/round.sh` strips it (`tr -d '\r'`) since 2026-12-21. A log read by hand needs the same.
 - **zsh.** zsh does not split an unquoted `$opts`: a loop over `tests/round.txt` typed into zsh passes each test's options as one word (`Token 'equals' not expected ... option '-d'`). Run such loops with `sh`.

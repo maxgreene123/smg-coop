@@ -34,7 +34,6 @@ Numbers stay with their item. A finished item leaves this file (its evidence goe
 
 | # | What | Notes |
 |---|---|---|
-| 70 | Luigi in a cannon gets only Wii Remote 2's "2P" frame (in his half), not the text "Aim with the pointer..." that Mario gets | `src/cannon.cpp`. The Hungry Luma's text for player 2 is made through `requestGuidance1P` (`starbits.cpp`, 2026-12-21) |
 | 63 | Wii Remote 2's speaker sounds: since 2026-12-12 the speaker sounds played for player 2 go to Wii Remote 2 (`input.cpp`). Never heard: Dolphin's test remotes have no speaker | A real Wii: Luigi's spin chimes from Wii Remote 2, Mario's from Wii Remote 1 |
 
 ## Left as they are (decided)
@@ -78,7 +77,7 @@ The first session, in order, with the build and what to write down: [wii-first-s
 
 ## Limits to watch
 
-- Code room, release: 68.2 KB of 80 KB (0x110C0 of 0x14000, 2026-12-21; the build prints the exact size). It was 69.9 KB (0x11780) at commit 07c7099; the size pass of 2026-12-21 took 3264 bytes off (0x10AC0), and that day's WIP work added 1.5 KB back. With `MP_PROFILE` and `MP_DIAG`: 70.5 KB (0x119E0, 2026-12-21). The tower camera's dead band (row 55) would cost 608 to 928 bytes. The room was 64 KB until 2026-12-12 (the state block moved up 16 KB: that much less MEM1 heap for the game, against 732 KB free in the tightest stage); debug builds have 96 KB. Where the next kilobytes could come from, and why they are not easy: "Looked at and left" in `history.md`.
+- Code room, release: 68.4 KB of 80 KB (0x11180 of 0x14000, 2026-12-22; the build prints the exact size). It was 69.9 KB (0x11780) at commit 07c7099; the size pass of 2026-12-21 took 3264 bytes off (0x10AC0), and that day's WIP work added 1.5 KB back. With `MP_PROFILE` and `MP_DIAG`: 70.7 KB (0x11AA0, 2026-12-22). The tower camera's dead band (row 55) would cost 608 to 928 bytes. The room was 64 KB until 2026-12-12 (the state block moved up 16 KB: that much less MEM1 heap for the game, against 732 KB free in the tightest stage); debug builds have 96 KB. Where the next kilobytes could come from, and why they are not easy: "Looked at and left" in `history.md`.
 - How the code grew: 42.6 KB after the size work of 2026-12-06 morning; the merges of the evening (talk prompts, cannons, glow, star bits and feeding, rides, the audit's fixes, the nine gaps) added the rest. Debug builds have their own, larger room (80 KB: `MP_DEBUG_STATE_ADDR` in `include/mp.hpp`), so a scripted test does not have to fit under the release limit.
 - `MpState`: 4 KB room.
 - Memory per stage (Dolphin = Wii, measured by the audit): player 2 costs about 1 MB of MEM1 scene heap and 41-158 KB of MEM2. Least free: MEM1 in Loopdeeloop 1 (732 KB), Bowser's Galaxy Reactor (846 KB); MEM2 in Good Egg 1, 4, 5 and 6 (687 KB; 728 KB without the mod); file cache in Gusty Garden 1 (790 KB). Free memory does not shrink during play. The second "A" prompt costs 4.3 KB of heap in stages with characters. Player 2's manta ray costs 20 KB of MEM1 (Loopdeeloop then has 691 KB free in a debug build, whose code room takes 32 KB more than the release's), player 2's Star Ball 10 KB (measured 2026-12-12).

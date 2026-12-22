@@ -468,8 +468,9 @@ struct MpState {
     const void* feedLuma;  // starbits.cpp: the Hungry Luma pointed at last by a Wii Remote (feedLumaBy2: whose): its meter is that player's
     u8 feedHalf;           // ... the half of the feeder of the Luma whose meter runs (its counter is drawn there: banner.cpp)
     bool feedLumaBy2;      // ... feedLuma was pointed at by Wii Remote 2 (false: Wii Remote 1)
-    bool guidanceAsk2;     // starbits.cpp: the pointer guidance asked for now is player 2's (a Hungry Luma player 2 feeds)...
-    bool guidanceBy2;      // ... the last request of Wii Remote 1's guidance was player 2's: its text is drawn in player 2's half (cannon.cpp)
+    bool guidanceAsk2;     // starbits.cpp: the pointer guidance asked for now is player 2's (a Hungry Luma player 2 feeds, player 2's cannon)...
+    u8 guidanceNew;        // ... the players who have asked for the guidance's text since it last looked (bit 0 player 1, bit 1 player 2)...
+    u8 guidanceBy;         // ... and those of its last look: the text is drawn in their halves (cannon.cpp)
 };
 
 inline MpState* mpState() {

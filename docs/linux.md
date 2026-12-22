@@ -114,8 +114,10 @@ The build prints `mod code: 0x806c0000-0x... (N of 0x14000 bytes; 0x10000 until 
 | e174d9e | `0xe740 of 0x10000 bytes` | `82329eac6dbc4ad93942df927ab588ff8bcccb48` |
 | 7b482e9 | `0xe9a0 of 0x10000 bytes` | `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` |
 | 07c7099 | `0x11780 of 0x14000 bytes` | `1f51c92f1b02cdcba0da14df366db0f0add1f6b4` |
+| a37afb0 | `0x110c0 of 0x14000 bytes` | `dfb76da5c50d7388022c948c16010b66a0007cbb` |
+| the commit after a37afb0 (2026-12-22) | `0x11180 of 0x14000 bytes` | `3575ac5cfcae9641deb203438fe88e73270afda6` |
 
-`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py --all` ends with `387 hooks, 11 flagged` for 07c7099 (`394 hooks, 11 flagged` on the commit of 2026-12-22, session 12: `0x110c0 of 0x14000 bytes`, SHA-1 `dfb76da5c50d7388022c948c16010b66a0007cbb`): the eleven are known and safe (`docs/testing.md`, the `check_hooks.py` row; the first nine: `docs/wii-audit.md`).
+`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py --all` ends with `387 hooks, 11 flagged` for 07c7099 (`394 hooks, 11 flagged` on a37afb0, `395 hooks, 11 flagged` on the commit after it): the eleven are known and safe (`docs/testing.md`, the `check_hooks.py` row; the first nine: `docs/wii-audit.md`).
 
 ### 7. Test profile and a first test
 
@@ -187,6 +189,7 @@ Other desktops (KWin, sway, GNOME...): a window rule of the desktop for the clas
 Two more things found on Linux (2026-12-21):
 
 - **Carriage returns.** Dolphin's log lines end in a carriage return on Linux. `judge.sh` compares whole lines (`y-follow*` against `y-follow0`), and four follow tests failed for that alone; `tests/round.sh` strips it now (`tr -d '\r'`). Strip it from a log compared by hand too.
+- **Long runs.** A round started as a background command of a coding agent dies when the agent's host restarts, also one started with `setsid nohup ... &` (2026-12-22, twice), and its Dolphin stays behind (the next `dolphin-test.sh run` of that profile stops it). Start a long round as a systemd user unit, which is no child of the agent: `systemd-run --user --unit=smg-round --collect -E PATH="$PATH" sh SCRIPT` (the script: `cd` to the folder, `sh tests/round.sh > FILE 2>&1`, `sh tests/judge.sh > FILE2`). The user manager's environment has Hyprland's variables, so the windows still open on the test workspace (checked with `hyprctl clients`). State: `systemctl --user is-active smg-round`; stop: `systemctl --user stop smg-round`.
 - **zsh.** zsh does not split an unquoted `$opts`: a loop over `tests/round.txt` typed into zsh passes each test's options as one word (`Token 'equals' not expected ... option '-d'`). Run such loops with `sh`.
 
 ## For a coding agent's first session on a new machine
