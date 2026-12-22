@@ -115,9 +115,9 @@ The build prints `mod code: 0x806c0000-0x... (N of 0x14000 bytes; 0x10000 until 
 | 7b482e9 | `0xe9a0 of 0x10000 bytes` | `720d157fa5c9cd0533a3cd7235ae8019e7d0cb35` |
 | 07c7099 | `0x11780 of 0x14000 bytes` | `1f51c92f1b02cdcba0da14df366db0f0add1f6b4` |
 | a37afb0 | `0x110c0 of 0x14000 bytes` | `dfb76da5c50d7388022c948c16010b66a0007cbb` |
-| the commit after a37afb0 (2026-12-22) | `0x11180 of 0x14000 bytes` | `3575ac5cfcae9641deb203438fe88e73270afda6` |
+| bbf21dc | `0x11180 of 0x14000 bytes` | `3575ac5cfcae9641deb203438fe88e73270afda6` |
 
-`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py --all` ends with `387 hooks, 11 flagged` for 07c7099 (`394 hooks, 11 flagged` on a37afb0, `395 hooks, 11 flagged` on the commit after it): the eleven are known and safe (`docs/testing.md`, the `check_hooks.py` row; the first nine: `docs/wii-audit.md`).
+`PLAN.md` ("Where we are") gives the pair for the newest source. A different SHA-1 at the same source: find out why before testing anything (another Kamek version, a path that got into an object, line endings). `check_hooks.py --all` ends with `387 hooks, 11 flagged` for 07c7099 (`394 hooks, 11 flagged` on a37afb0, `395 hooks, 11 flagged` on bbf21dc): the eleven are known and safe (`docs/testing.md`, the `check_hooks.py` row; the first nine: `docs/wii-audit.md`).
 
 ### 7. Test profile and a first test
 
