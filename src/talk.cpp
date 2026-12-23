@@ -392,14 +392,15 @@ kmBranch(0x8029E8EC, movement);
  * which the game gives player 1 whoever won; a boss's words) leaves player
  * 2 sitting it out with nothing to do: then Wii Remote 2's A turns the pages
  * too. (Player 2 finished the penguins' race and could not answer the
- * coach.)
+ * coach.) The same where player 2 has no character: Rosalina's reading in
+ * the Library, the talks in a dome.
  */
 static bool otherTurnsPages() {
     const MpState* state = mpState();
 
     // (Only while player 2 plays: switched off, Wii Remote 2 is a co-star's
     // pointer, and its A is not player 1's.)
-    return state->player2 != nullptr && state->player2Parked && !state->talkPlayer2 && state->settings.player2 &&
+    return (state->player2 == nullptr || (state->player2Parked && !state->talkPlayer2)) && state->settings.player2 &&
            mpPadConnected(1);
 }
 

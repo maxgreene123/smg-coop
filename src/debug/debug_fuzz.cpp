@@ -175,7 +175,9 @@ static void checkRules(MpState* state) {
         bad(state, "a player's position is not a place");
     }
     for (s32 i = 0; i < 2; i++) {
-        debug->fuzzPending[i] = state->respawnPending[i] ? debug->fuzzPending[i] + 1 : 0;
+        // (Not while player 1's miss runs: a player 2 who went down in the
+        // same moment sits it out, and the stage starts again or ends.)
+        debug->fuzzPending[i] = state->respawnPending[i] && player1->isEnableNerveChange() ? debug->fuzzPending[i] + 1 : 0;
         if (debug->fuzzPending[i] == 60) {
             bad(state, i == 0 ? "player 1's respawn has waited a second" : "player 2's respawn has waited a second");
         }

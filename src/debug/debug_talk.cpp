@@ -71,6 +71,10 @@
  *                             every 30 frames; no page presses while it shows.
  *                             "map t=N: open", "closed", lines every 30
  *                             frames; "test done: map" 300 frames after
+ *   MP_DEBUG_LETTER=1|2       (with MP_DEBUG_PROGRESS, the Observatory's mail
+ *                             Toad) Peach's letter with its 1-Ups (1) or
+ *                             Luigi's (2) waits at the Toad; "letter t=N:
+ *                             ... shows", "closed"
  * Logged too: "talk t=N: yes/no shows", "pointer P on Yes (x y)", "yes/no
  * decided: yes Y", star bits, lives, health and the galaxy map.
  */
@@ -87,6 +91,7 @@ void mpDebugTalkInput() {
 #else
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/NPC/KinopioAstro.hpp"
 #include "Game/NPC/TalkDirector.hpp"
 #include "Game/Util/ActorMovementUtil.hpp"
 #include "Game/NPC/TalkMessageCtrl.hpp"
@@ -96,6 +101,7 @@ void mpDebugTalkInput() {
 #include "Game/Player/MarioState.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/IconAButton.hpp"
+#include "Game/Screen/LayoutActor.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
@@ -110,6 +116,7 @@ void mpDebugTalkInput() {
 #endif
 #define NPC_TEXT_START 0x8026C118  // the game's Game/NPC code (US main.dol, from Petari's splits)
 #define NPC_TEXT_END 0x802A37A8
+#define KINOPIO_ASTRO_VTABLE 0x8059BD6C  // __vt__12KinopioAstro
 #define VTABLE_INIT 3              // NameObj's vtable entry for init
 #define TALK_APART 800.0f          // WHO=3: the second character at least this far from the first
 // WHO=3: the characters nearest these spots (MP_DEBUG_TALK_AT1_X/_Y/_Z,
@@ -184,6 +191,28 @@ static void mapFrame(MpState* state, u32 t) {
     }
     if (debug->talkMapClosed != 0 && t == debug->talkMapClosed + 300) {
         mpDebugTestDone("map");
+    }
+}
+#endif
+
+#ifdef MP_DEBUG_LETTER
+// The mail Toad's letter: when it shows and when it is put away.
+static void letterFrame(MpDebug* debug, const LiveActor* toad, u32 t) {
+    const KinopioAstro* mail = static_cast< const KinopioAstro* >(toad);
+    const LayoutActor* letter = MP_DEBUG_LETTER == 2 ? reinterpret_cast< const LayoutActor* >(mail->mLuigiLetter)
+                                                     : reinterpret_cast< const LayoutActor* >(mail->mPeachLetter);
+    bool shows;
+
+    if (*reinterpret_cast< const u32* >(toad) != KINOPIO_ASTRO_VTABLE) {
+        return;
+    }
+    shows = letter != nullptr && !MR::isDead(letter);
+    if (t == 1160) {
+        OSReport("[mp] letter t=%u: %s letter waits at the Toad %d\n", t, MP_DEBUG_LETTER == 2 ? "Luigi's" : "Peach's", letter != nullptr);
+    }
+    if (shows != (debug->talkMapOpen != 0)) {
+        OSReport("[mp] letter t=%u: %s\n", t, shows ? "shows" : "closed");
+        debug->talkMapOpen = shows ? t : 0;
     }
 }
 #endif
@@ -395,6 +424,9 @@ void mpDebugTalkFrame(MpState* state) {
     mpDebugTalkEvents(state, t);  // debug_menus.cpp: yes/no, star bits, lives, health
 #ifdef MP_DEBUG_TALK_MAP
     mapFrame(state, t);
+#endif
+#ifdef MP_DEBUG_LETTER
+    letterFrame(debug, target, t);
 #endif
     if (state->player2Parked) {
         return;

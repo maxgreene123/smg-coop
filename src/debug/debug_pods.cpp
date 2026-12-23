@@ -22,8 +22,11 @@
  * above (the Toad keeps it: no bind), lands below it, and the pointer and
  * A launch the Toad: nerves KinopioWait (0x806a1a58), WaitKinopioAimDemo
  * (0x806a1a5c, its cutscene parks player 2), KinopioAim (0x806a1a60),
- * KinopioAttack (0x806a1a64), FreeInvalid (0x806a1a50). With _WHO=1 the
- * script goes on while player 2 is parked.
+ * KinopioAttack (0x806a1a64), FreeInvalid (0x806a1a50). The script goes on
+ * while player 2 is parked.
+ *   MP_DEBUG_PODS_STAND_X/Y/Z: both players stand on the ground there from
+ *                t=1200 (put there twice, the player 100 nearer the pod
+ *                than the other one) instead of hanging above the pod
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -45,6 +48,7 @@ void mpDebugPodsInput() {
 #include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
@@ -100,7 +104,23 @@ void mpDebugPodsFrame(MpState* state) {
     if (t == (pod != nullptr ? 1700 : 1200)) {
         mpDebugTestDone("pods");
     }
-    if (pod == nullptr || state->player2Parked && MP_DEBUG_PODS_WHO == 2) {
+    if (pod == nullptr) {
+        return;
+    }
+#ifdef MP_DEBUG_PODS_STAND_X
+    if (t == 1200 || t == 1210) {
+        TVec3f stand(MP_DEBUG_PODS_STAND_X, MP_DEBUG_PODS_STAND_Y, MP_DEBUG_PODS_STAND_Z);
+        TVec3f way = pod->mPosition;
+
+        way -= stand;
+        MR::normalize(&way);
+        mpWarpPlayer(who == p1 ? p2 : p1, stand);
+        stand += way * 100.0f;
+        mpWarpPlayer(who, stand);
+        state->landingFrames = 0;
+    }
+#else
+    if (state->player2Parked && MP_DEBUG_PODS_WHO == 2) {
         return;
     }
     if (t >= 1200 && t < 1300 && !who->_934) {
@@ -109,15 +129,18 @@ void mpDebugPodsFrame(MpState* state) {
         mpWarpPlayer(who, pos);
         state->landingFrames = 0;
     }
+#endif
     // Where the pod shows in the player's half, and the drag from there.
     if (t >= 1320 && t < 1520) {
         f32 drag = t < 1360 ? 0.0f : (t >= 1420 ? 1.0f : (t - 1360) / 60.0f);
 
-        if (MP_DEBUG_PODS_WHO == 2) {
+        bool view2 = MP_DEBUG_PODS_WHO == 2 && state->split.active && state->split.p2CameraValid;
+
+        if (view2) {
             mpUsePlayer2View();
         }
         MR::calcScreenPosition(&screen, t < 1360 ? pod->mPosition : pod->mNeutralPos);
-        if (MP_DEBUG_PODS_WHO == 2) {
+        if (view2) {
             mpUsePlayer1View();
         }
         debug->pointerAim[0] = screen.x - 150.0f * drag;
@@ -146,7 +169,10 @@ void mpDebugPodsInput() {
     StarPointerDirector* director = StarPointerFunction::getStarPointerDirector();
     u32* buttons = mpPadButtons(channel);  // [1] held, [2] just pressed
 
-    if (state->player2 == nullptr || !debug->pointerAimSet || buttons == nullptr) {
+    if (state->player2 == nullptr || buttons == nullptr) {
+        return;
+    }
+    if (!debug->pointerAimSet) {
         return;
     }
     for (s32 i = 0; i < 2; i++) {

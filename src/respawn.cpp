@@ -32,6 +32,7 @@
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
+#include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
 #include <cstring>
 
@@ -358,6 +359,20 @@ void mpRespawnIfPending(MarioActor* actor, s32 index, MarioActor* partner) {
     actor->getMario()->closeStatus(nullptr);  // out of damage/falling states
     actor->getMario()->stopJump();  // and out of the jump (a lava hop's carried the respawned player 1000 up)
     actor->mVelocity.zero();
+    // What only a restarting stage undoes in the game. Squashed
+    // (MarioActor::setPress: a Thwomp, Megaleg's foot), the player lay flat
+    // beside the partner for 1000 frames, touched nothing, could not move,
+    // and kept that one animation for good, as after freezing to death in
+    // icy water (MarioFreeze::notice); the pointers of both stayed off (the
+    // mode a death sets, held under the player's name).
+    actor->_390 = 0;  // the squash's timer
+    actor->_394 = 0;  // the wobble after it
+    if (!actor->_EA4) {
+        actor->_B90 = false;  // animations held (a cutscene holds them too)
+        actor->_F44 = true;   // touches the world (MR::onBind each frame)
+        actor->stopAnimation(nullptr);
+    }
+    MR::endStarPointerMode(actor);
     // Straight above where the partner last stood: beside them could be
     // over lava or a pit, and the partner may be in the air (falling into
     // the same pit). "Above" is against the gravity field there (Mario's

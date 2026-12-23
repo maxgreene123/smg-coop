@@ -236,6 +236,11 @@
  *       players are at the first spot. Logs "boss nrv N (x y z) dead D |
  *       p1 A away life L | p2 B away life M" at each change of its nerve
  *       (the first 150) and once a second
+ *   [MP_DEBUG_BOSS_SWITCH] (with MP_DEBUG_BOSS_ACTOR) the boss's switch A is
+ *     turned on as it is found: a fight that starts with the players'
+ *     arrival (King Kaliente in Bowser Jr.'s Lava Reactor). The platforms
+ *     in the lava (LavaFloater) no longer sink under a player who stands on
+ *     them: a script does not hop from one to the next in time
  *   [MP_DEBUG_BOSS_COCOON] (Tarantox, MP_DEBUG_BOSS_ACTOR=0x8055D624)
  *       three seconds after the gate cutscene Tarantox's cocoon breaks, as
  *       a sling pod shot breaks it (the pods are pulled with the pointer)
@@ -262,6 +267,7 @@
 #include "Game/System/WPadHolder.hpp"
 #include "Game/System/WPadStick.hpp"
 #include "Game/LiveActor/Spine.hpp"
+#include "Game/Util/ActorSwitchUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/SequenceUtil.hpp"
@@ -366,7 +372,7 @@
 // uses them to get into Bowser's fight).
 #if defined(MP_DEBUG_BOSS_X) && !defined(TEST_END) && !defined(MP_DEBUG_STORY) && !defined(MP_DEBUG_HAZARD) && \
     !defined(MP_DEBUG_AREAS) && !defined(MP_DEBUG_AIMING) && !defined(MP_DEBUG_BINDS) && !defined(MP_DEBUG_POINTER) && \
-    !defined(MP_DEBUG_TALK) && !defined(MP_DEBUG_BOSS_FIGHT)
+    !defined(MP_DEBUG_TALK) && !defined(MP_DEBUG_BOSS_FIGHT) && !defined(MP_DEBUG_WALK)
 #define BOSS_TEST_DONE
 #endif
 
@@ -990,6 +996,24 @@ static void debugBoss(MpState* state) {
 #define POUND_PRESS 12    // frames after the put: Z is pressed (in the air)
 #endif
 #define BOSS_NERVE_LOGS 150
+#ifdef MP_DEBUG_BOSS_SWITCH
+#include "Game/MapObj/FloaterFloatingForceTypeNormal.hpp"
+#include "Game/MapObj/LavaFloater.hpp"
+
+#define LAVA_FLOATER_VTABLE 0x80582FB0
+
+static void keepAfloat() {
+    AllLiveActorGroup* group = MR::getAllLiveActorGroup();
+    for (s32 i = 0; i < group->getObjNum(); i++) {
+        LiveActor* actor = group->getActor(i);
+        if (*reinterpret_cast< u32* >(actor) == LAVA_FLOATER_VTABLE) {
+            FloaterFloatingForceTypeNormal* force = static_cast< LavaFloater* >(actor)->mFloatingForce;
+            force->_40 = 0.0f;  // how deep it is
+            force->_44 = 0.0f;  // how fast it sinks
+        }
+    }
+}
+#endif
 
 // The boss under watch: the live actor with that vtable nearest player 1,
 // looked for once the players are at the first spot.
@@ -1004,6 +1028,9 @@ static void debugBossActor(MpState* state) {
     if (debug->bossStep == 0) {
         return;
     }
+#ifdef MP_DEBUG_BOSS_SWITCH
+    keepAfloat();
+#endif
     if (boss == nullptr) {
         AllLiveActorGroup* group = MR::getAllLiveActorGroup();
         f32 bestDistance = 0.0f;
@@ -1022,6 +1049,10 @@ static void debugBossActor(MpState* state) {
         debug->bossActor = boss;
         OSReport("[mp] t=%u boss %p (vtable %08x) at (%d %d %d)\n", t, boss, MP_DEBUG_BOSS_ACTOR, (int)boss->mPosition.x,
                  (int)boss->mPosition.y, (int)boss->mPosition.z);
+#ifdef MP_DEBUG_BOSS_SWITCH
+        MR::onSwitchA(boss);
+        OSReport("[mp] t=%u the boss's switch A turned on\n", t);
+#endif
     }
 #ifdef MP_DEBUG_BOSS_POUND
     {
@@ -1467,6 +1498,30 @@ void mpDebugFrame() {
     MpState* state = mpState();
 
     state->debug.frame++;
+    // Each scene once it runs: scenes without player 2 have no "t=" lines
+    // (the scenario select, a dome, the Library, the ending).
+    // One not running after 10 s says so (a hang, or its scenario select).
+    {
+        const GameSystemSceneController* controller =
+            (*reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE))->mSceneController;
+        bool runs = mpDebugSceneRuns();
+
+        if (runs != state->debug.sceneRuns) {
+            state->debug.sceneRuns = runs;
+            state->debug.sceneFrame = state->debug.frame;
+            if (runs) {
+                OSReport("[mp] scene: %s, stage %s\n", controller->mCurrSceneControlInfo.mScene, controller->mCurrSceneControlInfo.mStage);
+            }
+        } else if (!runs && state->debug.frame - state->debug.sceneFrame == 600) {
+            OSReport("[mp] scene: %s, stage %s scenario %ld not running after 600 frames (nerve %p, set-up step %d)\n",
+                     controller->mCurrSceneControlInfo.mScene, controller->mCurrSceneControlInfo.mStage,
+                     controller->mCurrSceneControlInfo.mScenarioNo, controller->mSpine->mCurrNerve,
+                     controller->mSceneInitializeState);
+#ifdef MP_DEBUG_MEMORY
+            mpDebugMemoryNow();
+#endif
+        }
+    }
 #ifdef MP_DEBUG_STAGE
     // Once: MP_DEBUG_STAGE_DELAY frames after the title screen's stage was
     // set up, and not before its scene runs.
@@ -1506,11 +1561,12 @@ void mpDebugFrame() {
     mpDebugTogetherFrame(state);  // debug_together.cpp (MP_DEBUG_TOGETHER)
     mpDebugRowsFrame(state);  // debug_rows.cpp (MP_DEBUG_ROWS_...)
     mpDebugRaceFrame(state);  // debug_race.cpp (MP_DEBUG_RACE)
+    mpDebugWalkFrame(state);  // debug_walk.cpp (MP_DEBUG_WALK)
     mpDebugSelectFrame(state);  // debug_select.cpp (MP_DEBUG_SELECT)
 
     if (state->player2 == nullptr) {
         state->debug.stageFrames = 0;
-#if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 3
+#if defined(MP_DEBUG_STORY) && MP_DEBUG_STORY == 3 && !defined(MP_DEBUG_RESULT)
         // The dome after the star-get has no player 2 (player2.cpp): its
         // result screen for 2 seconds ends the test.
         if (state->debug.storyStarGet && MR::isEqualStageName("AstroDome") && ++state->debug.storyDomeFrames == 120) {
@@ -1798,6 +1854,8 @@ static void debugInput() {
     mpDebugTogetherInput();  // debug_together.cpp (MP_DEBUG_TOGETHER)
     mpDebugRaceInput();  // debug_race.cpp (MP_DEBUG_RACE)
     mpDebugSelectInput();  // debug_select.cpp (MP_DEBUG_SELECT)
+    mpDebugLibraryInput();  // debug_library.cpp (MP_DEBUG_LIBRARY, MP_DEBUG_RESULT)
+    mpDebugWalkInput();  // debug_walk.cpp (MP_DEBUG_WALK)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

@@ -10,6 +10,12 @@
  * through the camera of the half that pointer is in. (As bubbles.cpp does
  * for bubbles.) Player 1's pods: as the game does.
  *
+ * A pod with a Toad stuck in it (Space Junk) is nobody's: a player who
+ * stands within 3000 of it points at it, grabs the Toad with A and shoots
+ * them off. The game asks Wii Remote 1 only; here either player grabs. The
+ * pod keeps the Wii Remote that grabbed it (mPadChannel) and aims and
+ * shoots by that one itself; the aim is a cutscene on one screen.
+ *
  * Tarantox's sling pods (SlingShooter, on his web) work the same way and
  * named Wii Remote 1's pointer too: Luigi sat in the pod and could never
  * pull it (A pressed, the pod stayed in Wait). The same replacements serve
@@ -40,7 +46,9 @@
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/MapObj/SpiderThread.hpp"
 #include "Game/Ride/SlingShooter.hpp"
+#include "Game/Ride/SpaceCocoon.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 
@@ -99,6 +107,25 @@ static bool startDrag(const LiveActor* pod, const TVec3f* pos, s32 channel, bool
     return MR::tryStartStarPointerCommandStream(pod, pos, isPlayer2Pod() ? 1 : channel, b);
 }
 
+// Wii Remote 2 grabs the pod's Toad: its pointer is on the pod and its A
+// was just pressed.
+static bool isToadGrabbedBy2(const SpaceCocoon* pod, const char* strength) {
+    return pod->isKinopioAttached() && (mpPadTrigger(1) & KPAD_A) && mpPlayer2Pointing(pod, strength) != 0;
+}
+
+// Replaces SpaceCocoon::updateBindWait's second call of
+// MR::isStarPointerPointing, the one before A is asked for. Wii Remote 2
+// grabs a Toad here, whatever Wii Remote 1 does; the answer "no" then keeps
+// the game from writing Wii Remote 1 over it, and its next line goes on
+// with the pod grabbed (mPadChannel is set).
+static bool grabPod(SpaceCocoon* pod, s32 channel, bool touch, const char* strength) {
+    if (isToadGrabbedBy2(pod, strength) && MR::tryStartStarPointerCommandStream(pod, &pod->mPosition, 1, false)) {
+        pod->mPadChannel = 1;
+        return false;
+    }
+    return pointerOnPod(pod, channel, touch, strength);
+}
+
 // Replace SpaceCocoon::endCommandStream's calls of
 // MR::isStarPointerCommandStream and MR::tryEndStarPointerCommandStream:
 // the pod's line ends whichever pointer drew it (the pod may end it outside
@@ -117,7 +144,7 @@ kmCall(0x8032E658, pointerInScreen);  // SpaceCocoon::receiveOtherMsg
 kmCall(0x8032E678, pointerOnPlane);   // SpaceCocoon::receiveOtherMsg
 kmCall(0x8032E794, pointerOnPod);     // SpaceCocoon::updateBindWait
 kmCall(0x8032E7A4, podCursor);        // SpaceCocoon::updateBindWait
-kmCall(0x8032E7B8, pointerOnPod);     // SpaceCocoon::updateBindWait
+kmCall(0x8032E7B8, grabPod);          // SpaceCocoon::updateBindWait
 kmCall(0x8032E7E4, startDrag);        // SpaceCocoon::updateBindWait
 kmCall(0x8032E9E4, pointerInScreen);  // SpaceCocoon::updateHang
 kmCall(0x8032EA50, pointerInScreen);  // SpaceCocoon::updateHang

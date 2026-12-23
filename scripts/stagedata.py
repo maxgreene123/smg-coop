@@ -21,6 +21,19 @@ ROOT = Path(__file__).resolve().parent.parent
 STAGEDATA = ROOT / "build" / "smg1" / "files" / "StageData"
 
 
+def archive(stage):
+    """StageData/STAGE.arc. The game looks names up without regard to case,
+    and the disc has two that differ from their stage's (FloaterOtakingGalaxy,
+    KoopaJrShipLV1Galaxy): on Linux the plain path misses them."""
+    path = STAGEDATA / f"{stage}.arc"
+    if path.exists():
+        return path
+    for other in STAGEDATA.glob("*.arc"):
+        if other.stem.lower() == stage.lower():
+            return other
+    return path
+
+
 def yaz0(data):
     """Decompress Yaz0 data (returned as is if it is not Yaz0)."""
     if data[:4] != b"Yaz0":
@@ -168,7 +181,7 @@ def rotate(v, rx, ry, rz):
 def placements(stage):
     """{(layer, table): rows} of a stage archive's jmap/Placement (and
     Start, MapParts, ChildObj...) tables."""
-    files = rarc((STAGEDATA / f"{stage}.arc").read_bytes())
+    files = rarc(archive(stage).read_bytes())
     tables = {}
     for path, data in files.items():
         parts = path.split("/")

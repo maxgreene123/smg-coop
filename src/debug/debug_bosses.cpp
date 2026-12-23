@@ -13,6 +13,9 @@
  *        Remote shaken for 3 frames (the real spin)
  *     2  put MP_DEBUG_BOSS_UP units (default 500) above the target, Nunchuk
  *        Z 12 frames later: a real ground pound
+ *        (MP_DEBUG_BOSS_ROUND=R with _LEAD=N: a target that rolls round a
+ *        planet, the boss: over where it is N frames later, R from the
+ *        planet's middle)
  *     3  the attack's message (MP_DEBUG_BOSS_MSG, default 1: the spin's
  *        ACTMES_PLAYER_PUNCH) from the attacker's body sensor to the
  *        target's sensor MP_DEBUG_BOSS_SENSOR (default "body"): what the
@@ -40,7 +43,8 @@
  *   Jr.'s ship (the game's collision)"
  *   Only while the target's nerve is MP_DEBUG_BOSS_TNRV or _TNRV2 (when
  *   given), and only while the target is within MP_DEBUG_BOSS_NEAR of
- *   player 1 (when given; then checked every frame, not every N frames),
+ *   player 1 (when given; then checked every frame, not every N frames;
+ *   MP_DEBUG_BOSS_NEAR2: another reach while its nerve is _TNRV2),
  *   and only while the target's byte at offset MP_DEBUG_BOSS_TBYTE (when
  *   given) is MP_DEBUG_BOSS_TBYTE_VALUE (default 0): Fiery Dino Piranha's
  *   tail ball can be hit only while it does not burn
@@ -61,7 +65,8 @@
  *   "fight t=N star appears: <star> grand G at (x y z)" once the boss's
  *   Power Star or Grand Star is out; once it waits (no cutscene), the taker
  *   (MP_DEBUG_BOSS_STAR_WHO: 1 or 2, default the attacker; 2 for WHO=3) is
- *   put on it every 10 frames
+ *   put on it every 10 frames (MP_DEBUG_BOSS_STAR_NEAR=D: only a star
+ *   within D of the boss counts)
  *   "fight t=N: star get started", then "fight: next scene <stage>"
  *   "fight t=N a star <star> nrv X hidden H at (x y z) | demo D": the first
  *   live Power Star's nerve (hidden or not), on change, every 10 frames until
@@ -92,6 +97,8 @@
  * MP_DEBUG_BOSS_LIVES=N: both players' lives are kept at N at least while
  * the fight runs (scripted players stand in harm's way; a long fight would
  * end in a game over).
+ * MP_DEBUG_BOSS_BURROWS (Major Burrows): a ground pound while his back is
+ * out of the ground, then spins while he lies there or runs (fightBurrows).
  * MP_DEBUG_BOSS_POLTA (Bouldergeist), without MP_DEBUG_BINDS: player 2
  * (MP_DEBUG_BOSS_WHO=1: player 1) wins the fight as a player does: catches a free Bomb Boo (150 beside it and a
  * spin), stands MP_DEBUG_BOSS_POLTA_RING (default 550) from what may be hit
@@ -283,7 +290,13 @@ static bool isTargetReady(MpState* state, LiveActor* target, s32* how) {
     }
 #endif
 #ifdef MP_DEBUG_BOSS_NEAR
-    if (target->mPosition.squared(state->player1->mPosition) > MP_DEBUG_BOSS_NEAR * MP_DEBUG_BOSS_NEAR) {
+    f32 reach = MP_DEBUG_BOSS_NEAR;
+#ifdef MP_DEBUG_BOSS_NEAR2
+    if (nerve == reinterpret_cast< const void* >(MP_DEBUG_BOSS_TNRV2)) {
+        reach = MP_DEBUG_BOSS_NEAR2;
+    }
+#endif
+    if (target->mPosition.squared(state->player1->mPosition) > reach * reach) {
         return false;
     }
 #endif
@@ -968,10 +981,18 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
             side.setLength(MP_DEBUG_BOSS_SIDE);
             pos += side;
         }
+#ifdef MP_DEBUG_BOSS_ROUND
+        // Round the boss (a planet): where the target will be, seen from the
+        // boss's middle, MP_DEBUG_BOSS_ROUND from it.
+        pos += target->mVelocity * MP_DEBUG_BOSS_LEAD - debug->bossActor->mPosition;
+        pos.setLength(MP_DEBUG_BOSS_ROUND);
+        pos += debug->bossActor->mPosition;
+#else
         pos += up * up_;
 #ifdef MP_DEBUG_BOSS_LEAD
         // Where a moving target will be when the attack lands.
         pos += target->mVelocity * MP_DEBUG_BOSS_LEAD;
+#endif
 #endif
         OSReport("[mp] fight t=%u player %d attacks %p (%s) nrv %p, %d from it\n", debug->stageFrames, index + 1, target,
                  cFightHow[how], target->mSpine != nullptr ? target->mSpine->mCurrNerve : nullptr,
@@ -1053,6 +1074,16 @@ static void logFight(MpState* state) {
     }
 }
 
+// A star of the stage's that is not the fight's (Freezeflame's first scenario
+// has a hidden one out from the start).
+static bool isOtherStar(const MpDebug* debug, const LiveActor* star) {
+#ifdef MP_DEBUG_BOSS_STAR_NEAR
+    return debug->bossActor == nullptr || star->mPosition.distance(debug->bossActor->mPosition) > MP_DEBUG_BOSS_STAR_NEAR;
+#else
+    return false;
+#endif
+}
+
 // The boss's star: logged once it is out; the taker goes to it once it waits.
 static void watchStar(MpState* state) {
     MpDebug* debug = &state->debug;
@@ -1065,7 +1096,8 @@ static void watchStar(MpState* state) {
         AllLiveActorGroup* group = MR::getAllLiveActorGroup();
         for (s32 i = 0; i < group->getObjNum(); i++) {
             LiveActor* actor = group->getActor(i);
-            if (*reinterpret_cast< u32* >(actor) != FIGHT_POWER_STAR_VTABLE || MR::isDead(actor) || actor->mSpine == nullptr) {
+            if (*reinterpret_cast< u32* >(actor) != FIGHT_POWER_STAR_VTABLE || MR::isDead(actor) || actor->mSpine == nullptr ||
+                isOtherStar(debug, actor)) {
                 continue;
             }
             // (The first live one only.)
@@ -1084,7 +1116,7 @@ static void watchStar(MpState* state) {
         for (s32 i = 0; i < group->getObjNum(); i++) {
             LiveActor* actor = group->getActor(i);
             // (A Grand Star's sensors are "body1" to "body6": no "body".)
-            if (*reinterpret_cast< u32* >(actor) == FIGHT_POWER_STAR_VTABLE && !MR::isDead(actor) &&
+            if (*reinterpret_cast< u32* >(actor) == FIGHT_POWER_STAR_VTABLE && !MR::isDead(actor) && !isOtherStar(debug, actor) &&
                 !MR::isHiddenModel(actor) && (actor->getSensor("body") != nullptr || actor->getSensor("body6") != nullptr)) {
                 star = actor;
                 debug->fightStar = star;
@@ -1773,15 +1805,66 @@ static void throwBoo(MpState* state, LiveActor* boss) {
 #include "Game/Boss/Dodoryu.hpp"
 #include "Game/Boss/DodoryuStateBase.hpp"
 
-// Major Burrows is out of the ground, open to a spin: his state's nerve
-// (DodoryuStateLv1's JumpOut or Damage; DodoryuStateLv2's JumpOut,
-// Escape, EscapeJump or Recover).
-static bool isBurrowsDown(LiveActor* boss) {
+// Major Burrows's state's nerve.
+static u32 burrowsNerve(LiveActor* boss) {
     Dodoryu* burrows = static_cast< Dodoryu* >(boss);
     DodoryuStateBase* bossState = burrows->mState[burrows->_CC];
-    u32 nerve = bossState->mSpine != nullptr ? reinterpret_cast< u32 >(bossState->mSpine->mCurrNerve) : 0;
 
-    return nerve == 0x8069E93C || nerve == 0x8069E940 || (nerve >= 0x8069E970 && nerve <= 0x8069E97C);
+    return bossState->mSpine != nullptr ? reinterpret_cast< u32 >(bossState->mSpine->mCurrNerve) : 0;
+}
+
+// The fight as it is won, once a frame. While his back is out of the ground
+// (DodoryuStateLv1's AppearStart, Appear and AppearEnd; DodoryuStateLv2's
+// ChaseAppearStart, ChaseAppear and ChaseAppearEnd) the attacker pounds the
+// ground where they stand: he jumps out. While he lies there or runs
+// (JumpOut, Damage; JumpOut, Escape, EscapeJump, Recover) a spin beside him.
+// A ground pound while he is under the ground only makes him jump there, and
+// he stays under (Hide starts again). In his second state he comes up when
+// the player he chases gets behind him (DodoryuStateLv2::
+// tryToShiftAppearSign) and rams one who stands in his way: as he gets
+// ready to come up (ReadyAppear) both players are put 450 behind him.
+static void fightBurrows(MpState* state, LiveActor* boss) {
+    MpDebug* debug = &state->debug;
+    u32 nerve = burrowsNerve(boss);
+    u32 since = debug->stageFrames - debug->fightHitFrame;
+
+    if (nerve != debug->fightStepFrame) {
+        debug->fightStepFrame = nerve;
+        OSReport("[mp] fight t=%u Major Burrows state %d nrv %08x, %d from p1, %d from p2\n", debug->stageFrames,
+                 static_cast< Dodoryu* >(boss)->_CC, nerve, (int)boss->mPosition.distance(state->player1->mPosition),
+                 (int)boss->mPosition.distance(state->player2->mPosition));
+    }
+    if (nerve == 0x8069E93C || nerve == 0x8069E940 || (nerve >= 0x8069E970 && nerve <= 0x8069E97C)) {
+        if (since >= 20) {
+            attack(state, boss, 1, 40.0f);
+        }
+    } else if (nerve == 0x8069E95C && since >= 20) {
+        TVec3f behind;
+
+        static_cast< Dodoryu* >(boss)->mBaseMtx.getZDir(behind);
+        for (s32 i = 0; i < 2; i++) {
+            MarioActor* player = playerByIndex(state, i);
+
+            mpWarpPlayer(player, boss->mPosition - behind * (450.0f + i * 80.0f) - player->getAirGravityVec() * 150.0f);
+            player->getMario()->invalidateRelativePosition();
+        }
+        debug->fightHow = 0;
+        debug->fightHitFrame = debug->stageFrames;
+    } else if (((nerve >= 0x8069E930 && nerve <= 0x8069E938) || (nerve >= 0x8069E964 && nerve <= 0x8069E96C) ||
+                (nerve >= 0x8069E998 && nerve <= 0x8069E9A0)) && since >= 60) {
+        s32 index = attackerIndex(debug);
+        MarioActor* attacker = playerByIndex(state, index);
+
+        OSReport("[mp] fight t=%u player %d attacks %p (ground pound beside him) state nrv %08x, %d from it\n", debug->stageFrames,
+                 index + 1, boss, nerve, (int)boss->mPosition.distance(attacker->mPosition));
+        mpWarpPlayer(attacker, attacker->mPosition - attacker->getAirGravityVec() * 250.0f);
+        attacker->getMario()->invalidateRelativePosition();
+        debug->fightHow = 2;
+        debug->fightChannel = index;
+        debug->fightHitFrame = debug->stageFrames;
+        debug->fightHits++;
+        debug->fightTarget = boss;
+    }
 }
 #endif
 
@@ -1943,13 +2026,10 @@ void mpDebugBossesFrame(MpState* state) {
     return;
 #endif
 #ifdef MP_DEBUG_BOSS_BURROWS
-    // Major Burrows: out of the ground (after a ground pound near him), a
-    // spin at him; else the ground pounds (below) bring him out.
-    if (debug->bossActor != nullptr && isBurrowsDown(debug->bossActor) &&
-        (debug->fightHitFrame == 0 || debug->stageFrames >= debug->fightHitFrame + 20)) {
-        attack(state, debug->bossActor, 1, 40.0f);
-        return;
+    if (debug->bossActor != nullptr) {
+        fightBurrows(state, debug->bossActor);
     }
+    return;
 #endif
 #ifndef MP_DEBUG_BOSS_NEAR
     if (debug->fightHitFrame != 0 && debug->stageFrames < debug->fightHitFrame + MP_DEBUG_BOSS_EVERY) {

@@ -31,7 +31,7 @@ BCAM_NAMES = {stagedata.jmap_hash(n): n for n in BCAM_FIELDS}
 def bcam(zone):
     """{chunk id: row} of a zone's CameraParam.bcam."""
     try:
-        files = stagedata.rarc((stagedata.STAGEDATA / f"{zone}.arc").read_bytes())
+        files = stagedata.rarc(stagedata.archive(zone).read_bytes())
     except FileNotFoundError:
         return {}
     data = None

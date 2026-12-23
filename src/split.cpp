@@ -53,6 +53,7 @@
 #include "Game/Camera/CameraParamChunk.hpp"
 #include "Game/Camera/CameraParamChunkHolder.hpp"
 #include "Game/Camera/CameraParamChunkID.hpp"
+#include "Game/Camera/CameraRegisterHolder.hpp"
 #include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Scene/GameSceneFunction.hpp"
 #include "Game/LiveActor/MirrorCamera.hpp"
@@ -135,6 +136,7 @@ extern "C" void C_MTXLookAt(f32 m[3][4], const f32* eye, const f32* up, const f3
 #define P2_BLOCKED_TURNS 144       // ... a full circle at most (frames of 2.5 degrees)
 #define P2_TURN_COS 0.9990482f    // cos/sin of 2.5 degrees per frame
 #define P2_TURN_SIN 0.0436194f
+#define P2_LINE_MAX 1200.0f       // pulled along behind player 2: the longest line (the farthest the game's cameras get there)
 #define P2_PLANE_TURN 0.1f        // a 2D section: the camera turns head-on this fraction per frame
 #define P2_PLANE_SAME 500.0f      // ... the players are in the same plane: this near along its normal
 #define P2_PLANE_BACK_MIN 1800.0f // ... and stays at least this far back
@@ -489,9 +491,14 @@ static void player1Forward(f32* forward, const CameraContext* context) {
 //   1  its camera looks one fixed way (CAM_TYPE_XZ_PARA, CameraParallel:
 //      the most common camera of the areas; CAM_TYPE_2D_SLIDE,
 //      CameraSlide: 2D sections), or circles a tower
-//      (CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS: from outside, on the line from
-//      the tower's axis through the player, or up to the area's angle off
-//      that line): that way, from the camera to the player, goes in out;
+//      (CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS, CAM_TYPE_CHARMED_VECREG_TOWER:
+//      from outside, on the line from the tower's axis through the player,
+//      or up to the area's angle off that line; CAM_TYPE_INWARD_TOWER: from
+//      the axis outward), or faces a boss (CAM_TYPE_CHARMED_VECREG), or
+//      hangs over a roller or a round planet
+//      (CAM_TYPE_TRUNDLE, CAM_TYPE_CHARMED_FIX): that way, from the camera
+//      to the player, goes in out (one that looks steeply down: the way its
+//      picture's top points, headingOf);
 //   2  its camera stands at a fixed point and turns to the player
 //      (CAM_TYPE_EYEPOS_FIX, CameraFixedPoint: rooms of the Comet
 //      Observatory, corners of many stages; CAM_TYPE_POINT_FIX, CameraFix,
@@ -501,7 +508,9 @@ static void player1Forward(f32* forward, const CameraContext* context) {
 // 0: no such area, or a tower's whose angle lets the camera be where it is.
 // category: which areas count (cameraCategory: by the player's state); up:
 // the player's; forward: the way the camera looks now (none: a tower's line
-// alone counts). CameraManGame::setCubeChunk finds the
+// alone counts); areaUp: takes the area's own "up" (a fixed way only: the
+// game's camera there does not turn with the player's gravity; else it is
+// left alone). CameraManGame::setCubeChunk finds the
 // area's camera so: chunk "c:%04x" of its ID in its zone.
 #define AREA_NONE 0
 #define AREA_HEADING 1
@@ -523,7 +532,30 @@ static s32 cameraCategory(const Mario* mario) {
     return 1 << CubeCameraArea::ECategory_Swim;
 }
 
-static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32* up, const f32* forward = nullptr) {
+// The heading, for a level camera, of a camera of the game's that looks
+// along look (a unit vector) with camUp at its picture's top: the way it
+// looks, or, where that is within 30 degrees of straight down (or up), the
+// way across the ground its picture's top points: "ahead" on the stick.
+static s32 headingOf(f32* out, const f32* look, const f32* camUp, const f32* up) {
+    f32 d = dot(look, up);
+
+    if (d * d > 0.75f) {
+        copy(out, camUp);
+        if (d > 0.0f) {
+            out[0] = -out[0];
+            out[1] = -out[1];
+            out[2] = -out[2];
+        }
+        d = dot(out, up);
+        subScaled(out, d, up);
+    } else {
+        copy(out, look);
+    }
+    return dot(out, out) > 0.04f ? AREA_HEADING : AREA_NONE;
+}
+
+static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32* up, const f32* forward = nullptr,
+                      f32* areaUp = nullptr) {
     s32 saved = CubeCameraArea::sCubeCategory;
     CubeCameraArea* area;
     CameraParamChunk* chunk;
@@ -554,6 +586,12 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
     param = chunk->mGeneralParam;
     zone = MR::getZonePlacementMtx(area->mZoneID)->mMtx;
     type = chunk->mCameraTypeIndex;
+    if (areaUp != nullptr && (type == 0 || type == 34)) {
+        // CameraParallel::calcIdealPose, CameraSlide::calc.
+        TVec3f y(0.0f, 1.0f, 0.0f);
+
+        PSMTXMultVecSR(zone, type == 0 ? &y : &param->mUp, reinterpret_cast< Vec* >(areaUp));
+    }
     // (The types are indices into CameraHolder's table.)
     if (type == 8) {
         return AREA_THERE;  // CAM_TYPE_EYEPOS_FIX_THERE
@@ -576,15 +614,26 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         out[2] += turned[2];
         return AREA_POINT;
     }
-    if (type == 1 || type == 10) {
+    if (type == 1 || type == 10 || type == 7 || type == 31 || type == 27) {
         // CAM_TYPE_TOWER, CAM_TYPE_TOWER_POS. CameraTower::calcIdealPos (and
         // CameraTowerPos::calcIdealPose): the camera is out from the axis
         // (through the point, placed by its zone; none: up) past the player,
-        // so it looks from the player to the axis. Only an axis within 45
+        // so it looks from the player to the axis.
+        // CAM_TYPE_CHARMED_VECREG_TOWER (CameraCharmedVecRegTower::calc: the
+        // arenas of Major Burrows and Bugaboom): the same, turned towards
+        // the boss (the camera register the area's string names) by up to
+        // angle B.
+        // CAM_TYPE_INWARD_TOWER (CameraInwardTower::calcIdealPose: Honeyhive's
+        // hollow, Freezeflame's corridor round the peak): the other way, from
+        // the axis' side to the player and outward.
+        // CAM_TYPE_CHARMED_VECREG (CameraCharmedVecReg::calc: Bouldergeist's
+        // arena, Bowser's first): the "tower" is the boss, its axis the
+        // player's up. Only an axis within 45
         // degrees of the player's "up": round a tower lying on its side
         // (Dreadnought's first planet) that way is down, and this camera
         // needs a level heading.
         TVec3f axis(param->mAxis);
+        const TVec3f* boss = MR::getCameraDirector()->mRegisterHolder->getVec(param->mString.getCharPtr());
         f32 a[3];
         f32 d;
 
@@ -593,6 +642,10 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         }
         PSMTXMultVecSR(zone, &axis, reinterpret_cast< Vec* >(a));
         PSMTXMultVec(zone, &param->mWPoint, reinterpret_cast< Vec* >(out));
+        if (type == 27) {
+            copy(a, up);
+            copy(out, &boss->x);
+        }
         if (!normalize(a)) {
             return AREA_NONE;
         }
@@ -607,7 +660,12 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         if (!(dot(out, out) > 1.0f)) {
             return AREA_NONE;
         }
-        if (forward != nullptr) {
+        if (type == 7) {
+            out[0] = -out[0];
+            out[1] = -out[1];
+            out[2] = -out[2];
+        }
+        if (type == 31 || forward != nullptr) {
             // The game's camera may be off that line by up to
             // pi * (1 - angle A) / 2 round the axis (CamTranslatorTower::
             // setParam, CameraTower::arrangeHorizontalPose: it stays where
@@ -617,18 +675,35 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
             // (a quarter turn to each side). Inside the angle (and a degree
             // past it: eased, the camera only comes near the edge) this
             // camera is free too; past it, it goes to the edge on its side.
+            // (The inward tower's camera leads player 1 by up to angle A,
+            // the one that faces a boss may be off the line by up to axis y.)
             f32 f[3];
-            f32 sinB = MR::cos(param->mAngleA * HALF_PI);
-            f32 cosB = MR::sin(param->mAngleA * HALF_PI);
+            f32 room = type == 7    ? param->mAngleA
+                       : type == 31 ? param->mAngleB
+                       : type == 27 ? param->mAxis.y
+                                    : HALF_PI - param->mAngleA * HALF_PI;
+            f32 sinB = MR::sin(room);
+            f32 cosB = MR::cos(room);
 
             normalize(out);
-            copy(f, forward);
+            if (type == 31) {
+                sub(f, &boss->x, &position.x);
+                subScaled(f, -param->mDist, out);  // from the camera's place on the line
+            } else {
+                copy(f, forward);
+                cosB -= 0.02f * sinB;
+            }
             subScaled(f, dot(f, a), a);
             if (sinB > 0.01f && normalize(f)) {
                 d = dot(f, out);
-                if (d >= cosB - 0.02f * sinB) {
-                    return AREA_NONE;
+                if (d >= cosB) {
+                    if (type != 31) {
+                        return AREA_NONE;
+                    }
+                    copy(out, f);
+                    return AREA_HEADING;
                 }
+                cosB = MR::cos(room);
                 subScaled(f, d, out);
                 if (normalize(f)) {
                     out[0] = out[0] * cosB + f[0] * sinB;
@@ -649,6 +724,77 @@ static s32 cameraArea(f32* out, const TVec3f& position, s32 category, const f32*
         MR::polarToCross(reinterpret_cast< const TVec3f& >(gZeroVec), &look, -1.0f, param->mAngleB, param->mAngleA - HALF_PI);
         PSMTXMultVecSR(zone, &look, reinterpret_cast< Vec* >(out));
         return AREA_HEADING;
+    }
+    if (type == 21) {
+        // CAM_TYPE_TRUNDLE. CameraTrundle::calc: over a roller (its axis
+        // through the point, both placed by the zone), looking down at the
+        // player by angle A from the way round it (a right angle in most:
+        // straight down), the axis across the picture; near its ends the
+        // camera turns by up to angle B (up x: how far along the axis).
+        f32 a[3];
+        f32 r[3];
+        f32 look[3];
+        f32 camUp[3];
+        f32 along;
+        f32 sinA = MR::sin(param->mAngleA);
+        f32 cosA = MR::cos(param->mAngleA);
+        f32 turn = 0.0f;
+
+        PSMTXMultVecSR(zone, &param->mAxis, reinterpret_cast< Vec* >(a));
+        PSMTXMultVec(zone, &param->mWPoint, reinterpret_cast< Vec* >(r));
+        sub(r, &position.x, r);
+        if (!normalize(a)) {
+            return AREA_NONE;
+        }
+        along = dot(r, a);
+        subScaled(r, along, a);
+        if (!normalize(r)) {
+            return AREA_NONE;
+        }
+        cross(out, r, a);  // the way round
+        look[0] = out[0] * cosA - r[0] * sinA;
+        look[1] = out[1] * cosA - r[1] * sinA;
+        look[2] = out[2] * cosA - r[2] * sinA;
+        cross(camUp, a, look);
+        if (param->mUp.x != 0.0f) {
+            turn = param->mAngleB * clamp(along / param->mUp.x, -1.0f, 1.0f);
+        }
+        cross(out, camUp, look);
+        look[0] = look[0] * MR::cos(turn) + out[0] * MR::sin(turn);
+        look[1] = look[1] * MR::cos(turn) + out[1] * MR::sin(turn);
+        look[2] = look[2] * MR::cos(turn) + out[2] * MR::sin(turn);
+        return headingOf(out, look, camUp, up);
+    }
+    if (type == 19) {
+        // CAM_TYPE_CHARMED_FIX. CameraCharmedFix::calc: on the line from the
+        // base point (the axis parameter: a planet's middle, or a point
+        // beside a disc) through the player, ahead of the player and looking
+        // back (the point's z above 0: down at a planet), or behind and
+        // looking on; the up parameter to the picture's top.
+        TVec3f top(param->mUp);
+        f32 look[3];
+        f32 camUp[3];
+        f32 d;
+
+        if (MR::isNearZero(top)) {
+            top.set(0.0f, 1.0f, 0.0f);
+        }
+        PSMTXMultVecSR(zone, &top, reinterpret_cast< Vec* >(camUp));
+        PSMTXMultVec(zone, &param->mAxis, reinterpret_cast< Vec* >(look));
+        if (param->mWPoint.z < 0.0f) {
+            sub(look, &position.x, look);
+        } else {
+            sub(look, look, &position.x);
+        }
+        if (!normalize(look) || !normalize(camUp)) {
+            return AREA_NONE;
+        }
+        d = dot(camUp, look);
+        subScaled(camUp, d, look);
+        if (!normalize(camUp)) {
+            return AREA_NONE;
+        }
+        return headingOf(out, look, camUp, up);
     }
     if (type == 34) {
         // CAM_TYPE_2D_SLIDE. CamTranslatorSlide::setParam and
@@ -684,6 +830,15 @@ static void turnForward(MpSplit* split, const f32* up, f32 sine) {
     split->p2Forward[1] = split->p2Forward[1] * P2_TURN_COS + side[1] * sine;
     split->p2Forward[2] = split->p2Forward[2] * P2_TURN_COS + side[2] * sine;
     normalize(split->p2Forward);
+}
+
+// The camera's "up" is a camera area's from here on (eased there, but at
+// once from the other way up: easing would pass through nothing).
+static void takeUp(MpSplit* split, f32* up, const f32* areaUp) {
+    copy(up, areaUp);
+    if (dot(up, split->p2Up) < -0.5f) {
+        copy(split->p2Up, up);
+    }
 }
 
 // Player 1 has stood still for a while, free and on the ground, beside
@@ -838,6 +993,41 @@ kmCall(0x802AD10C, canShiftToFirstPerson);
 kmCall(0x80311978, endSubjectiveCameraFromState);    // MarioFpView::close's
 kmCall(0x803119C8, endSubjectiveCameraFromState);    // MarioFpView::forceClose's
 
+// Player 2 steers by their own front and not by the picture: on a manta ray
+// (its remote rolled) or swimming (the stick turns the swimmer); or rolls
+// along a course on a Star Ball. The game's cameras for these are pulled
+// along behind the player (CameraRaceFollow, CameraWaterFollow,
+// CameraFollow: the camera stays where it is and only keeps its distance),
+// so player 2's is too. With its heading kept, as it is on foot, the first
+// bend of Loopdeeloop had player 2 ride towards the camera.
+static bool steersByFront(const MarioActor* player2) {
+    const MpState* state = mpState();
+
+    return player2->getMario()->isStatusActive(MarioStatus_Swim) || mpIsBindHost(player2, state->ray[1]) ||
+           mpIsBindHost(player2, state->ball[1]);
+}
+
+// The camera pulled along by the look-at point's move from `was`, as the end
+// of a line behind it. While player 2 comes towards the camera it swings
+// round at the full rate (a line would only do so slowly, the slower the
+// straighter they come).
+static void pullBehind(MpSplit* split, const f32* up, const f32* was) {
+    f32 move[3], left[3];
+    f32 aside;
+    f32 line = split->p2Back < P2_LINE_MAX ? split->p2Back : P2_LINE_MAX;
+
+    sub(move, split->p2Target, was);
+    cross(left, up, split->p2Forward);
+    aside = dot(move, left);
+    if (dot(move, split->p2Forward) < 0.0f) {
+        f32 all = length(dot(move, move));
+
+        aside = aside < 0.0f ? -all : all;
+    }
+    subScaled(split->p2Forward, -aside / line, left);
+    levelForward(split->p2Forward, up);
+}
+
 static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const CameraContext* context) {
     const f32 position[3] = { player2->mPosition.x, player2->mPosition.y, player2->mPosition.z };
     f32 up[3], target[3], goal[3], eye[3];
@@ -854,6 +1044,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     bool sameView = false;  // ... and player 1's camera views that plane head-on too
     bool fixed = plane;
     bool atPoint = false;  // a camera area's fixed point: the camera stands there
+    bool pulled;           // the camera is pulled along behind player 2 (steersByFront)
     f32 point[3];
 
     gravityUp(up, split, player2);
@@ -870,8 +1061,15 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     // In both, as in a 2D section, the D-pad and C do not turn it. (A tower
     // area that leaves the camera room counts only at the room's edge.)
     if (!fixed && !mpState()->p2FirstPerson) {
-        s32 kind = cameraArea(normal, player2->mPosition, cameraCategory(mario), up, split->p2Forward);
+        f32 areaUp[3] = { 0.0f, 0.0f, 0.0f };
+        s32 kind = cameraArea(normal, player2->mPosition, cameraCategory(mario), up, split->p2Forward, areaUp);
 
+        if (normalize(areaUp)) {
+            // (One that looks a fixed way has a fixed "up" too: a Bee who
+            // climbs a honey wall is seen from in front of it, not from
+            // behind with the wall as the floor.)
+            takeUp(split, up, areaUp);
+        }
         if (kind == AREA_THERE) {
             // Where the camera is now: it stays there (not on a cut: that
             // place is the old one's).
@@ -901,6 +1099,7 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     if (!cut) {
         cut = dot(delta, delta) > P2_CUT_DISTANCE * P2_CUT_DISTANCE;
     }
+    pulled = !fixed && steersByFront(player2);
     if (cut) {
         split->p2SinceCut = 0;
     } else if (split->p2SinceCut < 255) {
@@ -941,7 +1140,8 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             // from -z, and its reveal volumes show only from there); else
             // the side this camera is on already.
             f32 way[3];
-            s32 kind = cameraArea(way, player2->mPosition, cameraCategory(mario), up);
+            f32 areaUp[3] = { 0.0f, 0.0f, 0.0f };
+            s32 kind = cameraArea(way, player2->mPosition, cameraCategory(mario), up, nullptr, areaUp);
             if (kind == AREA_POINT) {
                 sub(way, position, way);
             }
@@ -952,7 +1152,14 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
                     side = d;
                 }
             }
-            if (dot(up, split->p2Up) < -0.5f) {
+            if (normalize(areaUp) && dot(areaUp, normal) < 0.5f && dot(areaUp, normal) > -0.5f) {
+                // The area's camera has an "up" of its own: walking round a
+                // disc, or on a wall once gravity has turned, player 2 goes
+                // round in the picture and the picture stays, as player 1's
+                // does there (Dusty Dune's rolling discs, Dreadnought's
+                // turning room).
+                takeUp(split, up, areaUp);
+            } else if (dot(up, split->p2Up) < -0.5f) {
                 if (split->p2Plane && split->p2SinceCut > P2_SETTLE_FRAMES) {
                     copy(up, split->p2Up);  // gravity flipped in the section: keep
                 } else {
@@ -989,9 +1196,11 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
             cross(goal, up, split->p2Forward);
         }
         ease(split->p2Forward, goal, cut ? 1.0f : P2_PLANE_TURN);  // along the normal (the area's way)
-    } else if (split->p2Blocked >= P2_BLOCKED_FRAMES && split->p2Blocked < P2_BLOCKED_FRAMES + P2_BLOCKED_TURNS) {
-        // Held close by a wall for a while: turn round player 2 until the
-        // wall lets go; after a full circle the camera stays as it is. (It
+    } else if (split->p2Blocked >= P2_BLOCKED_FRAMES && split->p2Blocked < P2_BLOCKED_FRAMES + P2_BLOCKED_TURNS &&
+               !(pulled && dot(delta, delta) - dot(delta, up) * dot(delta, up) > 100.0f)) {
+        // Held close by a wall for a while (and not on the way round behind
+        // a moving swimmer or rider): turn round player 2 until the wall
+        // lets go; after a full circle the camera stays as it is. (It
         // used to turn to where player 1's camera looked from, so player
         // 1's camera turned player 2's.)
         turnForward(split, up, P2_TURN_SIN);
@@ -1028,11 +1237,17 @@ static void updatePlayer2Camera(MpSplit* split, MarioActor* player2, const Camer
     if (cut) {
         copy(split->p2Target, target);
     } else {
+        f32 was[3];
+
+        copy(was, split->p2Target);
         sub(delta, target, split->p2Target);
         d = dot(delta, up);
         split->p2Target[0] += (delta[0] - d * up[0]) * P2_TARGET_FOLLOW_H + d * up[0] * P2_TARGET_FOLLOW_V;
         split->p2Target[1] += (delta[1] - d * up[1]) * P2_TARGET_FOLLOW_H + d * up[1] * P2_TARGET_FOLLOW_V;
         split->p2Target[2] += (delta[2] - d * up[2]) * P2_TARGET_FOLLOW_H + d * up[2] * P2_TARGET_FOLLOW_V;
+        if (pulled) {
+            pullBehind(split, up, was);
+        }
     }
 
     // How far back and up: as player 1's camera is while player 1 stands

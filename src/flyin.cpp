@@ -107,7 +107,8 @@ kmCall(0x800C2ABC, startFlightBckWithInterpole);
 
 // Player 2 lands FLY_SIDE beside player 1's landing spot, and some landing
 // spots are small (Melty Molten's first platform: player 2 came down past
-// its edge, into the lava). For LANDING_FRAMES after the flight: a player 2
+// its edge, into the lava). For LANDING_FRAMES after the flight (and a
+// shorter time after each come-back beside player 1, player2.cpp): a player 2
 // who is in the air well below a player 1 who stands is put above player 1.
 #define LANDING_FRAMES 180
 #define LANDING_BELOW 250.0f   // this far below player 1's feet: missed the landing spot

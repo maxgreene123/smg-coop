@@ -23,6 +23,9 @@
  *   MP_DEBUG_ENEMIES_AT=VTABLE: "in front of it" is the side away from the
  *     live actor with that vtable nearest the target (a coconut spun or
  *     kicked flies at it); "victim" lines log that actor.
+ *   MP_DEBUG_ENEMIES_BRING=d (with _AT): that actor is held d behind the
+ *     target, as seen from the player, and half as high up (a spun coconut
+ *     rises so), until the target moves off its place.
  * Logs ("[mp] enemy ..."): every 5 frames to +150, then every 30 to +390:
  * the enemy's nerve, whether dead, place; the player's height above it
  * (along its up), distance, life, what they hold or are bound to; the
@@ -60,6 +63,7 @@ void mpDebugEnemiesInput() {
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
@@ -247,6 +251,23 @@ void mpDebugEnemiesFrame(MpState* state) {
     if (enemy == nullptr) {
         return;
     }
+#ifdef MP_DEBUG_ENEMIES_BRING
+    if (since == 0) {
+        debug->enemySpot[0] = enemy->mPosition.x;
+        debug->enemySpot[1] = enemy->mPosition.y;
+        debug->enemySpot[2] = enemy->mPosition.z;
+    }
+    if (debug->enemyVictim != nullptr && !MR::isDead(debug->enemyVictim) && since >= 5 &&
+        enemy->mPosition.distance(TVec3f(debug->enemySpot[0], debug->enemySpot[1], debug->enemySpot[2])) < 40.0f) {
+        TVec3f up = enemyUp(enemy);
+        TVec3f away = enemy->mPosition - who->mPosition;
+
+        away -= up * away.dot(up);
+        MR::normalizeOrZero(&away);
+        debug->enemyVictim->mPosition = enemy->mPosition + (away + up * 0.5f) * MP_DEBUG_ENEMIES_BRING;
+        debug->enemyVictim->mVelocity.zero();
+    }
+#endif
     if (act == 7 && since == 10) {
         who->forceKill(0);
         OSReport("[mp] enemy t=%u: player %d killed\n", t, MP_DEBUG_ENEMIES_WHO == 1 ? 1 : 2);

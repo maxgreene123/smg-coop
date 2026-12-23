@@ -236,6 +236,13 @@ static void logPlayer1(MpState* state) {
     s32 dot;
 
     MR::normalize(&up);
+    // A camera that looks steeply down (or up): the way its picture's top
+    // points across the ground, as split.cpp's headingOf.
+    if (forward.dot(up) > 0.866f) {
+        forward.set(-view[1][0], -view[1][1], -view[1][2]);
+    } else if (forward.dot(up) < -0.866f) {
+        forward.set(view[1][0], view[1][1], view[1][2]);
+    }
     dot = areaDot(p1->mPosition, up, forward, text, p1, nullptr);
     OSReport("[mp] camera area t=%u p1 camera: p1 (%d %d %d) area %s | camera (%d %d %d)/1000 dot %ld eye (%d %d %d)\n",
              state->debug.stageFrames, (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, text,

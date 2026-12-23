@@ -30,7 +30,7 @@ On Linux: `docs/linux.md` first (set-up from a fresh clone, what differs from Wi
 | `build/smg1/` | Extracted game | `wit extract` of the DATA partition |
 | `build/main.orig.dol` | Untouched `sys/main.dol` | Copy before first build |
 | `build/dolphin-user/` | Test Dolphin profile | `sh scripts/dolphin-test.sh setup` |
-| `out/wbfs-own-save/`, `out/wbfs/` | Wii image with its own save (RM1EMP); the one with the original game's save (RMGEMP) | `python scripts/build.py wbfs`; `... wbfs-shared` (hard rule 2); `-D MP_PROFILE` and `-D MP_DIAG` are the only options it takes |
+| `out/wbfs-own-save/` | Wii image, with a save of its own (RM1EMP) | `python scripts/build.py wbfs` (hard rule 2); `-D MP_PROFILE` and `-D MP_DIAG` are the only options it takes |
 | `agents/NAME/` | Sandboxes | `sh scripts/sandbox.sh NAME` |
 | `build/round/` | Logs of the last test round | `sh tests/round.sh` |
 | `work/` | Old drafts, all merged into `src/` | Nothing. Not needed |
@@ -51,7 +51,7 @@ sh tests/round.sh [LIST [NAMES]]                          # every test of tests/
 sh tests/judge.sh                                         # PASS, FAIL or NONE per test of the round, by its log lines
 SCALE=6 EXTRA_C='Dolphin.Core.CPUCore=5 Dolphin.Core.MMU=True' EXTRA_D='-D MP_DEBUG_DIRTY=0xCD' sh tests/round.sh   # the round as a Wii's CPU sees it (about 4 hours; docs/testing.md, "Wii-like runs")
 EXTRA_D='-D MP_DEBUG_SLOW' sh tests/round.sh             # the round with Auto fallen back to the 30 fps split, as on a slow Wii (x-default fails by design)
-sh tests/round.sh tests/fights.txt [NAME]                # the boss fights to their ends (about 30 minutes for all fourteen)
+sh tests/round.sh tests/fights.txt [NAME]                # the boss fights to their ends (about 40 minutes for all twenty-three)
 sh tests/round.sh tests/fights-p1.txt [NAME]             # the same with player 1 attacking and taking the star (about 25 minutes)
 python -I scripts/check_hooks.py --all                    # every hook against the untouched main.dol (11 known flagged sites)
 python -I scripts/where.py ADDRESS...                     # the function at each address of a crash screen (mod: build/mod.map of that very build)
@@ -76,7 +76,7 @@ Every build starts in split mode Auto (the release default since 2026-12-06; in 
 - All mutable data in `MpState` (`include/mp.hpp`). No globals, no statics, no file-scope objects with constructors.
 - Hooks: `kmBranch`, `kmCall`, `kmWritePointer`, `kmWrite32`. One per source line. Comment what it replaces. Grep `src/` for the address first.
 - Addresses: `Petari/config/RMGE01/symbols.txt`. Disassemble `Petari/build/RMGE01/main.elf` with `Petari/build/binutils/powerpc-eabi-objdump.exe`.
-- Code limit 80 KB for release (0x14000; it was 64 KB until 2026-12-12). Build prints the size. Release is at 69.2 KB (0x114C0, 2026-12-22); 71.5 KB (0x11DE0) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 96 KB (own layout in `include/mp.hpp`).
+- Code limit 80 KB for release (0x14000; it was 64 KB until 2026-12-12). Build prints the size. Release is at 71.8 KB (0x11F60, 2026-12-22); 74.1 KB (0x12880) with `MP_PROFILE` and `MP_DIAG`. Debug builds have 96 KB (own layout in `include/mp.hpp`).
 - A log line of the mod itself (not of a test): `mpLog(...)`, not `OSReport`. Release builds compile it to nothing (1 KB saved); `MP_DEBUG`, `MP_WARP` and `MP_LOG` builds log. Inside `#ifdef MP_DEBUG`: `OSReport`.
 - Fix at a choke point, not per caller.
 - Player 2 as "the player": `mpEnterPlayer2` / `mpLeavePlayer2`. Gate on `mpActivePlayer2()`.

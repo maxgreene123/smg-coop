@@ -49,6 +49,14 @@
  *      (B clamped to 600..3000 as split.cpp clamps it). A pass: "still 90"
  *      with "swim 1 ground 0", and "eased 1". Before 2026-12-21 "still"
  *      stayed 0 and "p2 camera back" 3000 while player 1 swam)
+ *      -D MP_DEBUG_AREAS_SWIM_RUN, with _SWIM_X/_Y/_Z and _BOTH: put there
+ *      once, then both swim with a stroke of A every 40 frames (r = frames
+ *      since), both sticks to the right from r=200 to 329 (the swimmers
+ *      turn round): does each player's camera come round behind them? Every 30
+ *      frames, per player:
+ *        [mp] swim run r=N pK (x y z) swim S moved M behind B
+ *      (M: how far since the last line, level; B: the cosine x1000 between
+ *      the way the camera looks and the way the player moved, levelled)
  *   8  a spot: one player put somewhere (lava, cold water, quicksand, a
  *      black hole's reach, deep water, a 2D section...), the other where
  *      they stand or elsewhere; both players' state every 10 frames:
@@ -102,6 +110,13 @@
 #include "Game/Util/ObjUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include <revolution/os.h>
+#if MP_DEBUG_AREAS == 7 && defined(MP_DEBUG_AREAS_SWIM_RUN)
+#include "Game/System/WPad.hpp"
+#include "Game/System/WPadHolder.hpp"
+#include "Game/System/WPadStick.hpp"
+#include "Game/Util/GamePadUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
+#endif
 #if MP_DEBUG_AREAS == 7 && defined(MP_DEBUG_AREAS_CAMERA)
 #include "Game/Camera/CameraContext.hpp"
 #include "Game/Player/MarioState.hpp"
@@ -518,7 +533,32 @@ static void testAirMeter(u32 t, MarioActor* p2) {
         OSReport("[mp] areas: both held at (%d %d %d), in the water %d\n", (int)spot.x, (int)spot.y, (int)spot.z,
                  MR::isInWater(spot));
     }
+#ifdef MP_DEBUG_AREAS_SWIM_RUN
+    if (t > AREAS_TEST_START + 10 && (t - AREAS_TEST_START) % 30 == 0) {
+        for (s32 i = 0; i < 2; i++) {
+            const MarioActor* who = i == 0 ? mpState()->player1 : p2;
+            TVec3f up = -who->getAirGravityVec();
+            TVec3f look = who->mCamDirZ;
+            f32* last = &mpState()->debug.camWalkLast[i * 3];
+            TVec3f way(who->mPosition.x - last[0], who->mPosition.y - last[1], who->mPosition.z - last[2]);
+
+            look -= up * up.dot(look);
+            way -= up * up.dot(way);
+            f32 moved = way.length();
+            MR::normalize(&look);
+            MR::normalize(&way);
+            OSReport("[mp] swim run r=%u p%d (%d %d %d) swim %d moved %d behind %d\n", t - AREAS_TEST_START, i + 1,
+                     (int)who->mPosition.x, (int)who->mPosition.y, (int)who->mPosition.z, who->getMario()->isSwimming(), (int)moved,
+                     (int)(look.dot(way) * 1000.0f));
+            last[0] = who->mPosition.x;
+            last[1] = who->mPosition.y;
+            last[2] = who->mPosition.z;
+        }
+    }
+    if (t >= AREAS_TEST_START && t < AREAS_TEST_START + 10) {
+#else
     if (t >= AREAS_TEST_START && t < AREAS_TEST_START + 900) {
+#endif
         holdUnder(p2, 0.0f);
 #ifdef MP_DEBUG_AREAS_BOTH
         holdUnder(mpState()->player1, 150.0f);
@@ -766,6 +806,29 @@ static void testSpot(u32 t) {
 // After the Wii Remotes are read (debug.cpp's debugInput): the spot test's
 // scripted Wii Remote.
 void mpDebugAreasInput() {
+#if MP_DEBUG_AREAS == 7 && defined(MP_DEBUG_AREAS_SWIM_RUN)
+    MpState* state = mpState();
+    u32 since = state->debug.stageFrames - AREAS_TEST_START;
+
+    if (state->player2 == nullptr || state->debug.stageFrames < AREAS_TEST_START + 10) {
+        return;
+    }
+    for (s32 i = 0; i < 2; i++) {
+        WPad* pad = MR::getWPad(i);
+        u32* buttons = mpPadButtons(i);
+        bool right = since >= 200 && since < 330;
+
+        pad->mStick->mStick.x = right ? 0.6f : 0.0f;
+        pad->mStick->mStick.y = 0.0f;
+        pad->mStick->mSpeed = right ? 0.6f : 0.0f;
+        if (since % 40 < 6) {
+            buttons[1] |= KPAD_A;
+            if (since % 40 == 0) {
+                buttons[2] |= KPAD_A;
+            }
+        }
+    }
+#endif
 #if MP_DEBUG_AREAS == 8 && (defined(MP_DEBUG_AREAS_SWIM) || defined(MP_DEBUG_AREAS_SPIN))
     MpState* state = mpState();
     u32 since = state->debug.stageFrames - SPOT_START;

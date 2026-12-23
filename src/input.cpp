@@ -16,6 +16,7 @@
 #include "Game/System/GameSystemErrorWatcher.hpp"
 #include "Game/System/WPad.hpp"
 #include "Game/System/WPadHolder.hpp"
+#include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 
 // Replaces MR::getWPad's call to WPadHolder::getWPad.
@@ -106,20 +107,30 @@ static bool isRemotesButton(u32 remotes, s32 word, u32 button) {
 
 /* Windows that wait for A on Wii Remote 1 ("A to continue"), any of which
  * player 2 can bring up (a talk, a form of their own, a star they took):
- * A on either Wii Remote (in a stage with player 2; the file select and
- * the galaxy map are left alone). The result screens, the system windows,
- * the prologue's letter and the skips of a stage's intro share
- * MR::testSystemPadTriggerDecide; the others read
+ * A on either Wii Remote (in a stage with player 2, and where player 2 has
+ * no character: a dome's result screens, the Library's storybook; the file
+ * select and the galaxy map are left alone). The result screens, the
+ * system windows, the prologue's letter and the skips of a stage's intro
+ * share MR::testSystemPadTriggerDecide; the others read
  * MR::testCorePadTriggerA(0) / testCorePadButtonA(0), which also serve
  * player 1's controls (rides, talks): those calls are replaced one by one.
  * (Both remotes are read: the same inside player 2's scope.)
  */
+static u32 menuRemotes();
+
+static u32 windowRemotes() {
+    if (mpState()->player2 != nullptr) {
+        return 3;
+    }
+    return MR::isStageFileSelect() ? 1 : menuRemotes();
+}
+
 static bool padTriggerAEither(s32) {
-    return isRemotesButton(mpState()->player2 != nullptr ? 3 : 1, PAD_PRESSED, KPAD_A);
+    return isRemotesButton(windowRemotes(), PAD_PRESSED, KPAD_A);
 }
 
 static bool padButtonAEither(s32) {
-    return isRemotesButton(mpState()->player2 != nullptr ? 3 : 1, PAD_HELD, KPAD_A);
+    return isRemotesButton(windowRemotes(), PAD_HELD, KPAD_A);
 }
 
 kmBranch(0x803D2AD0, padTriggerAEither);         // MR::testSystemPadTriggerDecide (no argument: the s32 is unused)
@@ -129,6 +140,7 @@ kmCall(0x803770D0, padTriggerAEither);           // PictureBookLayout::exeWaitWi
 kmCall(0x802915FC, padTriggerAEither);           // TicoFat::exeInfo: a hungry Luma's new planet
 kmCall(0x8037B76C, padTriggerAEither);           // ProloguePictureBook::exeKeyWait
 kmCall(0x8036ACE0, padButtonAEither);            // LuigiLetter::exeWait
+kmCall(0x80370CF4, padButtonAEither);            // MoviePlayingSequence::trySkip: the last battle's movie, once seen
 
 bool mpPadConnected(s32 channel) {
     WPad* pad = MR::getWPad(channel);
@@ -338,6 +350,7 @@ kmCall(0x8035C73C, menuDecide);        // GalaxyMapController::tryDisplayAndKeyW
 kmCall(0x8035DBCC, menuDecide);        // GalaxyMapGalaxyDetail::exeDisplay's MR::testCorePadTriggerA(0)
 kmCall(0x8035C50C, menuCancel);        // GalaxyMapController::tryPushBackButton's MR::testSystemTriggerB(): leave the map
 kmCall(0x8037DD00, menuCancel);        // ScenarioSelectLayout::tryCancel's MR::testCorePadTriggerB(0): back from the scenario select
+kmCall(0x803757B8, menuCancel);        // PictureBookCloseButton::trySelect's MR::testCorePadTriggerB(0): the storybook closed
 kmCall(0x801ACDFC, menuCancel);        // AstroDomeGalaxySelector::exeGalaxySelect's MR::testCorePadTriggerB(0): leave the dome's galaxy select
 kmCall(0x80357C74, menuCancel);        // GalaxyConfirmLayout::exeSelecting's MR::testCorePadTriggerB(0): the dome's "go to this galaxy?" back
 

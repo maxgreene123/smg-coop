@@ -12,6 +12,11 @@
  *      the first star (Star1), A every 40 frames. With MP_DEBUG_PROGRESS
  *      and MP_DEBUG_SCENARIO=2 star 1 is taken and star 2 new: an A from no
  *      pointer would pick star 2, Wii Remote 2's pointer picks star 1
+ *   3  the scenario select the test's own script leads to (MP_DEBUG_TALK:
+ *      Rosalina's question about the last battle, answered Yes by Luigi, its
+ *      movie, then the select): Wii Remote 1's pointer on star 1 and its A
+ *      (a talk still open at the stage's end left these menus to the
+ *      talker's Wii Remote: player2.cpp, forgetPlayer2)
  * The stage that follows logs "select: in S scenario N" and ends the test
  * 300 frames into it ("test done: select").
  *
@@ -57,6 +62,8 @@ void mpDebugSelectInput() {
 #define MINIATURE_GALAXY_VTABLE 0x80585674  // __vt__15MiniatureGalaxy
 #define SCENARIO_SELECT_VTABLE 0x805C45C4   // __vt__20ScenarioSelectLayout
 #define BLUE_STAR_VTABLE 0x80579D08         // __vt__17AstroDomeBlueStar
+
+#define SELECT_CHANNEL (MP_DEBUG_SELECT == 3 ? 0 : 1)  // the Wii Remote that picks the star
 
 enum { STEP_WAIT, STEP_GALAXY, STEP_CONFIRM, STEP_SCENARIO, STEP_STAGE };
 
@@ -150,7 +157,7 @@ static const LayoutActor* scenarioSelect() {
 void mpDebugSelectFrame(MpState* state) {
     MpDebug* debug = &state->debug;
 
-    if (state->player2 == nullptr) {
+    if (state->player2 == nullptr || (MP_DEBUG_SELECT == 3 && debug->selectStep < STEP_SCENARIO)) {
         return;
     }
     if (debug->selectStep != STEP_STAGE) {
@@ -257,13 +264,13 @@ void mpDebugSelectInput() {
     if (debug->selectStep == STEP_SCENARIO && since >= 120) {
         layout = debug->selectLayout;
         if (!MR::isDead(layout)) {
-            bool found = mpDebugPointAt(layout, "Star1", 1);
+            bool found = mpDebugPointAt(layout, "Star1", SELECT_CHANNEL);
             if (since % 40 == 0) {
-                OSReport("[mp] select f=%u scenario: Wii Remote 2's pointer on star 1 found %d, A %d\n", debug->selectTicks, found,
-                         since >= 160);
+                OSReport("[mp] select f=%u scenario: Wii Remote %d's pointer on star 1 found %d, A %d\n", debug->selectTicks,
+                         SELECT_CHANNEL + 1, found, since >= 160);
             }
             if (since >= 160) {
-                pressA(1, since);  // (after 40 frames on the star: an A before the pointing counts picks the first new star)
+                pressA(SELECT_CHANNEL, since);  // (after 40 frames on the star: an A before the pointing counts picks the first new star)
             }
         }
         return;

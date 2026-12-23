@@ -67,7 +67,7 @@ def galaxies():
     scenario archive; their StageObjInfo lists the zones."""
     out = {}
     for folder in sorted(p for p in stagedata.STAGEDATA.iterdir() if p.is_dir()):
-        if not (folder / f"{folder.name}Scenario.arc").exists() or not (stagedata.STAGEDATA / f"{folder.name}.arc").exists():
+        if not (folder / f"{folder.name}Scenario.arc").exists() or not stagedata.archive(folder.name).exists():
             continue
         _, tables = stagedata.placements(folder.name)
         zones = set()

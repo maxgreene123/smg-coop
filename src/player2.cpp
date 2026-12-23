@@ -64,6 +64,11 @@
 // then, started to follow.
 #define APPEAR_SIDE 85.0f
 #define APPEAR_HEIGHT 60.0f       // ... and this far above
+// Player 1 may stand at a ledge: for this long a player 2 who fell past the
+// ground beside them is put above player 1 (flyin.cpp's mpGuardLanding; a
+// fall that far takes about 30 frames). Until 2026-12-22 player 2 fell and
+// was down (Space Junk, after the cutscene of the Toad's sling pod).
+#define APPEAR_GUARD_FRAMES 60
 #define BODY_RADIUS 40.0f         // a player's body: the two stay twice this apart...
 #define BODY_HEIGHT 120.0f        // ... unless one is this far above the other (jumping over)
 
@@ -143,6 +148,7 @@ static void unparkPlayer2(MarioActor* player2, MarioActor* player1) {
         mpWarpPlayer(player2, spot);
     } else {
         mpWarpBeside(player2, player1);
+        mpState()->landingFrames = APPEAR_GUARD_FRAMES;
     }
     player2->_482 = false;
     MR::validateHitSensors(player2);
@@ -487,6 +493,12 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->player1 = nullptr;
     state->pullBeam2 = nullptr;
     state->explainPlayer2 = nullptr;
+    // A talk that ends in another stage (Rosalina's "Yes" to the last
+    // battle) is still going here, and the next scene may have no talks to
+    // end it (the scenario select, a dome): its menus would listen to the
+    // talker's Wii Remote alone (input.cpp, menuRemotes).
+    state->talkBusy = false;
+    state->talkPlayer2 = false;
     state->feedLuma = nullptr;  // starbits.cpp: only compared, but the next stage's Luma may get its address
     state->feedLumaBy2 = false;
     state->guidanceAsk2 = false;

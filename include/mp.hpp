@@ -312,6 +312,14 @@ struct MpDebug {
     u8 fuzzStages;                     // ... stages left so far
     u16 fuzzFrozen;                    // ... frames player 1's update has not run, with no cutscene
     s32 fuzzStep;                      // ... player 1's nerve step last frame
+    // debug_rides.cpp (MP_DEBUG_RIDES=5): how each player's camera held its
+    // rider over the race (0: player 1).
+    struct RideCamera {
+        bool on;       // the fields below are last frame's
+        f32 away;
+        f32 nearest, farthest, side, height, step, behind;
+        u32 frames, out;
+    } rideCamera[2];
     u32 ridesWatch;                    // debug_rides.cpp: the balls' state last frame (change log)
     u8 togetherWatch;                  // debug_together.cpp: split and together last frame (change log)
     u8 ridesStep;                      // debug_rides.cpp: 1 the manta ray's race has run, 2 player 2 was killed in it...
@@ -374,6 +382,9 @@ struct MpDebug {
     u32 selectTicks;                   // ... system frames since the debug stage was asked for (the scenario select's scene has no stage frames)
     LiveActor* selectGalaxy;           // ... the dome's galaxy Wii Remote 2 points at
     const LayoutActor* selectLayout;   // ... the scenario select's layout once seen
+    bool sceneRuns;                    // a scene runs (its name is logged when it starts to)
+    u32 sceneFrame;                    // ... frame at the last change of sceneRuns
+    u32 libraryPage;                   // MP_DEBUG_LIBRARY: the storybook's page last logged
 };
 #endif
 
@@ -628,10 +639,13 @@ void mpDebugSettingsCopy(bool load);  // settings.cpp (MP_DEBUG_SETTINGS): the s
 void mpDebugTogetherFrame(MpState* state);  // debug_together.cpp (MP_DEBUG_TOGETHER): one screen while the players are close
 void mpDebugTogetherInput();
 void mpDebugRowsFrame(MpState* state);  // debug_rows.cpp (MP_DEBUG_ROWS_...): checklist rows for player 2
+void mpDebugWalkFrame(MpState* state);  // debug_walk.cpp (MP_DEBUG_WALK): on a honey wall, up Megaleg's leg
+void mpDebugWalkInput();
 void mpDebugRaceFrame(MpState* state);  // debug_race.cpp (MP_DEBUG_RACE): a rail race run to its finish
 void mpDebugRaceInput();
 void mpDebugSelectFrame(MpState* state);  // debug_select.cpp (MP_DEBUG_SELECT): a dome's galaxy select and a scenario select with Wii Remote 2
 void mpDebugSelectInput();
+void mpDebugLibraryInput();  // debug_library.cpp: the storybook (MP_DEBUG_LIBRARY) or the result screens (MP_DEBUG_RESULT) with Wii Remote 2
 void mpDebugProgress();  // debug_progress.cpp (MP_DEBUG_PROGRESS): story progress set before the debug stage is asked for
 bool mpDebugFuzzPadGone();  // ... Wii Remote 2 has dropped out just now (input.cpp)
 void mpDebugMenusInput();                // ... and after the Wii Remotes are read

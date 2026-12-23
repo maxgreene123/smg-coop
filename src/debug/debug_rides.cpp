@@ -80,6 +80,17 @@
  *   logged ("race t=N: nerve X rank R of N"); after the goal, the first
  *   player's A every 50 frames (the results); a Power Star once out and
  *   both players free: the other player is put on it, then as above.
+ *
+ * MP_DEBUG_RIDES=5 (a manta ray stage): 2000 frames of the race raced, both
+ * rays steered by their own Wii Remote's tilt and A along the course
+ * (steerRay). Judges each player's camera at a ray's full speed: every
+ * second "ride cam t=N pP at C speed S water W: away D side X height Y
+ * behind B" (D the camera's distance; X and Y where the rider is in their
+ * half, in thousandths of the depth; B the cosine x1000 between the way the
+ * camera looks and the way the ray goes), and at the end the extremes
+ * ("ride cam all"): the nearest and farthest D, the largest X and Y, the
+ * largest step of the distance in one frame, the smallest B, the frames in
+ * which the rider was out of their picture. A fall ends it too.
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -100,6 +111,7 @@ void mpDebugRidesInput() {
 #include "Game/Map/RaceRail.hpp"
 #include "Game/MapObj/BallOpener.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Ride/SurfRay.hpp"
 #include "Game/Util/ActorMovementUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/RailUtil.hpp"
@@ -135,6 +147,9 @@ static bool raceRuns() {
 
 #if MP_DEBUG_RIDES >= 3
 static void goalRaysFrame(MpState* state);
+#endif
+#if MP_DEBUG_RIDES == 5
+static void rideCameraFrame(MpState* state);
 #endif
 
 // A manta ray stage.
@@ -358,6 +373,146 @@ static void putOnRail(LiveActor* ray, LiveActor* rail, f32 coord, f32 to, f32 pa
     ray->mPosition.set(at + up * height);
 }
 
+#if MP_DEBUG_RIDES == 5
+// The middle of the course's water across the rail at that place: the judge's
+// rail cuts corners (Loopdeeloop, at 47000: straight on where the course
+// bends round). Probed 200 apart across it, from 200 above it to 1200 below.
+static f32 courseMiddle(const TVec3f& at, const TVec3f& side, const TVec3f& down) {
+    f32 first = 0.0f, last = 0.0f, best = 0.0f, nearest = 1.0e6f;
+    bool in = false;
+
+    for (f32 across = -2400.0f; across <= 2400.0f; across += 200.0f) {
+        bool water = false;
+
+        for (f32 depth = -200.0f; depth <= 1200.0f && !water && across < 2400.0f; depth += 100.0f) {
+            water = MR::isInWater(at + side * across + down * depth);
+        }
+        if (water) {
+            if (!in) {
+                first = across;
+            }
+            last = across;
+        } else if (in) {
+            // (the stretch of water nearest the rail)
+            f32 away = first > 0.0f ? first : last < 0.0f ? -last : 0.0f;
+
+            if (away < nearest) {
+                nearest = away;
+                best = (first + last) * 0.5f;
+            }
+        }
+        in = water;
+    }
+    return best;
+}
+
+// The race's rail, a ray's place on it and the way there from the ray:
+// 'left' the sine of the angle from the ray's front to a point of the rail
+// ahead of it, or rather of the course's middle there (each ray keeps to its
+// own side of that).
+static bool rayCourse(const MpState* state, s32 index, f32* left, bool* back) {
+    SurfRay* ray = static_cast< SurfRay* >(state->ray[index]);
+    RaceManager* race;
+    f32 to, length;
+    TVec3f at, dir, way, side;
+
+    if (!raceRuns()) {
+        return false;
+    }
+    race = MR::getSceneObj< RaceManager >(SceneObj_RaceManager);
+    length = MR::getRailTotalLength(race->mPlayerRacer);
+    to = state->raceCoord[index] + 500.0f + ray->mSurfSpeed * 20.0f;
+    if (to > length) {
+        to = length;
+    }
+    MR::calcRailPosAtCoord(&at, race->mPlayerRacer, to);
+    MR::calcRailDirectionAtCoord(&dir, race->mPlayerRacer, to);
+    PSVECCrossProduct(&dir, &ray->mBaseUp, &side);
+    PSVECNormalize(&side, &side);
+    at += side * (courseMiddle(at, side, -ray->mBaseUp) + (index == 0 ? -120.0f : 120.0f)) + dir * (to >= length ? 1000.0f : 0.0f);
+    way = at - ray->mPosition;
+    way -= ray->mBaseUp * ray->mBaseUp.dot(way);
+    if (PSVECMag(&way) < 1.0f) {
+        return false;
+    }
+    PSVECNormalize(&way, &way);
+    PSVECCrossProduct(&ray->mFront, &way, &side);
+    *left = ray->mBaseUp.dot(side);
+    *back = ray->mFront.dot(way) < 0.0f;
+    return true;
+}
+
+#define RIDE_RACED 2000  // the frames judged
+
+// How a player's camera holds the rider, each frame of the race.
+static void rideCameraFrame(MpState* state) {
+    MpDebug* debug = &state->debug;
+    u32 t = debug->stageFrames;
+
+    if (debug->ridesStep != 1 || !raceRuns() || MR::isDemoActive() || !state->split.active) {
+        debug->rideCamera[0].on = debug->rideCamera[1].on = false;
+        return;
+    }
+    // (t below its start: a fall, the stage has started again.)
+    if (t < debug->ridesRaceT || t >= debug->ridesRaceT + RIDE_RACED) {
+        debug->ridesStep = 3;
+        for (s32 i = 0; i < 2; i++) {
+            const MpDebug::RideCamera* cam = &debug->rideCamera[i];
+
+            OSReport("[mp] ride cam all: p%d %u frames to %d, away %d to %d, side %d, height %d, step %d, behind %d, out of the picture %u\n",
+                     i + 1, cam->frames, (int)state->raceCoord[i], (int)cam->nearest, (int)cam->farthest, (int)(cam->side * 1000.0f),
+                     (int)(cam->height * 1000.0f), (int)cam->step, (int)(cam->behind * 1000.0f), cam->out);
+        }
+        mpDebugTestDone("rides");
+        return;
+    }
+    for (s32 i = 0; i < 2; i++) {
+        MpDebug::RideCamera* cam = &debug->rideCamera[i];
+        const MarioActor* player = i == 0 ? state->player1 : state->player2;
+        const f32(*view)[4] = i == 0 ? state->split.p1View : state->split.p2View;
+        TVec3f at;
+        f32 away, side, height, behind;
+
+        if (!mpIsBindHost(player, state->ray[i])) {
+            cam->on = false;
+            continue;
+        }
+        const SurfRay* ray = static_cast< SurfRay* >(state->ray[i]);
+
+        PSMTXMultVec(view, &player->mPosition, &at);
+        away = PSVECMag(&at);
+        side = __fabsf(at.x / at.z);
+        height = __fabsf(at.y / at.z);
+        // (the view looks along minus its third row)
+        behind = -(view[2][0] * ray->mFront.x + view[2][1] * ray->mFront.y + view[2][2] * ray->mFront.z);
+        if (cam->on) {
+            f32 step = __fabsf(away - cam->away);
+
+            cam->step = step > cam->step ? step : cam->step;
+            cam->behind = behind < cam->behind ? behind : cam->behind;
+            cam->nearest = away < cam->nearest ? away : cam->nearest;
+            cam->farthest = away > cam->farthest ? away : cam->farthest;
+            cam->side = side > cam->side ? side : cam->side;
+            cam->height = height > cam->height ? height : cam->height;
+            cam->frames++;
+            if (at.z > 0.0f || side > 0.33f || height > 0.41f) {
+                cam->out++;
+            }
+        } else if (cam->frames == 0) {
+            cam->nearest = cam->farthest = away;
+            cam->behind = 1.0f;
+        }
+        cam->on = true;
+        cam->away = away;
+        if (t % 60 == 0) {
+            OSReport("[mp] ride cam t=%u p%d at %d speed %d water %d: away %d side %d height %d behind %d\n", t, i + 1, (int)state->raceCoord[i],
+                     (int)ray->mSurfSpeed, ray->mInWater, (int)away, (int)(side * 1000.0f), (int)(height * 1000.0f),
+                     (int)(behind * 1000.0f));
+        }
+    }
+}
+#endif
+
 // A manta ray stage: the race to its goal, the first player's ray put
 // along the race's rail.
 static void goalRaysFrame(MpState* state) {
@@ -403,6 +558,10 @@ static void goalRaysFrame(MpState* state) {
         }
         return;
     }
+#if MP_DEBUG_RIDES == 5
+    rideCameraFrame(state);
+    return;
+#endif
     if (debug->ridesStep != 1 || nerve != NERVE_RACE_RUNS || t < debug->ridesRaceT + 120 || t % 10 != 0 || MR::isDemoActive()) {
         return;
     }
@@ -560,6 +719,30 @@ static void tilt(s32 channel, bool side) {
     accel->mHistory[accel->_624] = sample;
 }
 
+#if MP_DEBUG_RIDES == 5
+// A Wii Remote rolled so that its ray turns to the rail ahead, A held but in
+// sharp turns. (SurfRay::updateRotate: the roll adds up to a rate, that to
+// the turn mRotation.z, held 63 times the roll at last.)
+static void steerRay(const MpState* state, s32 index) {
+    const SurfRay* ray = static_cast< SurfRay* >(state->ray[index]);
+    WPadAcceleration* accel = MR::getWPad(index)->mCorePadAccel;
+    f32 left = 0.0f;
+    f32 want, roll;
+    bool back = false;
+
+    if (rayCourse(state, index, &left, &back)) {
+        want = back ? (left > 0.0f ? -70.0f : 70.0f) : -left * 200.0f;
+        want = want < -70.0f ? -70.0f : want > 70.0f ? 70.0f : want;
+        roll = want / 63.0f + (want - ray->mRotation.z) * 0.03f;
+        roll = roll < -1.0f ? -1.0f : roll > 1.0f ? 1.0f : roll;
+        accel->mHistory[accel->_624].set(roll, -0.85f, 0.15f);
+    }
+    if ((left < 0.45f && left > -0.45f && !back) || ray->mSurfSpeed < 20.0f) {
+        mpPadButtons(index)[1] |= KPAD_A;
+    }
+}
+#endif
+
 void mpDebugRidesInput() {
     const MpState* state = mpState();
     u32 t = state->debug.stageFrames;
@@ -574,6 +757,12 @@ void mpDebugRidesInput() {
             }
             tilt(0, false);
             tilt(1, MP_DEBUG_RIDES < 3 && since >= 100 && since < 180);
+#if MP_DEBUG_RIDES == 5
+            if (state->debug.ridesGoalT == 0 && !MR::isDemoActive()) {
+                steerRay(state, 0);
+                steerRay(state, 1);
+            }
+#endif
         }
 #if MP_DEBUG_RIDES >= 3
         // Once the race has run, in a cutscene: both players' A every 50

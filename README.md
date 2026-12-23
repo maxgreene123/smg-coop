@@ -19,7 +19,7 @@ No game files here. Bring your own disc image.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt. Either player walking up to a character starts its event (the Gateway bunnies' chase, Rosalina there).
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
-- **Luigi's own camera.** Mario running about does not move it: it keeps its own distance and height and takes the framing of Mario's camera only while Mario stands still beside Luigi (the game's camera at rest, showing the place both are in). 2D sections: head-on, like Mario's.
+- **Luigi's own camera.** Mario running about does not move it: it keeps its own distance and height and takes the framing of Mario's camera only while Mario stands still beside Luigi (the game's camera at rest, showing the place both are in). On a manta ray, on a Star Ball and when swimming it is pulled along behind him, as the game's is behind Mario. 2D sections: head-on, like Mario's.
 - **Fixed cameras.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way; where it fixes the point the camera stands at, Luigi's camera stands there too. It cannot be turned in such places.
 - **Daredevil comets as in the game.** One hit on either player and the stage starts again.
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
@@ -76,7 +76,6 @@ Then:
 ```sh
 python scripts/build.py          # build/main.dol, also copied into build/smg1
 python scripts/build.py wbfs     # out/wbfs-own-save/Super Mario Galaxy Multiplayer [RM1EMP]/RM1EMP.wbfs
-python scripts/build.py wbfs-shared   # out/wbfs/Super Mario Galaxy Multiplayer [RMGEMP]/RMGEMP.wbfs (the original game's save)
 ```
 
 `wbfs` refuses debug options. Wii image is release only (or `-D MP_PROFILE`).
@@ -86,7 +85,7 @@ python scripts/build.py wbfs-shared   # out/wbfs/Super Mario Galaxy Multiplayer 
 - **Wii:** copy the `Super Mario Galaxy Multiplayer [RM1EMP]` folder to the USB drive's `wbfs` folder. Start from USB Loader GX. Video mode "Disc default". Ocarina off. Video patch off. First time on a Wii: [docs/wii-first-session.md](docs/wii-first-session.md).
 - **Dolphin:** open the WBFS. Set up two emulated Wii Remotes with Nunchuks.
 
-Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of its own** (since 2026-12-18): a Wii and Dolphin keep saves by title ID, so the mod starts with an empty file select and the original game's save stays untouched. The loader's settings per game go by the disc ID: set them again for the new ID. Not yet tried on a real Wii. `wbfs-shared` builds the image as it was before (disc ID RMGEMP, title ID RMGE): files made with it appear in the original game's file select and the other way round, so back the save up before playing that one (Wii menu, Data Management, or the loader's save tools).
+Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of its own** (since 2026-12-18): a Wii and Dolphin keep saves by title ID, so the mod starts with an empty file select and the original game's save stays untouched. The loader's settings per game go by the disc ID: set them again for the new ID. Not yet tried on a real Wii. An image from before that date (disc ID RMGEMP) uses the original game's save: do not play it any more.
 
 ## Known limits
 
@@ -94,11 +93,10 @@ Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of 
 - Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
 - The manta ray's tutorial and the talks around its race are Mario's: Luigi gets his own ray once the race runs.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
-- Untested for Luigi: a coconut that hits an enemy, the honey wall as Bee Luigi.
 - A race's judge places each player a little differently from the game's own rule (by the feet, with no off-rail rule); races run to their finish with either player, and a lost race is the game's retry for both.
 - Lens flares off while split. Screen blur and depth of field off while split. Bloom in Luigi's half follows the area Mario is in (the sea's underwater glow follows each player).
 - Every boss fight has been run to its end in a test, Grand Stars included, with either player attacking and taking the star.
-- On a real Wii the mod has booted and played in split screen (2026-12-10), and the screen went black at times: not found yet ([docs/WIP.md](docs/WIP.md) row 57). Not yet checked there: frame rate, memory over a long session, the HOME menu closing.
+- Not yet shown on a real Wii in a valid test (the sessions of December 2026 do not count). To check there ([docs/WIP.md](docs/WIP.md), "Real Wii checks"): boot and play, frame rate, memory over a long session, the HOME menu closing.
 
 Status and next steps: [PLAN.md](PLAN.md). What works and how far it is tested: [docs/features.md](docs/features.md). Open work: [docs/WIP.md](docs/WIP.md).
 
@@ -122,7 +120,7 @@ In the repository:
 | `tests/round.sh`, `tests/judge.sh` | Run the list of scripted tests (`tests/round.txt`: one build and one Dolphin run each), then judge each by its log lines. |
 | `scripts/sandbox.sh` | Separate workspace for a parallel test agent. |
 | `scripts/agent-watch.sh` | Says when a sandbox has gone quiet. |
-| `scripts/stagedata.py`, `stageobjects.py`, `stagesurvey.py` | Read the game's stage archives: what a galaxy places, where an object appears, counts over all stages. |
+| `scripts/stagedata.py`, `stageobjects.py`, `stagesurvey.py`, `camareas.py`, `collision.py` | Read the game's stage archives: what a galaxy places, where an object appears, counts over all stages, camera areas, a model's collision by kind of floor and wall. |
 | `docs/README.md` | Index of the docs and reading order. |
 | `docs/architecture.md` | How the mod works. |
 | `docs/features.md` | What is done and what was tested. |
@@ -146,7 +144,7 @@ Not in the repository (set up per machine, see "Build" and `CLAUDE.md`):
 | `tools/` | Kamek and wit. |
 | `Game/` | Your disc image. |
 | `build/` | Extracted game (`build/smg1`), build output, Dolphin test profile, test results. |
-| `out/wbfs/` | The Wii image. |
+| `out/wbfs-own-save/` | The Wii image. |
 | `agents/` | Sandboxes of parallel agents. |
 
 ## Credits

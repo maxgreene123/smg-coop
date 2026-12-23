@@ -133,6 +133,19 @@ void mpDebugProgress() {
         }
         open = follow(holder);
     }
+#ifdef MP_DEBUG_LIBRARY
+    // debug_library.cpp: the storybook's first chapter is there to be read
+    // (the game counts new stars down to it, with grand star 3 taken).
+    holder->setGameEventValue("LibraryOpenNewStarCount", 0);
+    holder->tryOnGameEventFlag("PictureBookA");
+    OSReport("[mp] progress: the storybook has %ld chapters, %ld read\n", holder->getPictureBookChapterCanRead(),
+             holder->getPictureBookChapterAlreadyRead());
+#endif
+#if MP_DEBUG_LETTER == 1
+    *reinterpret_cast< u16* >(reinterpret_cast< u8* >(holder->mPlayerStatus) + 0x0E) = 10;  // GameDataPlayerStatus::mPlayerLeftSupply (private): five more lives by letter
+#elif MP_DEBUG_LETTER == 2
+    holder->setGameEventValue("LuigiEventState", 0xFF02);  // FindingLuigiEventScheduler::STATE_DISAPPEAR
+#endif
     for (s32 i = 1; i <= 7; i++) {
         grand += holder->hasGrandStar(i);
     }

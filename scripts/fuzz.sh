@@ -16,6 +16,10 @@
 # same command gives the same run again. A "fuzz BAD" line counts as an
 # error too: a rule of two-player play was broken (debug_fuzz.cpp lists them).
 #
+# Not a scenario to play: the hidden star's number in a big galaxy (6; 7 in
+# Battlerock and Dusty Dune). The game never loads it, and loading it crashes
+# in the game's own SpinDriverPathStorageScenario::setup.
+#
 # A tour: TOUR=2000 [STAGES=8] sh scripts/fuzz.sh EggStarGalaxy
 # starts in that galaxy and leaves each stage for another one (the hash
 # picks) at a t between TOUR and twice TOUR, whatever the players are doing,
