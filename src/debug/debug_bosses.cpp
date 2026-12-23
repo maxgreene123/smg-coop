@@ -569,8 +569,15 @@ static void partnerPod(MpState* state) {
         return;
     }
     debug->fightPartnerPod = pod;
-    if (!player1->_934 && pod->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SLING_NRV_FREE)) {
+    if (player1->_934 || (state->standFrames[0] >= 10 && !player1->getMario()->isDamaging())) {
+        debug->fightPartnerTries = 0;
+    }
+    // (No pod takes a hurt player, and the hurt state ends only on the
+    // ground, once they have got up: held at the pod, it would never end.)
+    if (!player1->_934 && !player1->getMario()->isDamaging() && debug->fightPartnerTries < 60 &&
+        pod->mSpine->mCurrNerve == reinterpret_cast< const Nerve* >(SLING_NRV_FREE)) {
         HitSensor* bind = pod->getSensor("bind");
+        debug->fightPartnerTries++;
         mpWarpPlayer(player1, bind != nullptr ? bind->mPosition : pod->mPosition);
         player1->getMario()->invalidateRelativePosition();
     }
@@ -917,6 +924,18 @@ static void attack(MpState* state, LiveActor* target, s32 how, f32 up_) {
         if (name == nullptr) {
             return;
         }
+        if (how == 5 && (state->standFrames[index] < 10 || attacker->getMario()->isDamaging())) {
+            // Not before they stand and have got up from a needle of his:
+            // no pod takes a hurt player, and held at the pod every frame
+            // they would stay hurt.
+            if (++debug->fightPodFall == 900) {
+                OSReport("[mp] fight t=%u player %d has not stood for 900 frames: states %08x %08x\n", debug->stageFrames, index + 1,
+                         reinterpret_cast< const u32* >(&attacker->getMovementStates())[0],
+                         reinterpret_cast< const u32* >(&attacker->getMovementStates())[1]);
+            }
+            return;
+        }
+        debug->fightPodFall = 0;
         debug->fightStep2++;
         if (how == 5) {
             // The real attack: the attacker gets into a sling pod, pulls it
@@ -1067,10 +1086,11 @@ static void logFight(MpState* state) {
                  debug->stageFrames, p1->getMovementStates()._1, state->standFrames[0], state->safeSpotSet[0], (int)state->safeSpot[0][0],
                  (int)state->safeSpot[0][1], (int)state->safeSpot[0][2], p2->getMovementStates()._1, state->standFrames[1],
                  state->safeSpotSet[1], (int)state->safeSpot[1][0], (int)state->safeSpot[1][1], (int)state->safeSpot[1][2]);
-        OSReport("[mp] fight t=%u movement states: p1 %08x %08x speed %d | p2 %08x %08x speed %d\n", debug->stageFrames,
+        OSReport("[mp] fight t=%u movement states: p1 %08x %08x speed %d status %d hurt %d | p2 %08x %08x speed %d status %d hurt %d\n", debug->stageFrames,
                  reinterpret_cast< const u32* >(&p1->getMovementStates())[0], reinterpret_cast< const u32* >(&p1->getMovementStates())[1],
-                 (int)p1->mVelocity.length(), reinterpret_cast< const u32* >(&p2->getMovementStates())[0],
-                 reinterpret_cast< const u32* >(&p2->getMovementStates())[1], (int)p2->mVelocity.length());
+                 (int)p1->mVelocity.length(), p1->getMario()->getCurrentStatus(), p1->getMario()->isDamaging(),
+                 reinterpret_cast< const u32* >(&p2->getMovementStates())[0], reinterpret_cast< const u32* >(&p2->getMovementStates())[1],
+                 (int)p2->mVelocity.length(), p2->getMario()->getCurrentStatus(), p2->getMario()->isDamaging());
     }
 }
 
@@ -1231,6 +1251,8 @@ static void loseFight(MpState* state) {
 #define KOOPA_PLATE_WAIT KOOPA_NRV(0x806A01E0)
 #define KOOPA_MAIN_HIP_DROP KOOPA_NRV(0x8069E9D4)
 #define KOOPA_MAIN_CHASE 0x8069E9B0       // ... Wander, Search, Find: the next three words
+#define KOOPA_MAIN_JUMP_AWAY KOOPA_NRV(0x8069E9C0)
+#define KOOPA_MAIN_ROLL KOOPA_NRV(0x8069E9DC)
 #define KOOPA_MAIN_DAMAGE_ESCAPE KOOPA_NRV(0x8069E9E0)
 #define KOOPA_HIP_RUN 0x8069EB60          // ... JumpStart, JumpUp: the next two words
 #define KOOPA_HIP_JUMP_WAIT_AIR KOOPA_NRV(0x8069EB6C)
@@ -1487,6 +1509,24 @@ static void fightKoopa(MpState* state, LiveActor* koopa) {
     }
     if (level3 != 0) {
         return;  // (Bowser 3's first two battles: nothing else to do)
+    }
+    if (sequencer->mVs == 3 && (mainNerve == KOOPA_MAIN_ROLL || mainNerve == KOOPA_MAIN_JUMP_AWAY)) {
+        // Battle 3: a roll that hits a player is followed by another one
+        // (KoopaBattleMain::exeAttackRoll), without end while both stand
+        // still. Both keep off the ground and away from him, as players
+        // who jump his roll.
+        for (s32 i = 0; i < 2 && t % 15 == 0; i++) {
+            MarioActor* player = playerByIndex(state, i);
+            TVec3f up = -player->getAirGravityVec();
+            TVec3f away = player->mPosition - koopa->mPosition;
+            away -= up * away.dot(up);
+            if (isInPlay(state, i) && away.squared() > 1.0f) {
+                away.setLength(1800.0f);
+                mpWarpPlayer(player, koopa->mPosition + away + up * 300.0f);
+                player->getMario()->invalidateRelativePosition();
+            }
+        }
+        return;
     }
     if (mainNerve == KOOPA_MAIN_HIP_DROP && nerve == KOOPA_HIP_JUMP_WAIT_AIR && step >= 1) {
         if (debug->fightHitFrame != 0xFFFFFFFF) {

@@ -23,32 +23,25 @@
  *      player1Steady, 2026-12-21: no screen box after t=1140);
  *      -D MP_DEBUG_AREAS_SWIM_X/_Y/_Z: instead, both players held at that
  *      spot, player 1 150 along x, put back every frame (held still, player
- *      1 counts as steady). Tests t-swimbox60/30: (11097 7325 43443), 600
- *      under the surface of the 940-deep lake of the twin falls (water area
- *      1): player 2's camera under water, his swimming screen box in both
- *      halves. Player 1's camera there is its camera area's, looking down
- *      from far above the water (no box of player 1's). In none of the
- *      stage's waters tried (the pool, this lake, the sea's bowl at (2680
- *      -1380 2847): no box for either) is the game's camera under water
- *      with a player near the surface. Each 30 frames, per player:
+ *      1 counts as steady). In the 940-deep lake of the twin falls (water
+ *      area 1, 11097 7325 43443) the camera area looks down from far above
+ *      the water. Held still, neither player's camera goes under water in
+ *      any of the stage's waters; swimming, it dives with them: tests
+ *      t-swimbox60/30 add _SWIM_RUN, below, in the sea's bowl at (2680
+ *      -1380 2847), each player's box in their half.
+ *      Each 30 frames, per player:
  *        [mp] areas t=N box pK: mode M alpha A/B camera in water W,
  *             surface distance D, camera z.up Z/100
  *      (MarioActor::decideShadowMode: mode 3 or 7 uses the box; drawn once
  *      its alpha, A for 3, B for 7, is 2 or more);
- *      -D MP_DEBUG_AREAS_CAMERA, with _BOTH: player 2's camera distance
- *      beside a swimming player 1 (split.cpp, player1Steady). At t=1010
- *      player 2's camera is put 3000 back, as a cut left it in the pool;
- *      every 30 frames
- *        [mp] pool camera t=N: p1 swim S ground G still K | p1 camera back
- *             B height H | p2 camera back B2 height H2
- *      (still: frames player 1 has floated or stood still, 90 the most;
- *      p1 camera: how far behind and above the point 120 over player 1's
- *      feet the game's camera is, as split.cpp reads it); at t=1890
- *        [mp] pool camera t=1890: p2 back B2, p1 camera back B, eased E
- *      E 1: player 2's distance has come within 15% of player 1's camera's
- *      (B clamped to 600..3000 as split.cpp clamps it). A pass: "still 90"
- *      with "swim 1 ground 0", and "eased 1". Before 2026-12-21 "still"
- *      stayed 0 and "p2 camera back" 3000 while player 1 swam)
+ *      -D MP_DEBUG_AREAS_CAMERA, with _BOTH: both players' cameras in the
+ *      pool, each from the point 120 above its player's feet; every 30
+ *      frames
+ *        [mp] pool camera t=N: p1 swim S p2 swim S | p1 camera back B
+ *             height H | p2 camera back B height H
+ *      and at t=1890
+ *        [mp] pool camera: alike A
+ *      A 1: distance and height of player 2's are within 15% of player 1's.
  *      -D MP_DEBUG_AREAS_SWIM_RUN, with _SWIM_X/_Y/_Z and _BOTH: put there
  *      once, then both swim with a stroke of A every 40 frames (r = frames
  *      since), both sticks to the right from r=200 to 329 (the swimmers
@@ -124,6 +117,7 @@
 #include "Game/Util/MathUtil.hpp"
 #endif
 #if MP_DEBUG_AREAS == 8
+#include "Game/Camera/CameraContext.hpp"
 #include "Game/Map/HitInfo.hpp"
 #include "Game/Map/WaterAreaHolder.hpp"
 #include "Game/Player/MarioMapCode.hpp"
@@ -460,39 +454,38 @@ static void testFireBar(u32 t, MarioActor* p2) {
 #define MP_DEBUG_AREAS_WATER 0
 #endif
 #ifdef MP_DEBUG_AREAS_CAMERA
-// Player 1's camera (the game's: player 1's view, also while player 2's is
-// set) from the point 120 above player 1's feet, along player 1's "up" and
-// across it, as split.cpp's player1CameraOffset takes it; and player 2's
-// camera's distance and height. verdict: whether player 2's has come to
-// player 1's.
+// Each player's camera (player 1's view, also while player 2's is set) from
+// the point 120 above their feet, along their "up" and across it. verdict:
+// whether player 2's keeps the distance and height player 1's does.
 static void logPoolCamera(u32 t, bool verdict) {
     MpState* state = mpState();
-    MarioActor* p1 = state->player1;
-    Mario* mario = p1->getMario();
-    CameraContext* context = MR::getSceneObj< CameraContext >(SceneObj_CameraContext);
-    const f32(*view)[4] = state->split.p2ViewSet ? state->split.p1View : context->mView.mMtx;
-    TVec3f eye(-(view[0][0] * view[0][3] + view[1][0] * view[1][3] + view[2][0] * view[2][3]),
-               -(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
-               -(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
-    TVec3f up = -p1->getAirGravityVec();
-    TVec3f offset;
-    f32 height;
-    f32 back;
+    f32 back[2], height[2];
 
-    MR::normalize(&up);
-    offset = eye - (p1->mPosition + up * 120.0f);
-    height = offset.dot(up);
-    offset -= up * height;
-    back = offset.length();
-    if (!verdict) {
-        OSReport("[mp] pool camera t=%u: p1 swim %d ground %d still %u | p1 camera back %d height %d | p2 camera back %d height %d\n",
-                 t, mario->isStatusActive(MarioStatus_Swim), p1->getMovementStates()._1, state->split.p1Still, (int)back,
-                 (int)height, (int)state->split.p2Back, (int)state->split.p2Height);
-        return;
+    for (s32 i = 0; i < 2; i++) {
+        const MarioActor* player = i == 0 ? state->player1 : state->player2;
+        const f32(*view)[4] = i == 1                  ? state->split.p2View
+                              : state->split.p2ViewSet ? state->split.p1View
+                                                       : mpCameraContext()->mView.mMtx;
+        TVec3f eye(-(view[0][0] * view[0][3] + view[1][0] * view[1][3] + view[2][0] * view[2][3]),
+                   -(view[0][1] * view[0][3] + view[1][1] * view[1][3] + view[2][1] * view[2][3]),
+                   -(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]));
+        TVec3f up = -player->getAirGravityVec();
+        TVec3f offset;
+
+        MR::normalize(&up);
+        offset = eye - (player->mPosition + up * 120.0f);
+        height[i] = offset.dot(up);
+        offset -= up * height[i];
+        back[i] = offset.length();
     }
-    back = back < 600.0f ? 600.0f : (back > 3000.0f ? 3000.0f : back);
-    OSReport("[mp] pool camera t=%u: p2 back %d, p1 camera back %d, eased %d\n", t, (int)state->split.p2Back, (int)back,
-             __fabs(state->split.p2Back - back) < 0.15f * back);
+    OSReport("[mp] pool camera t=%u: p1 swim %d p2 swim %d | p1 camera back %d height %d | p2 camera back %d height %d\n", t,
+             state->player1->getMario()->isStatusActive(MarioStatus_Swim),
+             state->player2->getMario()->isStatusActive(MarioStatus_Swim), (int)back[0], (int)height[0], (int)back[1],
+             (int)height[1]);
+    if (verdict) {
+        OSReport("[mp] pool camera: alike %d\n",
+                 __fabs(back[1] - back[0]) < 0.15f * back[0] && __fabs(height[1] - height[0]) < 0.15f * back[0]);
+    }
 }
 #endif
 
@@ -591,10 +584,6 @@ static void testAirMeter(u32 t, MarioActor* p2) {
         }
     }
 #ifdef MP_DEBUG_AREAS_CAMERA
-    if (t == AREAS_TEST_START + 10) {
-        mpState()->split.p2Back = 3000.0f;
-        OSReport("[mp] pool camera t=%u: player 2's camera put 3000 back\n", t);
-    }
     if (t > AREAS_TEST_START + 10 && t < AREAS_TEST_START + 890 && t % 30 == 0) {
         logPoolCamera(t, false);
     }
@@ -791,13 +780,18 @@ static void testSpot(u32 t) {
     if (since % 10 == 0) {
         logSpotPlayer(t, 0);
         logSpotPlayer(t, 1);
-        // Where player 2's camera looks (its view's -z; a 2D section: the
-        // side of the plane it views from).
-        if (mpState()->split.p2CameraValid) {
-            const f32(*view)[4] = mpState()->split.p2View;
+        // Where the camera of the player put there looks (its view's -z; a
+        // 2D section: the side of the plane it views from), and where the
+        // top of its picture points (the view's y).
+        if (MP_DEBUG_AREAS_WHO == 1 || mpState()->split.p2CameraValid) {
+            const MpSplit* split = &mpState()->split;
+            const f32(*view)[4] = MP_DEBUG_AREAS_WHO == 2 ? split->p2View
+                                  : split->p2ViewSet      ? split->p1View
+                                                          : mpCameraContext()->mView.mMtx;
 
-            OSReport("[mp] spot t=%u p2 camera looks (%d %d %d)/100\n", t, (int)(-view[2][0] * 100.0f),
-                     (int)(-view[2][1] * 100.0f), (int)(-view[2][2] * 100.0f));
+            OSReport("[mp] spot t=%u p%d camera looks (%d %d %d)/100 top (%d %d %d)/100\n", t, MP_DEBUG_AREAS_WHO,
+                     (int)(-view[2][0] * 100.0f), (int)(-view[2][1] * 100.0f), (int)(-view[2][2] * 100.0f),
+                     (int)(view[1][0] * 100.0f), (int)(view[1][1] * 100.0f), (int)(view[1][2] * 100.0f));
         }
     }
 }

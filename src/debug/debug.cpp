@@ -63,7 +63,8 @@
  *       player 2's first Bee (the save's flag left off): the first-time
  *       camera and explanation window run; logs "first bee" every 10
  *       frames t=1800-1970 (split kept, cutscene starter, player 1 with Wii
- *       Remote 1's stick held t=1810-1950); Wii Remote 2's A at t=1930
+ *       Remote 1's stick held t=1810-1950, how far player 2's camera is
+ *       from them: it comes close); Wii Remote 2's A at t=1930
  *       closes the window
  *   MP_DEBUG_TRAVEL
  *       player 1 is put on a launch star and shakes Wii Remote 1: player 2
@@ -86,7 +87,7 @@
  *       debug_talk.cpp: player 2 (or player 1) is put beside the nearest
  *       character and presses A: that player should talk (talk.cpp)
  *   MP_DEBUG_CAMERA
- *       logs player 2's chase camera once a second (split.cpp)
+ *       logs player 2's camera once a second (camera.cpp)
  *   MP_DEBUG_CAMERA_AREA [MP_DEBUG_CAMERA_AREA_X/Y/Z]
  *       debug_camera.cpp: player 2 in a camera area that fixes the camera's
  *       direction (Good Egg's pirate ship): player 2's camera looks that
@@ -561,10 +562,10 @@ static void debugPowerUp(MpState* state) {
     // cutscene, where player 1 is (Wii Remote 1's stick held t=1810-1950).
     if (t >= 1800 && t < 1980 && t % 10 == 0) {
         DemoDirector* director = MR::getSceneObj< DemoDirector >(SceneObj_DemoDirector);
-        OSReport("[mp] t=%u first bee: demo %d starter %p (p2 %p observer %p) split %d | p1 (%d %d %d) | p2 (%d %d %d) mode %u parked %d\n",
+        OSReport("[mp] t=%u first bee: demo %d starter %p (p2 %p observer %p) split %d | p1 (%d %d %d) | p2 (%d %d %d) mode %u parked %d | camera 2 %d away\n",
                  t, director->mIsActive, director->_2C, p2, state->explainPlayer2, state->split.active, (int)p1->mPosition.x,
                  (int)p1->mPosition.y, (int)p1->mPosition.z, (int)p2->mPosition.x, (int)p2->mPosition.y,
-                 (int)p2->mPosition.z, p2->mPlayerMode, state->player2Parked);
+                 (int)p2->mPosition.z, p2->mPlayerMode, state->player2Parked, (int)state->split.p2Back);
     }
 #endif
     // t=2000-2150: Wii Remote 2's A is held (debugInput): a Bee player 2
@@ -667,11 +668,11 @@ static void debugPowerUpItem(MpState* state) {
                      (int)state->split.p2FarZ, (int)state->split.p2Eye[0], (int)state->split.p2Eye[1], (int)state->split.p2Eye[2]);
             {
                 const f32 (*v)[4] = state->split.p2View;
-                OSReport("[mp] item view 2: camera (%d %d %d), valid %d, 2D %d blocked %d\n",
+                OSReport("[mp] item view 2: camera (%d %d %d), valid %d, 2D %d\n",
                          (int)-(v[0][0] * v[0][3] + v[1][0] * v[1][3] + v[2][0] * v[2][3]),
                          (int)-(v[0][1] * v[0][3] + v[1][1] * v[1][3] + v[2][1] * v[2][3]),
                          (int)-(v[0][2] * v[0][3] + v[1][2] * v[1][3] + v[2][2] * v[2][3]), state->split.p2CameraValid,
-                         state->split.p2Plane, state->split.p2Blocked);
+                         p2->getMovementStates()._37);
             }
         }
     }
@@ -1681,7 +1682,7 @@ void mpDebugFrame() {
     mpDebugGapsFrame(state);  // debug_gaps.cpp (MP_DEBUG_GAPS)
     mpDebugStarbitsFrame(state);  // debug_starbits.cpp (MP_DEBUG_STARBITS)
     mpDebugPodsFrame(state);  // debug_pods.cpp (MP_DEBUG_PODS)
-    mpDebugCameraFrame(state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL)
+    mpDebugCameraFrame(state);  // debug_camera.cpp (MP_DEBUG_CAMERA_AREA)
     mpDebugEnemiesFrame(state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES)
 #ifdef MP_DEBUG_SCREEN
     debugScreen(state);
@@ -1730,14 +1731,14 @@ void mpDebugFrame() {
                  (int)p1->mPosition.x, (int)p1->mPosition.y, (int)p1->mPosition.z, p2,
                  (int)p2->mPosition.x, (int)p2->mPosition.y, (int)p2->mPosition.z);
 #ifdef MP_DEBUG_CAMERA
-        // Player 2's chase camera (split.cpp): where it wants to be, how far
-        // walls let it, its distance and height, its up.
-        OSReport("[mp] t=%u p2 camera eye (%d %d %d) target (%d %d %d) pull %d%% back %d height %d up (%d %d %d)/100 water %d plane %d forward (%d %d %d)/100\n",
+        // Player 2's camera (camera.cpp): where it is and looks, its
+        // distance and height, its up; whether player 2 is in a 2D section.
+        OSReport("[mp] t=%u p2 camera eye (%d %d %d) target (%d %d %d) back %d height %d up (%d %d %d)/100 water %d plane %d forward (%d %d %d)/100\n",
                  state->debug.stageFrames, (int)state->split.p2Eye[0], (int)state->split.p2Eye[1],
                  (int)state->split.p2Eye[2], (int)state->split.p2Target[0], (int)state->split.p2Target[1],
-                 (int)state->split.p2Target[2], (int)(state->split.p2Pull * 100.0f), (int)state->split.p2Back,
+                 (int)state->split.p2Target[2], (int)state->split.p2Back,
                  (int)state->split.p2Height, (int)(state->split.p2Up[0] * 100.0f), (int)(state->split.p2Up[1] * 100.0f),
-                 (int)(state->split.p2Up[2] * 100.0f), state->split.p2CameraInWater, state->split.p2Plane,
+                 (int)(state->split.p2Up[2] * 100.0f), state->split.p2CameraInWater, p2->getMovementStates()._37,
                  (int)(state->split.p2Forward[0] * 100.0f), (int)(state->split.p2Forward[1] * 100.0f),
                  (int)(state->split.p2Forward[2] * 100.0f));
 #endif
@@ -1758,8 +1759,8 @@ void mpDebugFrame() {
 #include "Game/Camera/CameraManGame.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/MathUtil.hpp"
-// MP_DEBUG_TURN_BOTH (with MP_DEBUG_TURN): player 1 walks a little (t=1000 to
-// 1029: the game keeps a stage's start camera until then), then both Wii
+// MP_DEBUG_TURN_BOTH (with MP_DEBUG_TURN): both players walk a little (t=1000
+// to 1029: the game keeps a stage's start camera until then), then both Wii
 // Remotes' D-pad left at t=1100 (held 20 frames), and which way each
 // player's camera turns for it. The turn is that of the camera's level
 // direction about its player's "up" since t=1095, as sine and cosine x1000
@@ -1776,11 +1777,13 @@ static void turnBoth(MpState* state, u32 t) {
     if (who[0] == nullptr || who[1] == nullptr) {
         return;
     }
-    // (The game keeps a stage's start camera until player 1 has moved.)
-    if (t >= 1000 && t < 1030 && MR::getWPad(0) != nullptr) {
-        MR::getWPad(0)->mStick->mStick.x = 0.0f;
-        MR::getWPad(0)->mStick->mStick.y = 1.0f;
-        MR::getWPad(0)->mStick->mSpeed = 1.0f;
+    // (The game keeps a stage's start camera until its player has moved.)
+    if (t >= 1000 && t < 1030) {
+        for (s32 i = 0; i < 2; i++) {
+            MR::getWPad(i)->mStick->mStick.x = 0.0f;
+            MR::getWPad(i)->mStick->mStick.y = 1.0f;
+            MR::getWPad(i)->mStick->mSpeed = 1.0f;
+        }
     }
     if (t >= 1100 && t < 1120) {
         pressPad(0, KPAD_LEFT, t == 1100);
@@ -2078,6 +2081,11 @@ static void debugInput() {
 #ifdef MP_DEBUG_TURN_BOTH
     turnBoth(mpState(), mpState()->debug.stageFrames);
 #elif defined(MP_DEBUG_TURN)
+    if (mpState()->debug.stageFrames >= 1050 && mpState()->debug.stageFrames < 1080) {
+        MR::getWPad(1)->mStick->mStick.x = 1.0f;  // (the stage's start camera stays until its player has moved)
+        MR::getWPad(1)->mStick->mStick.y = 0.0f;
+        MR::getWPad(1)->mStick->mSpeed = 1.0f;
+    }
     if (mpState()->debug.stageFrames >= 1100 && mpState()->debug.stageFrames < 1172) {
         pressPad(1, KPAD_LEFT, false);
     }

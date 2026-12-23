@@ -16,11 +16,10 @@
  *     control, from aiming.cpp's hooks in LiveActor::movement) or handles a
  *     message or a collision (interaction.cpp), player 2 is "the player"
  *     (interaction.cpp's scope: MarioHolder, Wii Remote 2, the Luigi flag);
- *   - event cameras asked for on player 2's behalf are not started, and
- *     the game's camera is not told to follow someone else: the game's
- *     camera is player 1's, and player 2's own (split.cpp) follows them
- *     anyway. That goes for the bound object's logic and messages, and
- *     for player 2's own update (warp pads);
+ *   - event cameras asked for on player 2's behalf are player 2's
+ *     camera's (camera.cpp, MpState::p2Camera), and the game's camera
+ *     (player 1's) knows nothing of them. That goes for the bound object's
+ *     logic and messages, and for player 2's own update (warp pads);
  *   - an object holds one player: a player cannot grab what the other
  *     holds (interaction.cpp refuses the request);
  *   - a player 2 who is parked (cutscene, "Player 2: Off"...) or respawns
@@ -28,8 +27,8 @@
  * Power Stars are binds too: the star holds the player who touched it and
  * plays the star-get around "the player" from its own logic. Player 2
  * takes a star like any other bind, with one difference: the star's
- * cameras are wanted (the star-get is shown full screen, split.cpp), so
- * they are started. Player 1 sits the star-get out (cutscenes.cpp).
+ * cameras are the game's camera's (the star-get is shown full screen,
+ * split.cpp). Player 1 sits the star-get out (cutscenes.cpp).
  * Pull stars (the last part of this file): a pull star (GCaptureTarget; the
  * capsule planets too) only marks a place. The pulling is done by the
  * stage's one beam (GCapture, a scene object): the pull star under Wii
@@ -52,22 +51,20 @@
  *   - player 2's beam spins under Wii Remote 2's strokes, not Wii Remote
  *     1's (bubbles.cpp);
  *   - a parked player 2's beam lets go (it would go on for player 1).
- * So both players use pull stars on their own, also at the same time. The
- * game's camera asks about the stage's own beam only (player 1's), and a
- * beam starts no event camera.
+ * So both players use pull stars on their own, also at the same time. Each
+ * player's camera asks about that player's beam (camera.cpp), and a beam
+ * starts no event camera.
  * Cannons: either player, both at once while split (split screen "Off":
  * one at a time, a player is not let into a cannon while the partner is in
- * one). Player 2's cannon aims with Wii Remote 2's pointer through player
- * 2's own aim view (cannon.cpp). Its camera resets are dropped like its
- * event cameras; its shot shakes player 2's half (split.cpp). With split screen "Off" player 2 rides along,
- * parked, in player 1's cannon (player2.cpp).
+ * one). Player 2's cannon aims with Wii Remote 2's pointer in player 2's
+ * half (cannon.cpp); its shot shakes player 2's half (split.cpp). With
+ * split screen "Off" player 2 rides along, parked, in player 1's cannon
+ * (player2.cpp).
  * Not for player 2: the stage intro's flight (flyin.cpp binds player 2
  * itself).
  */
 #include "kamek.h"
 #include "mp.hpp"
-#include "Game/Camera/CameraTargetArg.hpp"
-#include "Game/Camera/CameraTargetMtx.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/MapObj/GCapture.hpp"
 #include "Game/Player/MarioActor.hpp"
@@ -78,8 +75,6 @@
 #include "Game/Util/ActorSensorUtil.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include <revolution/os.h>
-
-class CameraDirector;
 
 bool mpIsBindHost(const MarioActor* player, const LiveActor* actor) {
     return player->_934 && player->_924 != nullptr && player->_924->mHost == actor;
@@ -127,7 +122,7 @@ bool mpEnterBind(const LiveActor* actor, MpPlayerScope* saved) {
         return false;
     }
     mpEnterPlayer2(saved);
-    mpState()->p2NoCamera = !mpPlayer2TakesStar();
+    mpState()->p2Camera = !mpPlayer2TakesStar();
 #ifdef MP_DEBUG_BINDS
     mpState()->debug.bindScopes++;
 #endif
@@ -143,11 +138,14 @@ void mpDropBind(MarioActor* actor) {
     HitSensor* body;
 
     if (!actor->_934 || actor->_924 == nullptr) {
+        if (isPlayer2) {
+            mpEndPlayer2EventCameras();
+        }
         return;
     }
     if (isPlayer2) {
         mpEnterPlayer2(&saved);
-        state->p2NoCamera = true;
+        state->p2Camera = true;
     }
     body = actor->getSensor("body");
     if (!actor->_924->receiveMessage(ACTMES_RUSH_CANCEL, body)) {
@@ -159,6 +157,7 @@ void mpDropBind(MarioActor* actor) {
     }
     if (isPlayer2) {
         mpLeavePlayer2(&saved);
+        mpEndPlayer2EventCameras();
     }
     mpLog("[mp] player %d lets go\n", isPlayer2 ? 2 : 1);
 }
@@ -203,109 +202,6 @@ static void addRushSensor(MarioActor* actor, HitSensor* sensor, bool flag) {
 }
 
 kmBranch(0x802C824C, addRushSensor);
-
-/* --- event cameras -------------------------------------------------------- */
-
-// Each original's first instruction (overwritten by the hooks below), then
-// the rest of it.
-static asm void startEventOriginal(register CameraDirector*, register s32, register const char*,
-                                   register const CameraTargetArg&, register s32) {
-    nofralloc
-    stwu r1, -32(r1)
-    lis r12, 0x8009
-    ori r12, r12, 0x9A78  // CameraDirector::startEvent + 4
-    mtctr r12
-    bctr
-}
-
-static asm void endEventOriginal(register CameraDirector*, register s32, register const char*, register bool,
-                                 register s32) {
-    nofralloc
-    stwu r1, -32(r1)
-    lis r12, 0x8009
-    ori r12, r12, 0x9B48  // CameraDirector::endEvent + 4
-    mtctr r12
-    bctr
-}
-
-static asm void endEventAtLandingOriginal(register CameraDirector*, register s32, register const char*,
-                                          register s32) {
-    nofralloc
-    stwu r1, -32(r1)
-    lis r12, 0x8009
-    ori r12, r12, 0x9C1C  // CameraDirector::endEventAtLanding + 4
-    mtctr r12
-    bctr
-}
-
-static asm void setTargetOriginal(register const CameraTargetArg*) {
-    nofralloc
-    stwu r1, -16(r1)
-    lis r12, 0x800A
-    ori r12, r12, 0xF750  // CameraTargetArg::setTarget + 4
-    mtctr r12
-    bctr
-}
-
-// Replace CameraDirector::startEvent, endEvent and endEventAtLanding (every
-// event camera goes through them) and CameraTargetArg::setTarget (what the
-// game's camera follows; a launch star hands it back to "the player" after
-// the flight): not on player 2's behalf.
-static void startEvent(CameraDirector* director, s32 zone, const char* name, const CameraTargetArg& target,
-                       s32 frames) {
-    if (!mpState()->p2NoCamera) {
-        startEventOriginal(director, zone, name, target, frames);
-    } else if (target.mTargetMtx != nullptr) {
-        // The camera would bring a target matrix up to date (its place,
-        // axes): objects read it (a cannon's shot starts at its place).
-        target.mTargetMtx->movement();
-    }
-}
-
-static void endEvent(CameraDirector* director, s32 zone, const char* name, bool resetView, s32 frames) {
-    if (!mpState()->p2NoCamera) {
-        endEventOriginal(director, zone, name, resetView, frames);
-    }
-}
-
-static void endEventAtLanding(CameraDirector* director, s32 zone, const char* name, s32 frames) {
-    if (!mpState()->p2NoCamera) {
-        endEventAtLandingOriginal(director, zone, name, frames);
-    }
-}
-
-static void setTarget(const CameraTargetArg* target) {
-    if (!mpState()->p2NoCamera) {
-        setTargetOriginal(target);
-    }
-}
-
-kmBranch(0x80099A74, startEvent);
-kmBranch(0x80099B44, endEvent);
-kmBranch(0x80099C18, endEventAtLanding);
-kmBranch(0x800AF74C, setTarget);
-
-// MR::resetCameraMan's first instruction (overwritten below), then the rest
-// of it.
-static asm void resetCameraManOriginal() {
-    nofralloc
-    stwu r1, -16(r1)
-    lis r12, 0x803C
-    ori r12, r12, 0x7864  // MR::resetCameraMan + 4
-    mtctr r12
-    bctr
-}
-
-// Replaces MR::resetCameraMan (the game's camera starts over: a cut): not on
-// player 2's behalf either. (Camera shakes on player 2's behalf go to
-// player 2's half: split.cpp.)
-static void resetCameraMan() {
-    if (!mpState()->p2NoCamera) {
-        resetCameraManOriginal();
-    }
-}
-
-kmBranch(0x803C7860, resetCameraMan);
 
 /* --- pull stars ----------------------------------------------------------- */
 

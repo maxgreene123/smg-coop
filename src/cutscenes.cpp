@@ -57,7 +57,6 @@
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/ReplaceTagProcessor.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
-#include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
 #include "Game/Util/EffectUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
@@ -167,35 +166,6 @@ static asm void appearExplanationFromDisp(register const wchar_t*, register bool
 
 kmCall(0x80365C04, appearExplanationFromDisp);  // InformationObserver::exeDisp: MR::appearInformationMessage (the Life Mushroom's, Luigi save)
 kmCall(0x80365C24, appearExplanationFromDisp);  // ... (every other explanation)
-
-// Replace MarioActor::calcAnimInMovement's MR::zoomInTargetGameCamera and
-// MR::zoomOutTargetGameCamera (a first transformation's camera: the game's
-// camera, player 1's) when player 2's update runs it: player 2's
-// transformation leaves player 1's camera alone (its event camera is
-// dropped the same way, binds.cpp; player 2's chase camera keeps its
-// distance).
-static void zoomInTransformation() {
-#ifdef MP_DEBUG
-    OSReport("[mp] transformation camera zoom in: player %d's%s\n", mpState()->p2Context ? 2 : 1,
-             mpState()->p2Context ? ", dropped" : "");
-#endif
-    if (!mpState()->p2Context) {
-        MR::zoomInTargetGameCamera();
-    }
-}
-
-static void zoomOutTransformation() {
-#ifdef MP_DEBUG
-    OSReport("[mp] transformation camera zoom out: player %d's%s\n", mpState()->p2Context ? 2 : 1,
-             mpState()->p2Context ? ", dropped" : "");
-#endif
-    if (!mpState()->p2Context) {
-        MR::zoomOutTargetGameCamera();
-    }
-}
-
-kmCall(0x802B2780, zoomInTransformation);   // MarioActor::calcAnimInMovement: MR::zoomInTargetGameCamera
-kmCall(0x802B2934, zoomOutTransformation);  // ... MR::zoomOutTargetGameCamera
 
 // split.cpp: the screen stays split through player 2's conversations and
 // the cutscenes player 2 started (their transformation: they watch it in
@@ -317,7 +287,7 @@ static bool startCelebration(MarioActor* partner, s32 index) {
         state->p2Context = false;
         gIsLuigi = state->player1Luigi;
     }
-    state->p2NoCamera = true;
+    state->p2Camera = index == 1;
     MarioAccess::readyRemoteDemo();
     MR::startBckPlayer("PowerStarGet", static_cast< s32 >(0));
     mpLeavePlayer2(&saved);

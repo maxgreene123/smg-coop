@@ -33,11 +33,11 @@ parks player 2 while player 1 is in a cannon (carried, back beside player 1 afte
    sight layout, the star pointer mode and the launcher camera events are the game's one each).
    Once bound, the existing machinery runs the cannon as player 2's: its nerve and control in
    player 2's scope (`mpEnterBind`, via `aiming.cpp`), its messages too (`interaction.cpp`),
-   `p2NoCamera` set, so the launcher and flight event cameras never start on the game's camera.
+   `p2Camera` set, so the launcher and flight event cameras run on player 2's camera
+   (`camera.cpp`, since 2026-12-22; before, they were dropped and the mod computed an aim view).
    A and B in the cannon's scope read Wii Remote 2 already (`MR::getWPad` swap).
-2. **Camera calls that bypass the event cameras** (`binds.cpp`, choke points next to the event
-   camera hooks): `MR::resetCameraMan` and `MR::shakeCameraStrong` do nothing while
-   `p2NoCamera` is set (they would cut and shake player 1's camera).
+2. **Camera calls that bypass the event cameras**: `MR::resetCameraMan` resets player 2's camera
+   while `p2Camera` is set; `MR::shakeCameraStrong` shakes player 2's half (`split.cpp`).
 3. **Wii Remote 2's pointer for the cannon** (`cannon.cpp`, hooks inside `MarioLauncher` only):
    - each `li r3,0` that passes channel 0 to `isStarPointerInScreen`,
      `getStarPointerScreenPositionOrEdge` and `getStarPointerScreenPosition` (exeAim, doAim,
@@ -48,17 +48,11 @@ parks player 2 while player 1 is in a cannon (carried, back beside player 1 afte
    - `doEject`'s `calcWorldRayDirectionFromScreen`: through player 2's view (CameraContext holds
      `split.p2View` for the call; `screenpos.cpp` already maps the screen position to the
      half whose view is set). Logs `[mp] player 2 fires a cannon`.
-4. **The aim view in player 2's half** (`cannon.cpp`, `mpCannonView`, called from
-   `split.cpp`'s `mpSplitBeforeCalcAnim` right after `updatePlayer2Camera`): while player 2 is
-   bound to a cannon whose nerve is Aim, `split.p2View` is replaced by the DPD view computed from
-   the cannon's `mCameraTargetMtx.mMatrix` as above, the pointer taken from Wii Remote 2's
-   pointer position in player 2's half (-1..1), smoothed as `CameraDPD::calc` does (state in
-   `MpState`). The chase camera keeps running underneath and takes over after the shot (its
-   cut rule handles the jump). Logs `[mp] player 2 aims a cannon` once per aim.
-   (Added after the first runs.) The cannon's camera target matrix is only brought up to date
-   (`CameraTargetMtx::movement`: its place) by the camera that targets it, and `doEject` starts
-   the shot at that place: with the aim camera dropped the shot started at the world origin.
-   `binds.cpp`'s dropped `startEvent` now calls the target matrix's `movement()` once.
+4. **The aim view in player 2's half**: the game's own aim camera (`CameraDPD`, event camera
+   `CAM_TYPE_DPD`) on player 2's camera, with its narrow field of view (`MpState::splitFovy`).
+   It asks for the pointer as a place on the whole screen: `aimPointingPos` (`cannon.cpp`) maps
+   the half of the player who aims to it. Logs `[mp] player 2 aims a cannon` once per aim.
+   (Until 2026-12-22 `mpCannonView` computed this view beside a camera of the mod's own.)
    The telescope frame (`MarioLauncherLayout`, a full-screen vignette) darkened player 1's
    half: its draw is moved to player 2's half (layout view shifted, scissor to the half).
    A RUSH_CANCEL while player 2 aims (parked for a cutscene, respawn) first runs `doReject`
@@ -70,8 +64,7 @@ parks player 2 while player 1 is in a cannon (carried, back beside player 1 afte
 
 ## Limits
 
-- Split screen "Off": player 2's aim goes through the game's camera (player 1's); no aim view.
-- Player 2's half uses player 1's projection (fovy); the game's DPD camera narrows to about 40.
+- Two cannons of different aim ranges used at once share the aim camera's data (the chunk "launcher"): the last one to start sets the range for both.
 - No "point at the screen" guidance for Wii Remote 2.
 - The cannon's `Land` nerve ends the (never started) flight camera outside any scope: harmless.
 - A shot that hits nothing for 360 frames kills player 2 (the game's abyss kill); the respawn

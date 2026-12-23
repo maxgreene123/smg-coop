@@ -54,6 +54,9 @@
 #define LAYOUT_HALF_WIDTH 304.0f  // HUD layouts are 608 units wide
 
 class LiveActor;
+class CameraContext;
+class CameraDirector;
+class MultiEventCamera;
 class MarioActor;
 class MarioMeter;
 class MarioSubMeter;
@@ -99,7 +102,7 @@ struct MpMenu {
 };
 
 // Split screen (split.cpp). Halves: 0 = left (player 1, the game's camera),
-// 1 = right (player 2, split.cpp's chase camera).
+// 1 = right (player 2, camera.cpp's).
 struct MpSplit {
     u8 half;             // SPLIT_ALTERNATE: half drawn by the next frame
     s8 drawHalf;         // half being drawn now, -1 = the whole screen
@@ -112,15 +115,16 @@ struct MpSplit {
     f32 viewport[6];     // the game's whole-screen viewport (GXSetViewport's arguments)
     f32 p1View[3][4];    // player 1's view, saved while player 2's is set
     f32 p2View[3][4];
-    // Player 2's chase camera.
-    bool p2CameraValid;  // the fields below are set
-    f32 p2Up[3];         // up, easing towards player 2's gravity
-    f32 p2Forward[3];    // horizontal direction from the camera to player 2
-    f32 p2Target[3];     // look-at point, easing after player 2
-    f32 p2Eye[3];        // where the camera goes, walls aside
-    f32 p2Pull;          // fraction of p2Target..p2Eye walls leave free
-    f32 p2Back;          // how far behind and above the look-at point (as player 1's camera)
+    bool p2CameraValid;  // split, and p2View is this frame's (camera.cpp)
+#ifdef MP_DEBUG
+    // For the tests' logs (camera.cpp, describeCamera2): player 2's camera.
+    f32 p2Up[3];         // the picture's top
+    f32 p2Forward[3];    // the way it looks, levelled by player 2's gravity
+    f32 p2Target[3];     // the point it looks at
+    f32 p2Eye[3];        // its place
+    f32 p2Back;          // how far behind and above player 2's head it is
     f32 p2Height;
+#endif
     // clipping.cpp: player 2's viewing volume, from the last ClippingJudge
     // update; its far plane goes through the camera and is moved out to
     // each test's distance.
@@ -143,17 +147,12 @@ struct MpSplit {
     u32 lastRetrace;     // the TV's frame count (VIGetRetraceCount) at the last frame
     u8 slowScore;        // up for a frame that took more than one TV frame, slowly down for one that did not
     u16 fallbackFrames;  // frames left at 30 fps
-    bool p2Plane;        // player 2 is in a 2D section: their camera views its plane head-on
-    u8 p2Blocked;        // frames in a row that walls have held player 2's camera close to them
     f32 p2GlowFade;      // glow.cpp: the sea's bloom in player 2's half (0..1, fading by player 2's camera)
     bool drawing3D;      // split.cpp: GameScene::draw3D runs (a half's picture; splitfx.cpp's capture patch)
-    f32 p1Last[3];       // split.cpp: where player 1 was last frame...
-    u8 p1Still;          // ... and for how many frames in a row they have stood still (the game's camera at rest)
     // split.cpp, setting "When close: One screen"
     bool together;       // the two share player 1's picture now
     u8 togetherFrames;   // frames in a row towards the other state (close and in the picture; out of the picture)
     u16 ownViewFrames;   // frames left for which player 2, who turned their camera, keeps their own half
-    u8 p2SinceCut;       // split.cpp: frames since player 2's camera last cut (teleport, respawn), up to 255
 };
 
 // Per-player HUD (hud.cpp).
@@ -233,6 +232,8 @@ struct MpDebug {
     f32 turnStart[2][3];               // MP_DEBUG_TURN_BOTH: each camera's level direction before the D-pads were pressed
     u32 nunchukWatch;                  // MP_DEBUG_NUNCHUK2: Nunchuk 2, warning, parked last logged
     u32 lastWatch;                     // player 2's life, hidden, parked and split last frame (change log)
+    u8 startCameras;                   // ... who still has the stage's start camera, last frame (bit 0: player 1, bit 1: player 2)
+    u32 cameraApart;                   // camera.cpp, checkTarget: frames both players' cameras have used other camera data side by side
     MpAreasDebug areas;                // debug_areas.cpp (MP_DEBUG_AREAS)
     LiveActor* aimTarget;              // MP_DEBUG_AIMING: the enemy under test
     u32 aimChoices[2];                 // aiming.cpp: its frames aimed at player 1 / player 2
@@ -345,6 +346,7 @@ struct MpDebug {
     s8 counterHalf;                    // banner.cpp (MP_DEBUG_STARBITS_FEED): the half a Hungry Luma's counter was last drawn in (-1: whole screen)
     LiveActor* fightPod;               // MP_DEBUG_BOSS_HOW=5: the sling pod the attacker uses (debug_bosses.cpp)...
     u32 fightPodFrame;                 // ... when its phase began
+    u32 fightPodFall;                  // ... tries put off because the attacker is not standing
     u8 fightPodPhase;                  // ... 0 none, 1 boarding, 2 grab, 3 drag, 4 flight
     u8 fightPodA;                      // ... A held on the attacker's Wii Remote (2: pressed this frame)
     const char* fightPodSpot;          // ... the target sensor's name
@@ -365,7 +367,8 @@ struct MpDebug {
     f32 camWalkStep;                   // ... the largest move of the eye in one frame
     s32 camWalkKind;                   // ... the camera type of the area player 2 was in (-1: none)
     u32 camWalkChanged;                // ... when that last changed
-    LiveActor* fightPartnerPod;        // MP_DEBUG_BOSS_PARTNER_POD: the sling pod player 1 is held in (debug_bosses.cpp)
+    LiveActor* fightPartnerPod;        // MP_DEBUG_BOSS_PARTNER_POD: the sling pod player 1 is held in (debug_bosses.cpp)...
+    u32 fightPartnerTries;             // ... frames in a row they were put at it
     u32 pointerDropEnd;                // MP_DEBUG_POINTER_DROP: debug.frame when Wii Remote 1's pointer comes back (0: not set; debug_pointer.cpp)...
     u8 pointerDrop;                    // ... 0 before the drop, 1 dropped, 2 back
     u8 pointerEndStep;                 // MP_DEBUG_POINTER_END: 0 first stage, 1 warp asked, 2 next stage
@@ -421,7 +424,14 @@ struct MpState {
 #endif
     MarioActor* aimPlayer;  // aiming.cpp: the player the running enemy's own logic sees, or null
     MarioActor* player1;    // player 1 in the current stage (MarioHolder's actor outside player 2's scopes), or null
-    bool p2NoCamera;        // binds.cpp: running code acts for player 2: it starts no event cameras (the game's camera is player 1's)
+    bool p2Camera;          // camera.cpp: the running code acts for player 2, and the camera it asks for is player 2's
+    // camera.cpp: player 2's camera, a second set of the game's, in the
+    // current stage, or null.
+    CameraDirector* camera2;
+    bool camera2Runs;       // ... it moved with player 2 in play last time (false: it starts over)
+    s32 camera2Category;    // ... which camera areas it looks for (the game's global for player 1's)
+    TVec3f camera2Last;     // ... where player 2 was then
+    const MultiEventCamera* flight2;  // ... the springy enemy's camera that films player 2's flight, or null
     bool player1Parked;     // cutscenes.cpp: player 2 took the stage's star: player 1 sits out its star-get (hidden, not updated)
     bool talkBusy;          // talk.cpp: a conversation runs (TalkDirector is past its waiting nerves, not a short talk)...
     bool talkPlayer2;       // ... and it is player 2's
@@ -452,9 +462,6 @@ struct MpState {
     f32 talkNextDistance[2];         // ... its distance, squared
     TalkMessageCtrl* talkOther;      // the other player's character (not the director's candidate), or null...
     u8 talkOtherPlayer;              // ... that player: 0 player 1, 1 player 2
-    bool cannonAiming;      // cannon.cpp: player 2 aims a cannon (its aim view replaces their chase camera)...
-    f32 cannonPoint[2];     // ... Wii Remote 2's pointer in player 2's half (-1..1), smoothed as the cannon's camera does
-    f32 cannonBlend[2];     // ... and blended: what turns the aim view
     // screenpos.cpp: the depth under each pointer is read after the half it
     // is in is drawn.
     s8 pointerReadHalf[2];      // per Wii Remote: the half whose draw-sync token last read its depth (-1: the whole picture)
@@ -466,16 +473,9 @@ struct MpState {
     u8 pointer2Frames;      // screenpos.cpp: frames Wii Remote 2's pointer has been on screen in one half (its depth is read with a delay)...
     s8 pointer2Half;        // ... that half
     bool clingPlayer2;      // interaction.cpp: the Karikari that cling (if any) cling to player 2
-    // cannon.cpp: the field of view of player 2's half (player 1's, or the
-    // cannon aim camera's while player 2 aims); and player 1's, kept while
-    // split.cpp has player 2's view (and field of view) in the CameraContext.
-    f32 cannonFovy[2];
-    // split.cpp: player 2's first-person view (D-pad up), made as the game's
-    // CameraSubjective makes player 1's: in it last frame, its look angles
-    // (degrees: [0] up, [1] left) and their speeds.
-    bool p2FirstPerson;
-    f32 p2LookAngle[2];
-    f32 p2LookSpeed[2];
+    // split.cpp: the field of view of player 2's camera; and player 1's,
+    // kept while player 2's view (and field of view) is in the CameraContext.
+    f32 splitFovy[2];
     bool missPending;       // respawn.cpp: a daredevil comet, player 2 went down: the game's miss, from player 1's next update
     // rides.cpp: a Star Ball stage's balls (Tamakoro) and a manta ray
     // stage's rays (SurfRay), or null.
@@ -495,7 +495,7 @@ struct MpState {
     const void* feedLuma;  // starbits.cpp: the Hungry Luma pointed at last by a Wii Remote (feedLumaBy2: whose): its meter is that player's
     u8 feedHalf;           // ... the half of the feeder of the Luma whose meter runs (its counter is drawn there: banner.cpp)
     bool feedLumaBy2;      // ... feedLuma was pointed at by Wii Remote 2 (false: Wii Remote 1)
-    bool guidanceAsk2;     // starbits.cpp: the pointer guidance asked for now is player 2's (a Hungry Luma player 2 feeds, player 2's cannon)...
+    bool guidanceAsk2;     // starbits.cpp: the pointer guidance asked for now is player 2's (a Hungry Luma player 2 feeds, player 2's cannon or bubble)...
     u8 guidanceNew;        // ... the players who have asked for the guidance's text since it last looked (bit 0 player 1, bit 1 player 2)...
     u8 guidanceBy;         // ... and those of its last look: the text is drawn in their halves (cannon.cpp)
 };
@@ -530,7 +530,7 @@ struct MpPlayerScope {
     MarioActor* holderActor;
     bool p2Context;
     bool luigi;
-    bool noCamera;
+    bool p2Camera;
 };
 void mpEnterPlayer2(MpPlayerScope* saved);
 void mpLeavePlayer2(const MpPlayerScope* saved);
@@ -586,7 +586,9 @@ void mpGlowSplitFrame();
 bool mpGlowAllowed(const ImageEffectDirector* director, const ImageEffectState* state);
 void mpUsePlayer1View();       // split.cpp: the CameraContext shows player 1's / 2's view
 void mpUsePlayer2View();
-void mpCannonView(MpSplit* split, const MarioActor* player2);  // cannon.cpp: player 2 aims a cannon: its view (split.cpp, after the chase camera)
+CameraContext* mpCameraContext();  // camera.cpp: the scene's, or null
+void mpCreatePlayer2Camera(MarioActor* player2);  // camera.cpp: when a stage has made player 2
+void mpEndPlayer2EventCameras();  // ... player 2 lets go: the event cameras started for them are over
 bool mpInCannon(const MarioActor* player);  // cannon.cpp: the player (may be null) is bound to a cannon
 void mpHudFrame();            // hud.cpp, every frame before calcAnim
 void mpLivesFrame();           // lives.cpp, from mpHudFrame
@@ -618,10 +620,8 @@ void mpDebugStarbitsFrame(MpState* state);  // debug_starbits.cpp (MP_DEBUG_STAR
 void mpDebugStarbitsInput();
 void mpDebugPodsFrame(MpState* state);  // debug_pods.cpp (MP_DEBUG_PODS), likewise
 void mpDebugPodsInput();
-void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_WALL, MP_DEBUG_CAMERA_AREA), likewise
+void mpDebugCameraFrame(MpState* state);  // debug_camera.cpp (MP_DEBUG_CAMERA_AREA), likewise
 void mpDebugCameraInput();
-void mpDebugNearPlaneClear(f32* eye, const f32* target, const f32* up);  // split.cpp (MP_DEBUG_CAMERA_WALL)
-s32 mpDebugCameraArea(f32* out, const TVec3f& position, const MarioActor* player);  // split.cpp: the camera area there for that player's state and "up" (1: its fixed direction in out; 2: its fixed point; 3: the camera stays)
 void mpDebugBossesFrame(MpState* state);  // debug_bosses.cpp (MP_DEBUG_BOSS_FIGHT), every frame (player 2 or not)
 void mpDebugBossesInput();
 void mpDebugEnemiesFrame(MpState* state);  // debug_enemies.cpp (MP_DEBUG_ENEMIES), likewise

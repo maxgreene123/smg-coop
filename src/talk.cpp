@@ -19,11 +19,11 @@
  *     character shows by itself as a player comes near) holds nobody: it
  *     does not count as a talk here, so it does not keep the other player
  *     from theirs.
- * The talk camera is the game's, so player 1's: player 1's conversations
- * show full screen under it, as before. Player 2's start no camera and the
- * screen stays split (split.cpp): player 2 sees the character through their
- * own camera, player 1 keeps their view. The other player listens: player
- * 2 as before, player 1 through mpPlayer1Listens (cutscenes.cpp).
+ * Player 1's conversations show full screen under the talk camera, as
+ * before. Through player 2's the screen stays split (split.cpp): the talk
+ * camera is player 2's camera's (camera.cpp) and shows in their half,
+ * player 1 keeps their view. The other player listens: player 2 as before,
+ * player 1 through mpPlayer1Listens (cutscenes.cpp).
  *
  * The director keeps one candidate at a time (and one "A" prompt, above its
  * player). With the players at two different characters the mod keeps a
@@ -101,12 +101,12 @@ static bool isPlayer2Talk(const TalkMessageCtrl* ctrl) {
     return host->mPosition.squared(player2->mPosition) < host->mPosition.squared(state->player1->mPosition);
 }
 
-// Player 2 is "the player" for a part of their talk. The talk's cameras are
-// not started (binds.cpp): the screen stays split through player 2's
-// conversations, each half on its own camera.
+// Player 2 is "the player" for a part of their talk, and the talk's cameras
+// are player 2's camera's (camera.cpp): the screen stays split through
+// player 2's conversations, player 2's half shows the talk.
 static inline void enterTalk(MpPlayerScope* saved) {
     mpEnterPlayer2(saved);
-    mpState()->p2NoCamera = true;
+    mpState()->p2Camera = true;
 }
 
 // Each original's first instruction (overwritten by the hooks below), then

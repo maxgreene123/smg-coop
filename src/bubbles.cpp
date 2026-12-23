@@ -11,14 +11,20 @@
  * pointer did nothing. Here, while player 2's bubble runs, those calls take
  * Wii Remote 2's pointer, through the camera of the half it is in (as pull
  * stars do: costar.cpp, screenpos.cpp), and Wii Remote 1's cursor does not
- * turn into the bubble cursor for it.
+ * turn into the bubble cursor for it; the guidance ("Point at the screen")
+ * is Wii Remote 2's.
  * Player 2's pull star beam (binds.cpp: its logic always runs as player
  * 2's) holds player 2 in a bubble of its own, spun by the pointer stroked
  * across it: the same two redirects (stroke, pointing) for it.
+ * The stages' camera areas and switches for "the player is in a bubble" go
+ * by the bubble of the player who asks (isPlayerInBubble).
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/MapObj/BigBubbleHolder.hpp"
+#include "Game/Player/MarioActor.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 
 // Player 2's bubble is running (its logic runs as player 2's).
@@ -85,10 +91,44 @@ static void bubbleCursor(void* bubble, const TVec3f& pos) {
     }
 }
 
+// Replaces BigBubble::exeCapture's call of MR::requestBigBubbleGuidance
+// ("Point at the screen", and the text): for player 2's bubble it is Wii
+// Remote 2's guidance, in player 2's half (starbits.cpp).
+static bool bubbleGuidance() {
+    MpState* state = mpState();
+    bool result;
+
+    state->guidanceAsk2 = isPlayer2Bubble();
+    result = MR::requestBigBubbleGuidance();
+    state->guidanceAsk2 = false;
+    return result;
+}
+
 kmCall(0x80320150, strokeMoment);     // BigBubble::addAccelMoment
 kmCall(0x80320200, pointerInScreen);  // BigBubble::addAccelPointing
 kmCall(0x80320224, pointerOnBubble);  // BigBubble::addAccelPointing
 kmCall(0x80320244, pointerWorldPos);  // BigBubble::addAccelPointing
 kmCall(0x8031F828, bubbleCursor);     // BigBubble::exeCapture
+kmCall(0x8031F82C, bubbleGuidance);   // BigBubble::exeCapture
 kmCall(0x801E07C8, strokeMoment);     // GCapture::addRotateAccelPointing
 kmCall(0x801E000C, pointerOnBubble);  // GCapture::exeHold (MR::isStarPointerPointing: the cursor's reaction)
+
+// Replaces the MR::isPlayerBindedBigBubble of BigBubbleCameraArea::isInVolume
+// and BigBubbleSwitchArea::isInVolume (does any bubble hold a player?):
+// whether the player who asks is in one. Player 2's bubble moved player 1's
+// camera to the bubbles' camera area, and the other way round.
+#define BIG_BUBBLE_VTABLE 0x805BA458
+
+static bool isPlayerInBubble() {
+    const MpState* state = mpState();
+    const MarioActor* player = state->p2Context ? state->player2 : state->player1;
+
+    if (player == nullptr) {
+        return MR::isPlayerBindedBigBubble();
+    }
+    return player->_934 && player->_924 != nullptr &&
+           *reinterpret_cast< const u32* >(player->_924->mHost) == BIG_BUBBLE_VTABLE;
+}
+
+kmCall(0x8001F60C, isPlayerInBubble);
+kmCall(0x8001F6F8, isPlayerInBubble);

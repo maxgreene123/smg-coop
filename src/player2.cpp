@@ -4,7 +4,7 @@
  * The game only knows one player: MarioHolder (and so MarioAccess, the
  * camera, the HUD, ...) keeps pointing at player 1. Player 2 is updated like
  * any other actor; while it moves, it reads Wii Remote 2 (input.cpp), sees
- * its own camera (split.cpp) and the game's "is Luigi" flag says what
+ * its own camera (camera.cpp) and the game's "is Luigi" flag says what
  * player 2 is.
  *
  * A player who would die respawns at the partner (respawn.cpp). In debug
@@ -31,6 +31,7 @@
  */
 #include "kamek.h"
 #include "mp.hpp"
+#include "Game/AreaObj/CubeCamera.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/Player/MarioHolder.hpp"
@@ -309,6 +310,7 @@ static void movePlayer(MarioActor* actor) {
     MpState* state = mpState();
     MarioActor* player2 = state->player2;
     MarioActor* player1;
+    s32 cubeCategory;
 
     if (player2 == nullptr) {
         actor->MarioActor::movement();
@@ -356,11 +358,16 @@ static void movePlayer(MarioActor* actor) {
 
     mpUsePlayer2View();  // controls follow player 2's camera (split screen)
     state->p2Context = true;
-    state->p2NoCamera = true;  // binds.cpp: player 2's own state code (warp pads) starts no event cameras
+    state->p2Camera = true;  // camera.cpp: ... and their own state code (warp pads) asks for it
     gIsLuigi = !state->player1Luigi;
+    // (Mario::updateCubeCode looks for the camera area they are in, of the
+    // category their camera goes by: a global of the game's, player 1's.)
+    cubeCategory = CubeCameraArea::sCubeCategory;
+    CubeCameraArea::sCubeCategory = state->camera2Category;
     player2->MarioActor::movement();
+    CubeCameraArea::sCubeCategory = cubeCategory;
     gIsLuigi = state->player1Luigi;
-    state->p2NoCamera = false;
+    state->p2Camera = false;
     state->p2Context = false;
     mpUsePlayer1View();
 }
@@ -421,6 +428,8 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
 #endif
 
     state->player2 = nullptr;
+    state->camera2 = nullptr;
+    state->flight2 = nullptr;
     state->player1 = player1;
     state->player1Parked = false;
     state->player1Listening = false;
@@ -437,6 +446,7 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     state->creatingPlayer2 = true;
     player2->init2(pos, rot, INIT_ANIMATION_NORMAL);
     state->creatingPlayer2 = false;
+    mpCreatePlayer2Camera(player2);
 #ifdef MP_DEBUG_MEMORY
     OSReport("[mp] memory: player 2 costs %u KB MEM1, %u KB MEM2\n",
              (freeMem1 - MR::getSceneHeapNapa()->getFreeSize()) / 1024,
@@ -491,6 +501,8 @@ static void forgetPlayer2(DrawSyncManager* manager) {
 
     state->player2 = nullptr;
     state->player1 = nullptr;
+    state->camera2 = nullptr;
+    state->flight2 = nullptr;
     state->pullBeam2 = nullptr;
     state->explainPlayer2 = nullptr;
     // A talk that ends in another stage (Rosalina's "Yes" to the last

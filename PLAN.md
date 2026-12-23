@@ -4,7 +4,17 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. What each session found: `docs/history.md`.
 
-## Where we are (2026-12-22 evening, session 14, on Linux)
+## Where we are (2026-12-23, session 15, on Linux)
+
+Session 15 (the user: "keep the Nunchuk 2 unplugged setting and for luigis camera it should act like marios"; then commit, push and build the image once the tests pass).
+
+- **Luigi's camera is the game's own** (`src/camera.cpp`, new; WIP rows 53 and 55): a second `CameraDirector` on the stage's camera data, with Luigi as its player. The chase camera of `split.cpp`, which imitated the game's area by area, is gone. So his camera has everything Mario's has: every kind of camera area, 2D sections, towers, swimming, flying, the D-pad's steps and first-person view, C, the cameras of rides, poles, launch stars, cannons, talks, the first-transformation close-up and the "Welcome to the Galaxy!" view. How: `docs/architecture.md`, "Split screen".
+- **Fixed on the way:** Mario's camera no longer goes along when Luigi gets into a bubble, and the bubble's hint shows in Luigi's half (`bubbles.cpp`); a cannon's and a ride's camera for player 2 is the game's, so the mod's own versions of them are out (`cannon.cpp`, `binds.cpp`).
+- **Nunchuk 2 unplugged: the 2.5 s freeze stays** (row 72), decided.
+- **Numbers on this code:** release 65.3 KB of 80 KB (0x10500; 71.8 KB at b24e509), SHA-1 of `build/main.dol` `e67d5cc260f519021a9ff452c298d0dfd092d255`; 67.5 KB (0x10E20) with `MP_PROFILE` and `MP_DIAG`. 23 KB more MEM1 per stage. 416 hooks, 17 flagged (all known safe). The round has 233 tests (was 228).
+- **Run (2026-12-23, final code; logs in `build/round/`):** the whole round and both fight lists: `PASS 277, FAIL 0, NONE 0`; 0 error lines but the hang test's own and the 15 known ones each of the airship's fights and King Kaliente's second; the one time-limit stop is `m-epilogue`'s, by design. Wii-like settings (interpreter core, MMU, dirty memory; `build/round-wiicam/`): 74 tests of the camera and what touches it, all pass, 0 error lines. Random play: 59 of 59 clean (seed 23 in the first scenario of 43 galaxies, seed 24 in the second scenario of fourteen large ones, two tours of twelve stages). Summaries: `build/session15/`.
+
+## Session 14 (2026-12-22, evening, on Linux)
 
 Session 14 (the user: drop the faults reported from the Wii, they were not a valid test; one image only, with its own save; close the small gaps and everything else that needs no Wii; then commit, build the image and list what is left). Committed and pushed as b24e509 on 2026-12-22, with a Wii image built from it.
 
@@ -109,9 +119,9 @@ Session 9 (2026-12-11), committed as a147f29:
 | 1 | More random play when there is time: other seeds, scenarios other than the first (Space Junk's find came from one seed of one scenario), tours, the story paths (`sh scripts/fuzz.sh`, `EXTRA_D`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
 | 2 | The Wii image: `out/wbfs-own-save/... [RM1EMP]`, built from b24e509 on 2026-12-22 (own save, no options; `wit verify` passes, the main.dol inside is the release's). Its map (`out/maps/mod-b24e509.map`) is for `scripts/where.py`, should the Wii show the game's own crash screen; the mod's crash screen needs an `MP_DIAG` image. `out/wbfs/` on that machine is an old image with the original game's save (2026-12-09), no longer made. Another image only when the user asks. Later work is committed and pushed only when the user asks | main session, when asked |
 | 3 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks" (new: Nunchuk 2 unplugged, both players Boos at once). The Wii sessions of 2026-12-09 and 10 do not count (the owner, 2026-12-22: not a valid test; rows 57 and 59 dropped), so the mod still has to be shown on a Wii from the start. A crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
-| 4 | Ask the user: whether the 2.5 s freeze of Nunchuk 2's notice stays (row 72); whether the own-save image boots and saves (row 58); whether the settings come back after a power cycle (row 74) and how Luigi's camera feels in the Observatory's towers (row 55) | main session |
-| 5 | What is left that needs no Wii, all small: the look of Luigi's camera near walls (row 53), the tower camera's 45-degree D-pad steps and C easing (row 55) | main session |
-| 6 | Code room: 71.8 KB of 80 KB (release). A sixth setting needs a place of its own in the save file (the flag byte's spare bits are used up) | watch |
+| 4 | Ask the user after their next Wii session: whether the own-save image boots and saves (row 58), whether the settings come back after a power cycle (row 74), how Luigi's camera feels (row 55). Answered on 2026-12-22: the 2.5 s freeze of Nunchuk 2's notice stays (row 72); Luigi's camera must act like Mario's (done, session 15) | main session |
+| 5 | Nothing known is left that needs no Wii (rows 53 and 55 went with Luigi's new camera) | |
+| 6 | Code room: 65.3 KB of 80 KB (release). A sixth setting needs a place of its own in the save file (the flag byte's spare bits are used up) | watch |
 
 Each task in detail, with how to test it: `docs/WIP.md`.
 

@@ -19,8 +19,8 @@ No game files here. Bring your own disc image.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
 - **Either player talks.** The player nearer to a character talks to it, with their own Wii Remote. The other one stands and listens. At two different characters, each player gets their own "A" prompt. Either player walking up to a character starts its event (the Gateway bunnies' chase, Rosalina there).
 - **Pointer in both halves.** Each Wii Remote's pointer aims through the camera of the half it is in.
-- **Luigi's own camera.** Mario running about does not move it: it keeps its own distance and height and takes the framing of Mario's camera only while Mario stands still beside Luigi (the game's camera at rest, showing the place both are in). On a manta ray, on a Star Ball and when swimming it is pulled along behind him, as the game's is behind Mario. 2D sections: head-on, like Mario's.
-- **Fixed cameras.** Where a stage fixes the direction Mario's camera looks, Luigi's camera looks the same way; where it fixes the point the camera stands at, Luigi's camera stands there too. It cannot be turned in such places.
+- **Luigi's camera acts like Mario's.** It is a second set of the game's own camera: the same rules on the same stage data, for Luigi. It follows, turns, zooms and stands as Mario's would in the same place, films his launch stars, pipes, vines, poles, cannons and talks, and Mario running about does not move it.
+- **Fixed cameras.** Where a stage fixes Mario's camera, it fixes Luigi's the same way. In boss fights where the boss takes the camera (Bowser), both halves follow.
 - **Daredevil comets as in the game.** One hit on either player and the stage starts again.
 - **Timers and counters in both halves.** Comet timer, purple coin counter, coins, star bits, stars.
 - **Pull stars for both.** Each player points their own Wii Remote at a pull star and holds A. Both can be pulled at once. Capsule planets' pull points too.
@@ -38,9 +38,9 @@ No game files here. Bring your own disc image.
 |---|---|
 | Wii Remote 1 + Nunchuk | Mario |
 | Wii Remote 2 + Nunchuk | Luigi (without the Nunchuk, or with the remote off, Luigi sits out) |
-| D-pad left/right, Wii Remote 2 | Turn Luigi's camera, the way Wii Remote 1's turns Mario's (not where the stage fixes its direction; round a tower, as far as the stage lets Mario's camera turn there) |
+| D-pad left/right, Wii Remote 2 | Turn Luigi's camera, as Wii Remote 1's turns Mario's (where the stage lets it turn) |
 | C, Nunchuk 2 | Put Luigi's camera behind him |
-| D-pad up, Wii Remote 2 | Luigi's first-person view (Nunchuk 2's stick looks around; D-pad down or A leaves) |
+| D-pad up, Wii Remote 2 | Luigi's first-person view, where the stage lets Mario have his (Nunchuk 2's stick looks around; D-pad down or A leaves) |
 | Wii Remote 2 pointer on a pull star, hold A | Luigi is pulled to it |
 | Wii Remote 2 pointer and B | Luigi shoots star bits; pointing at loose bits collects them for Luigi |
 | Wii Remote 2 pointer and A, in a cannon | Luigi aims and fires |
@@ -90,7 +90,7 @@ Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of 
 ## Known limits
 
 - Luigi has no voice of his own, by decision: he speaks with the save character's voice (Mario's), and his talks show their dialogue boxes like Mario's. (A second voice does not fit the game's audio memory in most stages.)
-- Luigi on a ride or in a talk sees it through his own chase camera, not the ride's or the talk's camera. The screen stays split while Luigi talks. In a cannon his half shows the cannon's aim view (not with split screen "Off").
+- The screen stays split while Luigi talks: the talk's camera shows in his half. While Mario talks, the whole screen shows it.
 - The manta ray's tutorial and the talks around its race are Mario's: Luigi gets his own ray once the race runs.
 - A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
 - A race's judge places each player a little differently from the game's own rule (by the feet, with no off-rail rule); races run to their finish with either player, and a lost race is the game's retry for both.

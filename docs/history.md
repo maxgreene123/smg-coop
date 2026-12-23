@@ -4,6 +4,21 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 15 (2026-12-22 night and 23, on Linux): what was found
+
+The user, asked what should stay and what should change: "keep the Nunchuk 2 unplugged setting and for luigis camera it should act like marios". No subagents; nine sandboxes as workers for the tests.
+
+- **A copy of the game's camera is less code than an imitation of it.** `split.cpp` had grown a chase camera of its own that copied the game's rules area by area (some 1100 lines, rows 53 and 55 the list of what it still did differently). A second `CameraDirector` on the stage's own camera data does all of it, and the release is 6.5 KB smaller for it. It costs 23 KB of MEM1. The game asks for its camera in one place, `MR::getCameraDirector`; answering with the right one there covers every ride, talk, cannon and boss.
+- **Three ways the game's camera still knew only Mario**, all found in pictures while the logs passed:
+  - Every event camera's start and end points its camera at `MarioHolder`'s player. In player 2's own update that is player 1: after Luigi's first transformation his half filmed Mario for good.
+  - `MR::pauseOffCameraDirector` (a cutscene that holds the scene but wants the camera to move) let the stand-in go and left the stage's held, and the stand-in moves with the stage's: Luigi's close-up stood still.
+  - The stage's start camera ("Welcome to the Galaxy!") ends when its player moves. Luigi's landing ended his at once, or he joined after it had begun and never got it.
+- **"The player is in a bubble" meant any player.** `MR::isPlayerBindedBigBubble` asks all bubbles. The bubbles' camera area took Mario's camera along when Luigi got into one. The bubble's hint showed in Mario's half as well.
+- **A jump of the mod's counts as a move.** The game ends the start camera when its player moves after 30 frames. The mod sets both players elsewhere often enough (a come-back, a test's warp), and each set started Luigi's 30 frames again: his start camera stayed on while Mario's was gone, and the D-pad and the first-person view were refused. A jump of more than 1500 units ends it now.
+- **Tests that never ended by themselves were the scripts' fault, not the mod's.** A player hurt by Tarantox's needle gets up only on the ground, and no sling pod takes a hurt player: the script lifted them to the pod every frame, so they stayed hurt for good (`tarantox-p2`, `tarantox-both`; it waits until they have got up now). Bowser 3's last battle: a roll that hits a player is followed by another, and both players stood still in his way: 988 s, by luck 106 s the run before. Both keep off the ground while he rolls now (83 s). Two older tests stood where Luigi's old camera was under water or could turn; they moved (`t-swimbox60`, `t-swimbox30`) or walk first (`w-turn`).
+- **The computer went down at 01:06 on 2026-12-23** while eight test Dolphins ran: the journal ends in mid-line, no message of memory, heat or the graphics driver. Cause unknown. Four at a time since then, without trouble. Everything in `/tmp` was gone; what a long run needs lies in `build/session15/`, and its queue goes on where it stopped.
+- **A camera on the wrong player logs like a good one.** Distances, "up" and "bound" were all plausible. What showed it: contact sheets, and a run of Mario doing the same (`MP_DEBUG_POWERUP_WHO=1`, the `-p1` tests). Two checks run in every debug build now: `films something else` (fails the round) and `side by side, other cameras` (to look at).
+
 ## Session 14 (2026-12-22, evening, on Linux): what was found
 
 The user dropped the faults reported from the Wii (not a valid test), asked for one image only, with its own save, and then for the small gaps to be closed: the Toad's sling pod, the rarer camera areas, everything the tests did not cover and that needs no Wii. One sandbox (`gaps`); everything else in the main folder.

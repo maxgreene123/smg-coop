@@ -54,6 +54,9 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioState.hpp"
 #include "Game/Camera/CameraContext.hpp"
+#include "Game/Camera/CameraDirector.hpp"
+#include "Game/Camera/CameraManSubjective.hpp"
+#include "Game/Camera/CameraSubjective.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/ButtonPaneController.hpp"
 #include "Game/Screen/GameSceneLayoutHolder.hpp"
@@ -393,6 +396,7 @@ static void fpTest(MpState* state, u32 t) {
         MpPlayerScope saved;
         bool possible, disabled;
         mpEnterPlayer2(&saved);
+        state->p2Camera = true;
         possible = MR::isPossibleToShiftToFirstPersonCamera();
         disabled = MR::isPlayerDisableFpView();
         mpLeavePlayer2(&saved);
@@ -403,12 +407,13 @@ static void fpTest(MpState* state, u32 t) {
         // Each camera's forward (-Z) and how much of it points up.
         f32 f1[3] = { -context->mViewInv.mMtx[0][2], -context->mViewInv.mMtx[1][2], -context->mViewInv.mMtx[2][2] };
         f32 f2[3] = { -view[2][0], -view[2][1], -view[2][2] };
+        const TVec2f& look = static_cast< CameraSubjective* >(state->camera2->mCameraManSubjective->mCamera)->mAngle;
         OSReport("[mp] fp t=%u: p1 fp %d subjective %d forward (%d %d %d) up %d (%d %d %d) | p2 fp %d look %d %d forward (%d %d %d) up %d (%d %d %d) split %d\n",
                  t, p1->getMario()->isStatusActive(MarioStatus_FpView), MR::isSubjectiveCameraOnForObjClipping(),
                  (int)(f1[0] * 100.0f), (int)(f1[1] * 100.0f), (int)(f1[2] * 100.0f),
                  (int)(-(f1[0] * up1.x + f1[1] * up1.y + f1[2] * up1.z) * 100.0f), (int)p1->mPosition.x, (int)p1->mPosition.y,
-                 (int)p1->mPosition.z, p2->getMario()->isStatusActive(MarioStatus_FpView), (int)state->p2LookAngle[0],
-                 (int)state->p2LookAngle[1], (int)(f2[0] * 100.0f), (int)(f2[1] * 100.0f), (int)(f2[2] * 100.0f),
+                 (int)p1->mPosition.z, p2->getMario()->isStatusActive(MarioStatus_FpView), (int)look.x,
+                 (int)look.y, (int)(f2[0] * 100.0f), (int)(f2[1] * 100.0f), (int)(f2[2] * 100.0f),
                  (int)(-(f2[0] * up2.x + f2[1] * up2.y + f2[2] * up2.z) * 100.0f), (int)p2->mPosition.x, (int)p2->mPosition.y,
                  (int)p2->mPosition.z, state->split.active);
     }
@@ -418,6 +423,9 @@ static void fpTest(MpState* state, u32 t) {
 }
 
 static void fpInput(MpState*, u32 t) {
+    if (t >= 1050 && t < 1080) {
+        stick(1, 1.0f, 0.0f);  // (the stage's start camera, which has no first-person view, stays until its player moves)
+    }
     if (t == 1100) {
         press(1, KPAD_UP, true);
     }

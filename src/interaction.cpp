@@ -22,6 +22,7 @@
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
+#include "Game/Util/DemoUtil.hpp"
 #include "Game/Enemy/KarikariDirector.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include <revolution/os.h>
@@ -40,7 +41,7 @@ void mpEnterPlayer2(MpPlayerScope* saved) {
     saved->holderActor = holder->mActor;
     saved->p2Context = state->p2Context;
     saved->luigi = gIsLuigi;
-    saved->noCamera = state->p2NoCamera;
+    saved->p2Camera = state->p2Camera;
     holder->mActor = state->player2;
     state->p2Context = true;
     gIsLuigi = !state->player1Luigi;
@@ -52,7 +53,7 @@ void mpLeavePlayer2(const MpPlayerScope* saved) {
     MR::getMarioHolder()->mActor = saved->holderActor;
     state->p2Context = saved->p2Context;
     gIsLuigi = saved->luigi;
-    state->p2NoCamera = saved->noCamera;
+    state->p2Camera = saved->p2Camera;
 }
 
 void mpActAsPlayer2(void (*action)(s32), s32 arg) {
@@ -79,8 +80,7 @@ static inline bool isBindRequest(u32 msg) {
 }
 
 // A warp pad: player 2's warp starts its camera from the pad's touch and
-// ends it from player 2's own update (player2.cpp: no event cameras there);
-// started and never ended, player 1's camera stayed on the pad's view.
+// ends it from player 2's own update (both player 2's camera: camera.cpp).
 static inline bool isWarpPod(const LiveActor* actor) {
     return *reinterpret_cast< const u32* >(actor) == 0x8059173C;  // WarpPod (US vtable)
 }
@@ -106,9 +106,11 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
         return false;
     }
     mpEnterPlayer2(&saved);
-    // binds.cpp: a bind's cameras are not for player 2; another object's
-    // answer to player 2 (a boss hit) may start its own.
-    state->p2NoCamera = (player2->_934 || isBindRequest(msg) || isWarpPod(host) || isWarpPod(from)) && !mpPlayer2TakesStar();
+    // camera.cpp: what the object starts for player 2 (a bind's camera, a
+    // flight off a springy enemy) is player 2's camera's; in a cutscene,
+    // which has the whole screen, only a bind's.
+    state->p2Camera = (player2->_934 || isBindRequest(msg) || isWarpPod(host) || isWarpPod(from) || !MR::isDemoActive()) &&
+                      !mpPlayer2TakesStar();
     result = host->receiveMessage(msg, sender, receiver);
     mpLeavePlayer2(&saved);
     return result;
@@ -168,7 +170,7 @@ static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
         return;
     }
     mpEnterPlayer2(&saved);
-    mpState()->p2NoCamera = (player2->_934 || isWarpPod(host)) && !mpPlayer2TakesStar();
+    mpState()->p2Camera = (player2->_934 || isWarpPod(host) || !MR::isDemoActive()) && !mpPlayer2TakesStar();
     host->attackSensor(own, other);
     mpLeavePlayer2(&saved);
 }

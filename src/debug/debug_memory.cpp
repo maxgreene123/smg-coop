@@ -8,7 +8,8 @@
  *       out stops the game (HeapMemoryWatcher::memoryErrorCallback: OSPanic,
  *       a frozen screen on a Wii). Also the scene's file requests: FileLoader
  *       has room for 320 (FileLoader::addRequest does not check); player 2
- *       adds its Luigi archives (4) and powerup_archives.cpp up to 5.
+ *       adds its Luigi archives (4) and powerup_archives.cpp up to 5. Also
+ *       the scene's objects: the list of them has room for 4864.
  *   -D MP_DEBUG_CIOS_MEM2
  *       a stress test only: end MEM2's arena 2 MB lower, at 0x933E0000
  *       (the layout of IOS 4 to 22). It is NOT what a Wii running the game
@@ -25,6 +26,9 @@
 #include "mp.hpp"
 
 #ifdef MP_DEBUG_MEMORY
+#include "Game/NameObj/NameObjHolder.hpp"
+#include "Game/System/GameSystem.hpp"
+#include "Game/System/GameSystemSceneController.hpp"
 #include "Game/System/HeapMemoryWatcher.hpp"
 #include "Game/Util/MemoryUtil.hpp"
 #include "Game/Util/FileUtil.hpp"
@@ -34,6 +38,8 @@
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <JSystem/JKernel/JKRSolidHeap.hpp>
 #include <revolution/os.h>
+
+#define GAME_SYSTEM_INSTANCE 0x806A1228  // SingletonHolder<GameSystem>::sInstance
 
 static u32 freeKB(JKRHeap* heap) {
     return heap != nullptr ? static_cast< u32 >(heap->getFreeSize()) / 1024 : 0;
@@ -48,6 +54,9 @@ static void logSceneHeaps(const char* when, JKRHeap* napa, JKRHeap* gddr, JKRHea
              "MEM2 arena end %p\n",
              MR::getCurrentStageName(), MR::getCurrentScenarioNo(), when, freeKB(napa), sizeKB(napa), freeKB(gddr),
              sizeKB(gddr), freeKB(fileCache), sizeKB(fileCache), OSGetMEM2ArenaHi());
+    // (NameObjHolder::add does not check: 0x1300 fit.)
+    OSReport("[mp] objects: %d of %d\n",
+             reinterpret_cast< const s32* >((*reinterpret_cast< GameSystem** >(GAME_SYSTEM_INSTANCE))->mSceneController->mObjHolder)[2], 0x1300);
 }
 
 // Replaces GameSystemSceneController::initializeScene's call to

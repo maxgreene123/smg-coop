@@ -29,7 +29,8 @@
  * Logs ("[mp] enemy ..."): every 5 frames to +150, then every 30 to +390:
  * the enemy's nerve, whether dead, place; the player's height above it
  * (along its up), distance, life, what they hold or are bound to; the
- * other player's distance and life; coins, star bits, Karikari clinging.
+ * other player's distance and life; coins, star bits, Karikari clinging;
+ * whether player 1's (cam) and player 2's camera (cam2) runs an event camera.
  * Over after the last act's window: "test done: enemies".
  */
 #include "kamek.h"
@@ -46,6 +47,7 @@ void mpDebugEnemiesFrame(MpState* state) {
 void mpDebugEnemiesInput() {
 }
 #else
+#include "Game/Camera/CameraDirector.hpp"
 #include "Game/Enemy/KarikariDirector.hpp"
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
@@ -275,12 +277,13 @@ void mpDebugEnemiesFrame(MpState* state) {
     if (since < 150 ? since % 5 == 0 : since % 30 == 0) {
         TVec3f up = enemyUp(enemy);
         TVec3f toWho = who->mPosition - enemy->mPosition;
-        OSReport("[mp] enemy t=%u act %ld: nrv %p dead %d (%d %d %d) | player h %d d %d life %u holds %p bound %p | other d %d life %u holds %p bound %p | coins %ld bits %ld cling %ld on p%d cam %d\n",
+        OSReport("[mp] enemy t=%u act %ld: nrv %p dead %d (%d %d %d) | player h %d d %d life %u holds %p bound %p | other d %d life %u holds %p bound %p | coins %ld bits %ld cling %ld on p%d cam %d cam2 %d\n",
                  t, act, enemy->mSpine != nullptr ? enemy->mSpine->mCurrNerve : nullptr, MR::isDead(enemy),
                  (int)enemy->mPosition.x, (int)enemy->mPosition.y, (int)enemy->mPosition.z, (int)toWho.dot(up),
                  (int)toWho.length(), who->mHealth, heldBy(who), boundTo(who), (int)other->mPosition.distance(enemy->mPosition),
                  other->mHealth, heldBy(other), boundTo(other), MR::getCoinNum(), MR::getStarPieceNum(),
-                 clingCount(), state->clingPlayer2 ? 2 : 1, MR::isEventCameraActive());
+                 clingCount(), state->clingPlayer2 ? 2 : 1, MR::isEventCameraActive(),
+                 state->camera2 != nullptr && state->camera2->isEventCameraActive());
 #ifdef MP_DEBUG_ENEMIES_AT
         if (debug->enemyVictim != nullptr) {
             const LiveActor* victim = debug->enemyVictim;

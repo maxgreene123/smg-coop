@@ -196,7 +196,7 @@ static bool podMessage(SlingShooter* pod, u32 msg, HitSensor* sender, HitSensor*
         state->p2Context = false;
         gIsLuigi = state->player1Luigi;
     }
-    state->p2NoCamera = !player1;  // (binds.cpp: a bind's cameras are not for player 2)
+    state->p2Camera = !player1;  // (camera.cpp: a bind's cameras are its player's)
     result = pod->SlingShooter::receiveOtherMsg(msg, sender, receiver);
     mpLeavePlayer2(&saved);
     return result;
