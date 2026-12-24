@@ -136,6 +136,7 @@ void mpDropBind(MarioActor* actor) {
     bool isPlayer2 = actor == state->player2;
     MpPlayerScope saved;
     HitSensor* body;
+    const LiveActor* host;
 
     if (!actor->_934 || actor->_924 == nullptr) {
         if (isPlayer2) {
@@ -147,6 +148,7 @@ void mpDropBind(MarioActor* actor) {
         mpEnterPlayer2(&saved);
         state->p2Camera = true;
     }
+    host = actor->_924->mHost;
     body = actor->getSensor("body");
     if (!actor->_924->receiveMessage(ACTMES_RUSH_CANCEL, body)) {
         actor->_924->receiveMessage(ACTMES_RUSH_FORCE_CANCEL, body);
@@ -158,6 +160,8 @@ void mpDropBind(MarioActor* actor) {
     if (isPlayer2) {
         mpLeavePlayer2(&saved);
         mpEndPlayer2EventCameras();
+    } else {
+        mpEndRideCamera(host);
     }
     mpLog("[mp] player %d lets go\n", isPlayer2 ? 2 : 1);
 }

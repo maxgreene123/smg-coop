@@ -4,7 +4,19 @@ Local co-op for real Wii hardware (USB Loader GX) and Dolphin. Player 1 (Wii Rem
 
 This file says where we are and what is next. The main session owns it. What each session found: `docs/history.md`.
 
-## Where we are (2026-12-23, session 15, on Linux)
+## Where we are (2026-12-23, session 16, on Linux)
+
+Session 16 (the user: "implement more fixes that you think would improve the mod if there are any left"). Committed and pushed on 2026-12-23, once the tests passed.
+
+- **Either player catches the rabbits** (`interaction.cpp`, `aiming.cpp`): the Gateway's bunnies, Snow Cap's rabbits and the others. Until now only Mario could. `p-bunnies`, `j-rabbits`.
+- **Map objects go by the player who is on them** (`src/mapobjects.cpp`, new; `targeting.cpp`, `hazards.cpp`): seesaws, nuts on screws, palm leaves, Snow Cap's snow, strange rocks; runaway 1-Up Mushrooms, homing fireballs, turning cannons, the chip counter, the light on Bowser's last planets. `j-*`.
+- **Each half shows the bloom of its own player's area** (`glow.cpp`). `w-glow*`.
+- **Event cameras end for the player they began for** (`camera.cpp`, `binds.cpp`): warp pads, cannons, hidden pads, a death on a dandelion puff, a Hungry Luma. Found by a second reader's review of the new camera. `y-pads`, `y-pads-other`, `y-podreveal`, `y-puff`, `y-late-join`.
+- **The first-person view works while the players touch**, for either (`camera.cpp`). `u-menus4` now has them touching.
+- **Numbers on this code:** release 70.9 KB of 80 KB (0x11B80), SHA-1 of `build/main.dol` `38c8ff6fa2ae257a59eb5826f2a7a7916790743e`; 73.2 KB (0x124A0) with `MP_PROFILE` and `MP_DIAG`. 445 hooks, 17 flagged (the known ones). The round has 250 tests (was 233). The game's list of named objects holds 2104 of 4864 at most.
+- **Runs on this code:** the round and both lists of fights, 294 tests, PASS 294, FAIL 0 (`j-rock` was rewritten and rerun: it now counts the pushes, 39 of 40 with the hook and 0 of 40 without); 63 runs of random play (seeds 25 to 27, two of them tours of 12 galaxies), 0 errors; 96 tests as a Wii's CPU sees them (interpreter, memory filled with rubbish), all passed, 0 errors. Error lines only where they are known: `x-hang` 1, `airship-p1/p2` and `kaliente2-p1/p2` 15 each.
+
+## Session 15 (2026-12-22 night and 23, on Linux)
 
 Session 15 (the user: "keep the Nunchuk 2 unplugged setting and for luigis camera it should act like marios"; then commit, push and build the image once the tests pass). Committed and pushed as 91bbd17 on 2026-12-23, with a Wii image built from it.
 
@@ -120,8 +132,8 @@ Session 9 (2026-12-11), committed as a147f29:
 | 2 | The Wii image: `out/wbfs-own-save/... [RM1EMP]`, built from 91bbd17 on 2026-12-23 (own save, no options; `wit verify` passes, the main.dol inside is the release's). Its map (`out/maps/mod-91bbd17.map`) is for `scripts/where.py`, should the Wii show the game's own crash screen; the mod's crash screen needs an `MP_DIAG` image. `out/wbfs/` on that machine is an old image with the original game's save (2026-12-09), no longer made. Another image only when the user asks. Later work is committed and pushed only when the user asks | main session, when asked |
 | 3 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks" (new: Nunchuk 2 unplugged, both players Boos at once). The Wii sessions of 2026-12-09 and 10 do not count (the owner, 2026-12-22: not a valid test; rows 57 and 59 dropped), so the mod still has to be shown on a Wii from the start. A crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
 | 4 | Ask the user after their next Wii session: whether the own-save image boots and saves (row 58), whether the settings come back after a power cycle (row 74), how Luigi's camera feels (row 55). Answered on 2026-12-22: the 2.5 s freeze of Nunchuk 2's notice stays (row 72); Luigi's camera must act like Mario's (done, session 15) | main session |
-| 5 | Nothing known is left that needs no Wii (rows 53 and 55 went with Luigi's new camera) | |
-| 6 | Code room: 65.3 KB of 80 KB (release). A sixth setting needs a place of its own in the save file (the flag byte's spare bits are used up) | watch |
+| 5 | Nothing known is left that needs no Wii. Known limits kept: `docs/WIP.md`, "Left as they are" | |
+| 6 | Code room: 70.9 KB of 80 KB (release). A sixth setting needs a place of its own in the save file (the flag byte's spare bits are used up) | watch |
 
 Each task in detail, with how to test it: `docs/WIP.md`.
 

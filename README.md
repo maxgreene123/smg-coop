@@ -13,7 +13,8 @@ No game files here. Bring your own disc image.
 - **Respawn at partner.** A death costs that player one life. Player returns above where partner last stood. Luigi out of lives sits out the stage.
 - **Solid players.** Mario and Luigi push each other. No walking through.
 - **Enemies see both.** Enemies, bosses and hazards go for the nearer player.
-- **Stage objects react to both.** Switches, collapsing tiles, invisible walls, black holes, power-ups.
+- **Stage objects react to both.** Switches, collapsing tiles, seesaws, palm leaves, snow, invisible walls, black holes, power-ups.
+- **Either player catches the rabbits.** The Gateway's Star Bunnies, Snow Cap's rabbits and the others run from the nearer player and can be caught by either.
 - **Each player rides alone.** Launch stars, sling stars, sling pods, pipes, poles, swings, vines, ropes, warp pads, bubbles: Mario and Luigi each use them on their own. One player per object at a time. Luigi carries shells and Bob-ombs too.
 - **Star Ball and manta ray.** Each player has a Star Ball of their own (tilt, jump and rumble on their own Wii Remote); a player who falls comes back with their ball at the partner's. In the manta ray's race Luigi has a ray of his own beside Mario's; before and after the race he rides along with Mario. A fall from a ray restarts the race, as in the game.
 - **Either player takes the star.** Luigi touches a Power Star: Luigi gets the star-get. The other player celebrates beside them. (Grand Stars: the other player sits it out.)
@@ -28,7 +29,7 @@ No game files here. Bring your own disc image.
 - **Cannons for both.** Either player, also both at once in two cannons. Luigi aims with Wii Remote 2 in his own half; B leaves the cannon. With split screen "Off", Mario's cannon takes Luigi along, and the screen splits while Luigi is in one.
 - **Power-ups.** Whoever takes the item gets the form, the Rainbow Star and Life Mushroom included. Luigi's first transformation shows in his half.
 - **Pause and windows from either remote.** Wii Remote 2's + pauses too, and its pointer works on the pause menu's buttons. A on either Wii Remote closes letters, explanations and result screens. A yes/no question in a talk is answered by the player who talks.
-- **First-person view for Luigi.** D-pad up on Wii Remote 2, in his half only.
+- **First-person view for Luigi.** D-pad up on Wii Remote 2, in his half only. Either player can look around also while the two touch.
 - **Bosses with two.** Boss fights run in both halves; the boss goes for either player. Luigi can catch Bouldergeist's Bomb Boos, and his ground pound counts against Major Burrows.
 - **Settings page.** In the pause menu, which says so ("Press 2: Multiplayer"); either Wii Remote works it. The settings are kept with the save file.
 
@@ -92,9 +93,8 @@ Disc ID is RM1EMP (how loaders list it), title ID RM1E. **The mod has a save of 
 - Luigi has no voice of his own, by decision: he speaks with the save character's voice (Mario's), and his talks show their dialogue boxes like Mario's. (A second voice does not fit the game's audio memory in most stages.)
 - The screen stays split while Luigi talks: the talk's camera shows in his half. While Mario talks, the whole screen shows it.
 - The manta ray's tutorial and the talks around its race are Mario's: Luigi gets his own ray once the race runs.
-- A Hungry Luma waits to be fed only when Mario is near it (the game's rule); then either Wii Remote feeds it.
 - A race's judge places each player a little differently from the game's own rule (by the feet, with no off-rail rule); races run to their finish with either player, and a lost race is the game's retry for both.
-- Lens flares off while split. Screen blur and depth of field off while split. Bloom in Luigi's half follows the area Mario is in (the sea's underwater glow follows each player).
+- Lens flares off while split. Screen blur and depth of field off while split.
 - Every boss fight has been run to its end in a test, Grand Stars included, with either player attacking and taking the star.
 - Not yet shown on a real Wii in a valid test (the sessions of December 2026 do not count). To check there ([docs/WIP.md](docs/WIP.md), "Real Wii checks"): boot and play, frame rate, memory over a long session, the HOME menu closing.
 

@@ -11,8 +11,8 @@
  * split.cpp worked out a chase camera of its own that imitated the game's
  * area by area.
  *   - Made with player 2 (mpCreatePlayer2Camera): its own cameras, camera
- *     men, target, smoothing and shot; shared with the stage's: the camera
- *     data (chunks), rails, registers and the shaker (camera shakes per
+ *     men, target, smoothing, rails and shot; shared with the stage's: the
+ *     camera data (chunks), registers and the shaker (camera shakes per
  *     half: split.cpp).
  *   - It moves right after the stage's (moveCameras, CameraDirector's
  *     vtable entry), in player 2's scope and with player 2's last view in
@@ -33,6 +33,7 @@
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/AreaObj/CubeCamera.hpp"
+#include "Game/Camera/Camera.hpp"
 #include "Game/Camera/CameraContext.hpp"
 #include "Game/Camera/CameraCover.hpp"
 #include "Game/Camera/CameraDirector.hpp"
@@ -43,6 +44,7 @@
 #include "Game/Camera/CameraParamChunk.hpp"
 #include "Game/Camera/CameraParamChunkID.hpp"
 #include "Game/Camera/CameraPoseParam.hpp"
+#include "Game/Camera/CameraRailHolder.hpp"
 #include "Game/Camera/CameraTargetHolder.hpp"
 #include "Game/Camera/CameraTargetObj.hpp"
 #include "Game/Camera/CameraViewInterpolator.hpp"
@@ -50,19 +52,37 @@
 #include "Game/Enemy/BegomanSpring.hpp"
 #include "Game/Enemy/JumpGuarder.hpp"
 #include "Game/MapObj/GCapture.hpp"
+#include "Game/MapObj/MarioLauncher.hpp"
+#include "Game/MapObj/WarpPod.hpp"
+#include "Game/NPC/TalkMessageCtrl.hpp"
+#include "Game/NPC/TicoFat.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
+#include "Game/Player/MarioWarp.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Util/AreaObjUtil.hpp"
 #include "Game/Util/ActorCameraUtil.hpp"
 #include "Game/Util/CameraUtil.hpp"
 #include "Game/Util/DemoUtil.hpp"
+#include "Game/Util/GravityUtil.hpp"
+#include "Game/Util/MathUtil.hpp"
 #include "Game/Util/MultiEventCamera.hpp"
 #include <cstring>
 
 #define CUT_DISTANCE 1500.0f     // player 2 moved this far at once (a teleport, a respawn): the camera starts over
 #define BESIDE_DISTANCE 1500.0f  // player 1 is this near: ... as player 1's camera stands
 #define SUBJECTIVE_CLOSE 1       // endSubjectiveCamera's argument up to this: at once, not eased
+#define POD_DISTANCE 400.0f      // a player this near a warp pad stands on it
+
+// Vtables of the rides that keep player 1's camera (mpEndRideCamera), and
+// where they keep their camera's ActorCameraInfo.
+#define VTABLE_FLUFF 0x805BA978
+#define VTABLE_POLE 0x805BB430
+#define VTABLE_SWING_ROPE 0x805BC454
+#define VTABLE_TRAPEZE 0x805BCE3C
+#define CAMERA_INFO_POLE 0xBC
+#define CAMERA_INFO_SWING_ROPE 0xF4
+#define CAMERA_INFO_TRAPEZE 0x104
 
 CameraContext* mpCameraContext() {
     if (!MR::isExistSceneObj(SceneObj_CameraContext)) {
@@ -134,6 +154,12 @@ void mpCreatePlayer2Camera(MarioActor* player2) {
     own->mCameraManGame = new CameraManGame(own->mHolder, own->mChunkHolder, "CameraManGame2");
     own->mCameraManEvent = new CameraManEvent(own->mHolder, own->mChunkHolder, "CameraManEvent2");
     own->mCameraManSubjective = new CameraManSubjective("CameraManSubjective2");
+    // (A rail remembers how far along it the camera is: the haunted
+    // corridor's camera, CameraTwistedPassage, moves on from there.)
+    own->mRailHolder = new CameraRailHolder("CameraRailHolder2");
+    // (Set by the game with a camera's first data only: without any, the
+    // default camera would move by a pointer never set.)
+    own->mCameraManGame->mCamera->mCameraMan = own->mCameraManGame;
     own->mEventNum = 0;
     own->mIsStartCameraActive = false;
     own->push(own->mCameraManGame);
@@ -146,12 +172,16 @@ void mpCreatePlayer2Camera(MarioActor* player2) {
 
 // Player 2 lets go of what they were bound to because they respawn or sit
 // out: the event cameras it started for them are over (nobody may end them
-// any more).
+// any more; a springy enemy's next one would have been player 1's).
 void mpEndPlayer2EventCameras() {
     CameraDirector* own = mpState()->camera2;
 
     if (own == nullptr) {
         return;
+    }
+    if (mpState()->flight2 != nullptr) {
+        mpState()->flight2->_8 = -1;  // (MultiEventCamera::isEnd)
+        mpState()->flight2 = nullptr;
     }
     while (own->mStack->mCount > 1) {
         own->pop();
@@ -169,10 +199,57 @@ static inline bool isInEvent(const CameraDirector* own) {
     return own->getCurrentCameraMan() == own->mCameraManEvent;
 }
 
+// Player 1 lets go of a ride to respawn or to join a cutscene. The game has
+// no such moment (its player dies, the stage starts again): the ride forgets
+// its rider and nothing else, and these keep the camera. A dandelion puff
+// went on filming the place where it burst; a pole and the two kinds of
+// swing leave their own camera running.
+void mpEndRideCamera(const LiveActor* ride) {
+    MpState* state = mpState();
+    bool player2 = state->p2Camera;
+    u32 info;
+
+    state->p2Camera = false;
+    switch (*reinterpret_cast< const u32* >(ride)) {
+    case VTABLE_FLUFF:
+        camera1()->setTargetPlayer(state->player1);
+        info = 0;
+        break;
+    case VTABLE_POLE:
+        info = CAMERA_INFO_POLE;
+        break;
+    case VTABLE_SWING_ROPE:
+        info = CAMERA_INFO_SWING_ROPE;
+        break;
+    case VTABLE_TRAPEZE:
+        info = CAMERA_INFO_TRAPEZE;
+        break;
+    default:
+        info = 0;
+    }
+    if (info != 0) {
+        MR::endActorCamera(ride, *reinterpret_cast< ActorCameraInfo* const* >(reinterpret_cast< const u8* >(ride) + info), true);
+    }
+    state->p2Camera = player2;
+}
+
+// How far gravity at player 2's place points the way it does at player
+// 1's: 1 the same, -1 the other way. Worked out, not asked of player 2: a
+// player who was just moved has the old place's until their next update.
+static f32 sameGravity(const MarioActor* player2, const MarioActor* player1) {
+    TVec3f gravity2;
+    TVec3f gravity1;
+
+    MR::calcGravityVectorOrZero(player2, player2->mPosition, &gravity2, nullptr, 0);
+    MR::calcGravityVectorOrZero(player1, player1->mPosition, &gravity1, nullptr, 0);
+    return gravity2.dot(gravity1);
+}
+
 // Player 2's camera starts over: behind player 2 (the game's own reset);
 // beside player 1 it takes the camera data player 1's has now (the last
 // area's, the start's: player 2 did not walk through the areas that led
-// here) and stands to player 2 as player 1's to player 1. The stage's start
+// here; without any of its own it takes player 1's from anywhere) and
+// stands to player 2 as player 1's to player 1. The stage's start
 // camera is over once its player has moved: a jump counts.
 static void startOver(CameraDirector* own, const MarioActor* player2, bool jumped) {
     const MarioActor* player1 = mpState()->player1;
@@ -181,17 +258,19 @@ static void startOver(CameraDirector* own, const MarioActor* player2, bool jumpe
     const CameraManGame* man1 = stage->mCameraManGame;
     TVec3f apart = player2->mPosition - player1->mPosition;
     bool beside = apart.squared() < BESIDE_DISTANCE * BESIDE_DISTANCE &&
-                  player1->getAirGravityVec().dot(player2->getAirGravityVec()) > 0.7f;
+                  sameGravity(player2, player1) > 0.7f;
 
     if (!own->mIsSubjectiveCamera) {
         own->mIsStartSubjectiveCamera = false;
         own->mSubjectiveFrame = 0;
     }
-    if (beside) {
+    if (beside || man->mChunk == nullptr) {
         man->mChunk = man1->mChunk;
         if (man->mChunk != nullptr) {
             man->mCamera = own->mHolder->getCameraInner(man->mChunk->mCameraTypeIndex);
         }
+    }
+    if (beside) {
         own->mIsStartCameraActive = stage->mIsStartCameraActive;
         own->mStartTime = 0;  // (checkStartCondition: the stage's start camera ends as its player moves, but for the first 30 frames: they land)
         man->mIsStartPosActive = man1->mIsStartPosActive;
@@ -226,6 +305,8 @@ static void moveCamera2(CameraDirector* own, const MarioActor* player2) {
     own->mTargetHolder->movement();
     if (anew) {
         startOver(own, player2, jumped);
+        mpLog("[mp] player 2's camera starts over: data %d, %d of 1000 along player 1's gravity\n", own->mCameraManGame->mChunk != nullptr,
+              (int)(sameGravity(player2, state->player1) * 1000.0f));
     }
     own->getCurrentCameraMan()->mMatrix.set(MR::getCameraInvViewMtx());
     own->updateCameraMan();
@@ -279,6 +360,22 @@ static void checkTarget(const CameraDirector* own, const MarioActor* player2) {
     }
 }
 
+// Also for every test: whose camera is under an event camera, and whose
+// films its own player outside one.
+static void logEventCameras(const CameraDirector* stage, const CameraDirector* own) {
+    MpState* state = mpState();
+    u8 now = isInEvent(stage) | (stage->mTargetHolder->mTarget == stage->mTargetHolder->mTargetPlayer) << 2;
+
+    if (own != nullptr) {
+        now |= isInEvent(own) << 1 | (own->mTargetHolder->mTarget == own->mTargetHolder->mTargetPlayer) << 3;
+    }
+    if (now != state->debug.eventCameras) {
+        state->debug.eventCameras = now;
+        OSReport("[mp] t=%u event cameras: p1 %d p2 %d, films its player: p1 %d p2 %d\n", state->debug.stageFrames, now & 1,
+                 now >> 1 & 1, now >> 2 & 1, now >> 3 & 1);
+    }
+}
+
 // Also for every test: both players stand side by side on the ground, with
 // no event camera, and their cameras use other camera data (areas, ground
 // codes, the start) for a second. Right after they came different ways (the
@@ -328,6 +425,9 @@ static void moveCameras(CameraDirector* stage) {
     s32 category;
 
     stage->CameraDirector::movement();
+#ifdef MP_DEBUG
+    logEventCameras(stage, own);
+#endif
     if (own == nullptr || player2 == nullptr) {
         state->camera2Runs = false;
         return;
@@ -595,6 +695,45 @@ static bool enterFlight(const MultiEventCamera* camera, MpPlayerScope* scope) {
     return camera != nullptr && camera == mpState()->flight2 && enterCamera2(scope);
 }
 
+/* A cannon starts its flight camera with the shot (its player still bound
+ * to it: the right camera's) and ends it from its own logic a while after
+ * the landing, by a name all cannons share. Two in flight at once: player
+ * 2's landing ended player 1's, and player 2's stayed until player 1's.
+ */
+static void startCannonFlight(s32 frames, const MarioLauncher* cannon) {
+    MpState* state = mpState();
+
+    if (state->p2Camera) {
+        state->cannon2 = cannon;
+    } else if (state->cannon2 == cannon) {
+        state->cannon2 = nullptr;
+    }
+    MR::startLauncherFlightCamera(frames);
+}
+
+static void endCannonFlight(const MarioLauncher* cannon) {
+    MpPlayerScope scope;
+
+    if (cannon != mpState()->cannon2) {
+        MR::endLauncherFlightCamera();
+    } else if (enterCamera2(&scope)) {
+        MR::endLauncherFlightCamera();
+        mpLeavePlayer2(&scope);
+    }  // (else they sat out meanwhile: mpEndPlayer2EventCameras)
+}
+
+static asm void startCannonFlightFromEject(register s32) {
+    nofralloc
+    mr r4, r29
+    b startCannonFlight
+}
+
+static asm void endCannonFlightFromLand() {
+    nofralloc
+    mr r3, r31
+    b endCannonFlight
+}
+
 // Replaces JumpBeamer::control's and JumpGuarder::control's calls of
 // JumpEmitter::updateEventCamera.
 static void updateJumpCamera(JumpEmitter* emitter) {
@@ -623,6 +762,145 @@ kmBranch(0x800D8B2C, startFlight);       // BegomanSpring::startCamera's (its la
 kmCall(0x800FDDD0, updateJumpCamera);
 kmCall(0x800FF564, updateJumpCamera);
 kmCall(0x800D7C90, updateSpringCamera);
+kmCall(0x801FAC20, startCannonFlightFromEject);  // MarioLauncher::doEject's MR::startLauncherFlightCamera
+kmCall(0x801FA49C, endCannonFlightFromLand);     // MarioLauncher::exeLand's MR::endLauncherFlightCamera
+
+/* --- warp pads -------------------------------------------------------------- */
+
+/* A player's warp (MarioWarp, in r30 at its calls) starts the pad's camera
+ * each frame before the jump and ends "the" pad's camera after it: one slot
+ * in the pads' manager. Both players on their way at once, the first to
+ * arrive ended the other's, or emptied the slot, and the second one's
+ * camera stayed at the pad. A slot of its own for player 2 (warpPod2).
+ */
+static void swapWarpPod(WarpPodMgr* pods, const MarioModule* warp) {
+    MpState* state = mpState();
+
+    if (warp->getActor() == state->player2) {
+        const LiveActor* pod = pods->_C;
+        pods->_C = state->warpPod2;
+        state->warpPod2 = pod;
+    }
+}
+
+static void startPodCamera(WarpPodMgr* pods, const LiveActor* pod, const MarioModule* warp) {
+    swapWarpPod(pods, warp);
+    pods->startEventCamera(pod);
+    swapWarpPod(pods, warp);
+}
+
+static void endPodCamera(WarpPodMgr* pods, const MarioModule* warp) {
+    swapWarpPod(pods, warp);
+    pods->endEventCamera();
+    swapWarpPod(pods, warp);
+}
+
+static void notifyWarpEnd(WarpPodMgr* pods, WarpPod* pod, const MarioModule* warp) {
+    swapWarpPod(pods, warp);
+    pods->notifyWarpEnd(pod);
+    swapWarpPod(pods, warp);
+}
+
+static asm void startPodCameraFromWarp(register WarpPodMgr*, register const LiveActor*) {
+    nofralloc
+    mr r5, r30
+    b startPodCamera
+}
+
+static asm void endPodCameraFromWarp(register WarpPodMgr*) {
+    nofralloc
+    mr r4, r30
+    b endPodCamera
+}
+
+static asm void notifyWarpEndFromWarp(register WarpPodMgr*, register WarpPod*) {
+    nofralloc
+    mr r5, r30
+    b notifyWarpEnd
+}
+
+kmCall(0x80310E2C, startPodCameraFromWarp);  // MarioWarp::update's WarpPodMgr::startEventCamera
+kmCall(0x803110A4, endPodCameraFromWarp);    // ... its WarpPodMgr::endEventCamera (arrived)
+kmCall(0x80311220, endPodCameraFromWarp);    // MarioWarp::close's
+kmCall(0x80311260, endPodCameraFromWarp);    // ... its second
+kmCall(0x80311274, notifyWarpEndFromWarp);   // ... its WarpPodMgr::notifyWarpEnd
+
+// Replaces WarpPod::movement's call of MR::endDemo: a hidden pad has shown
+// itself, because somebody stepped on its partner. Its camera stays for the
+// warp that follows at once and ends it. Stepped on by player 2, who comes
+// back from the cutscene beside player 1: nobody warps, and player 1's
+// camera stayed on the new pad.
+static void endPodDemo(WarpPod* pod, const char* name) {
+    const MarioActor* player1 = mpState()->player1;
+
+    MR::endDemo(pod, name);
+    if (player1 != nullptr && player1->mPosition.squared(pod->mPairPod->mPosition) > POD_DISTANCE * POD_DISTANCE) {
+        mpLog("[mp] a warp pad has shown itself: nobody warps, its camera ends\n");
+        pod->endEventCamera();
+    }
+}
+
+kmCall(0x802511F8, endPodDemo);
+
+/* --- the Hungry Luma ------------------------------------------------------- */
+
+/* A Hungry Luma being fed films itself while "the player" is near. Near is
+ * either player's (talk.cpp), its camera was player 1's: with only player 2
+ * there, player 1's view went to the Luma from anywhere in the stage. Each
+ * player's camera shows it while that player is near.
+ */
+#define HUNGRY_LUMA_CAMERA "デブチコカメラ"
+#define HUNGRY_LUMA_FRAMES 120  // eased in and out over these (the game's)
+
+static void showHungryLuma(TicoFat* luma, const CameraDirector* director, CameraParamChunk* chunk, bool isNear) {
+    if (isNear == hasEvent(director, chunk)) {
+        return;
+    }
+    if (isNear) {
+        mpLog("[mp] the Hungry Luma's camera: player %d's\n", director == mpState()->camera2 ? 2 : 1);
+        MR::startGlobalEventCamera(HUNGRY_LUMA_CAMERA, CameraTargetArg(luma), HUNGRY_LUMA_FRAMES);
+    } else {
+        MR::endGlobalEventCamera(HUNGRY_LUMA_CAMERA, HUNGRY_LUMA_FRAMES, true);
+    }
+}
+
+// TicoFat's vtable entry for control, and TicoGalaxy's.
+static void controlHungryLuma(TicoFat* luma) {
+    MpPlayerScope scope;
+    CameraDirector* stage = camera1();
+    CameraParamChunk* chunk;
+    bool near1;
+    bool near2 = false;
+    bool shown2 = false;
+
+    luma->TicoFat::control();
+    if (!luma->_170) {
+        return;
+    }
+    chunk = stage->getEventParameter(0, HUNGRY_LUMA_CAMERA);
+    near1 = luma->_16C->isNearPlayer(-1.0f);
+    if (enterCamera2(&scope)) {
+        near2 = luma->_16C->isNearPlayer(-1.0f);
+        // (Neither: it goes on for some frames, and while it is pointed at.)
+        if (near1 || near2) {
+            showHungryLuma(luma, mpState()->camera2, chunk, near2);
+        }
+        shown2 = hasEvent(mpState()->camera2, chunk);
+        mpLeavePlayer2(&scope);
+    }
+    if (near1 || near2 || !shown2) {
+        showHungryLuma(luma, stage, chunk, near1 || !near2);
+    }
+}
+
+// Replaces TicoFat::control's call of MR::startGlobalEventCamera.
+static void startNoCamera() {
+}
+
+kmWritePointer(0x805A07B4, controlHungryLuma);
+kmWritePointer(0x805A09EC, controlHungryLuma);  // TicoGalaxy (it becomes a galaxy)
+kmCall(0x8028FD24, startNoCamera);
+kmCall(0x8028FD54, endSpinOutCamera);  // ... of MR::endGlobalEventCamera: both players'
 
 /* --- first-person view ---------------------------------------------------- */
 
@@ -685,9 +963,32 @@ kmCall(0x803119C8, endSubjectiveCameraFromState);    // MarioFpView::forceClose'
 // for player 2 (their update asks their own), and there must be a half to
 // show it in.
 static bool canShiftToFirstPerson() {
-    const MpState* state = mpState();
+    MpPlayerScope scope;
+    bool possible;
 
-    return MR::isPossibleToShiftToFirstPersonCamera() && (!state->p2Context || state->split.active && !MR::isDemoActive());
+    if (!mpState()->p2Context) {
+        return MR::isPossibleToShiftToFirstPersonCamera();
+    }
+    // (In player 2's scope: the game asks whether "the player" stands still
+    // on the ground. During their own update that was still player 1.)
+    mpEnterPlayer2(&scope);
+    possible = MR::isPossibleToShiftToFirstPersonCamera();
+    mpLeavePlayer2(&scope);
+    return possible && mpState()->split.active && !MR::isDemoActive();
 }
 
 kmCall(0x802AD10C, canShiftToFirstPerson);
+
+// Replaces the call in Mario::isDisableStayHere that asks whether nothing
+// pushes this player (push: their Mario::_350): it refuses the first-person
+// view and ends a running one. Two players who touch push each other a
+// little each frame, so beside the partner neither could look around: the
+// partner's push does not count.
+static bool isNotPushed(const TVec3f& push, f32 limit) {
+    const MarioActor* player2 = mpActivePlayer2();
+
+    return MR::isNearZero(push, limit) ||
+           player2 != nullptr && player2->mPosition.squared(mpState()->player1->mPosition) < 150.0f * 150.0f;
+}
+
+kmCall(0x803116B8, isNotPushed);

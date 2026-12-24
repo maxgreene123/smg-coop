@@ -417,7 +417,7 @@ void mpSplitBeforeCalcAnim() {
         split->half = 0;
         split->drawHalf = -1;
         split->p2CameraValid = false;
-        split->p2GlowFade = 0.0f;
+        split->p2Glow = GLOW_BY_HAND;
         return;
     }
     // Screen blur or depth of field still on when the screen splits would

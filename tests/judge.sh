@@ -134,8 +134,8 @@ f=q-goomba.txt;    ok goomba all "has $f 'test done: enemies'" "hasnot $f 'p1 [^
 f=u-menus1.txt;    ok game-over all "has $f 'player 1 down: respawning at partner'" "[ \$(count $f 'player 2 down with no lives left') -eq 2 ]" "has $f 'quit without saving 0, found 1.*pointing 1 1'" "has $f 'quit without saving 1, found 1.*pointing 1 1'" "has $f 'after the game over: FileSelect, lives 4/4'" "has $f 'test done: menus 1'"
 f=u-menus2.txt;    ok pause-btn all "has $f 'button pointed 1'" "has $f 'selected 1'" "has $f 'test done: menus 2'"
 f=u-menus3.txt;    ok skip-flyin all "has $f 'player 2 joins'" "has $f 'test done: menus 3'"
-f=u-menus4.txt;    ok first-person all "has $f 'p2 fp 1 look'" "has $f 'test done: menus 4'"
-f=y-camfp.txt;     ok first-person-area all "has $f 'fp check t=1100: possible 0, .*Wii Remote 2 trigger 8 '" "has $f 'fp check t=1400: player 1: possible 0 .*Wii Remote 1 trigger 8'" "hasnot $f ' fp 1 '" "has $f 'test done: menus 4'"  # (2026-12-22: in this camera area the game lets nobody look round in first person: Luigi neither, as Mario)
+f=u-menus4.txt;    ok first-person all "has $f 'fp t=1200: .*p2 fp 1 look'" "has $f 'fp t=1[45][0-9]0: p1 fp 1 subjective 1'" "has $f 'test done: menus 4'"
+f=y-camfp.txt;     ok first-person-area all "has $f 'fp check t=1160: possible 0, .*Wii Remote 2 trigger 8 '" "has $f 'fp check t=1400: player 1: possible 0 .*Wii Remote 1 trigger 8'" "hasnot $f ' fp 1 '" "has $f 'test done: menus 4'"  # (2026-12-22: in this camera area the game lets nobody look round in first person: Luigi neither, as Mario)
 f=u-menus5.txt;    ok purple100 all "has $f '0 left, 100 collected'"
 # (2026-12-18: story progress without a save, MP_DEBUG_PROGRESS: the Observatory, its domes, the selects.)
 f=u-feedastro.txt; ok feed-astro all "has $f 'progress: 20 stars'" "has $f 'feed t=1100: Hungry Luma at .* dead 0'" "has $f 'feed t=1580: wants 3[0-9]{2}, count 0, .*p2 feeds 1'" "has $f 'feed t=1580 layouts: .* meter 1 follows Wii Remote 2, counter drawn in half 1'"
@@ -351,6 +351,29 @@ f=p-rejoin-jump.txt; ok rejoin-jump all "inorder $f 'player 2 sits out the cutsc
 f=r07c-star-ball-goal-rider-down.txt; ok ball-goal-down all "inorder $f 'player 2 killed while the hole holds ball 2' 'goal hole nrv 0x806a047c holds ball 2' 'the goal hole lets go of a ball with no rider' 'goal hole nrv 0x806a0478 holds ball 0' 'the hole takes ball 1, ([0-9]|[1-9][0-9]|1[0-4][0-9]) frames after the kill' 'goal hole nrv 0x806a0480 holds ball 1' 'goal hole nrv 0x806a0480 holds ball 2' 'star get started, taken by player 1' 'test done: rides'" "has $f 'player 2 down: respawning at partner'" "[ \$(count $f 'created next to player 1 .* in TamakoroExLv1Galaxy') -eq 1 ]" "hasnot $f 'time up'"
 f=r07d-star-ball-goal-rider-away.txt; ok ball-goal-away all "inorder $f 'goal hole nrv 0x806a047c holds ball 2' 'player 2 lets go' 'the goal hole lets go of a ball with no rider' 'goal hole nrv 0x806a0478 holds ball 0' 'goal hole nrv 0x806a0480 holds ball 1' 'star 1' 'player 2.s Star Ball comes along' 'player 2 joins' 'test done: t=2100'" "[ \$(count $f 'created next to player 1 .* in TamakoroExLv1Galaxy') -eq 1 ]"  # (2026-12-22: Wii Remote 2 drops out for 2 seconds while the hole holds Luigi's ball)
 f=m-nunchuk2.txt;  ok nunchuk2 all "inorder $f 'nunchuk t=110[0-9]: Nunchuk 2 out, .*p2 parked 1' 'nunchuk t=116[0-9]: Nunchuk 2 in' 'player 2 joins' 'nunchuk t=130[0-9]: Nunchuk 2 out' 'nunchuk t=1(39|40)[0-9]: Nunchuk 2 out, notice count 9[0-9], warning 1 \(CONT_01\)' 'nunchuk t=1[56][0-9]{2}: Nunchuk 2 out, notice count 240, warning 0' 'nunchuk t=170[0-9]: Nunchuk 2 in' 'player 2 joins' 'test done: nunchuk'" "hasnot $f 'nunchuk t=1[12][0-9]{2}: .*warning 1'" "[ \$(count $f 'created next to') -eq 1 ]"
+# (2026-12-23: objects a player stands on or walks in, with player 2 on them and player 1 far away. Without mapobjects.cpp: the
+# seesaws tilt 252, 252 and -210, the nut never moves, the leaf holds player 2 in 0 of 240 frames and throws them 65, the snow
+# stays 175, 169 and 177 deep.)
+f=j-seesaw.txt;       ok seesaw all "has $f 'seesaw: tilt -[1-9][0-9]{2} with player 2 on the one end, [1-9][0-9]{2} on the other'" "has $f 'test done: mapobj 1'"
+f=j-seesaw-lava.txt;  ok seesaw-lava all "has $f 'seesaw: tilt -[1-9][0-9]{2} with player 2 on the one end, [1-9][0-9]{2} on the other'" "has $f 'test done: mapobj 1'"
+f=j-seesaw-step.txt;  ok seesaw-step all "has $f 'seesaw: tilt -[1-9][0-9]{2} with player 2 on the one end, [1-9][0-9]{2} on the other'" "has $f 'test done: mapobj 1'" "hasnot $f '2147483648'"  # (a level board with a player on each end was not a number)
+f=j-nut.txt;          ok nut all "has $f 'on it: player 1 0 player 2 1, .* at \(-38[78][0-9]{2} '" "has $f 'test done: mapobj 1'"
+f=j-leaf.txt;         ok leaf all "has $f 'leaf: player 2 on it 2[0-9]{2} of 240 frames, player 1 in the air 1[0-9]{2} of them'" "has $f 'thrown from below, player 2 came [2-9][0-9]{2} above it'" "has $f 'test done: mapobj 2'"
+f=j-snow.txt;         ok snow all "has $f 'snow: depth 1[0-9]{2} before, [1-4]?[0-9] in the walk.s trench, [1-4]?[0-9] after the spin, 1[0-9]{2} before and [1-4]?[0-9] after the pound'" "has $f 'test done: mapobj 3'"
+f=j-rock.txt;         ok rock all "has $f 'rock: player 2 pushed (3[1-9]|40) of 40 times'" "has $f 'test done: mapobj 4'"
+# (2026-12-23: player 2 catches the bunnies and the rabbits: player 1 is brought to the catch. Without it the first bunny never gives up.)
+f=j-rabbits.txt;      ok rabbits all "[ \$(count $f 'player 2 caught it: player 1 is brought there') -ge 3 ]" "has $f 'rabbits: all caught, the star is out, player 2 parked 0'" "has $f 'test done: mapobj 5'"
+f=p-bunnies.txt;      ok bunnies all "[ \$(count $f 'player 2 caught it: player 1 is brought there') -ge 3 ]" "has $f '3 of 3 bunnies caught, all by player 2: player 1 free, player 2 parked 0'" "has $f 'test done: gateway 3'"
+# (2026-12-23: event cameras one player starts and that end from elsewhere, camera.cpp.)
+f=y-pads.txt;         ok pads all "has $f 'event cameras: p1 1 p2 1'" "has $f 'both warped: p1 [0-9]{1,3} from the exit, p2 [0-9]{1,3}, event cameras p1 0 p2 0'" "has $f 'test done: events 1'"
+f=y-pads-other.txt;   ok pads-other all "has $f 'event cameras: p1 1 p2 1'" "has $f 'both warped: p1 [0-9]{1,3} from the exit, p2 [0-9]{1,3}, event cameras p1 0 p2 0'" "has $f 'test done: events 1'"
+f=y-podreveal.txt;    ok podreveal all "inorder $f 'player 2 onto the pad' 'nobody warps, its camera ends' 'the pad is out: event cameras p1 0 p2 0' 'test done: events 2'"
+f=y-puff.txt;         ok puff all "inorder $f 'the puff has player 1' 'films its player: p1 0 p2 1' 'player 1 is killed, bound 1' 'back from the puff: their camera films them 1, event cameras p1 0 p2 0' 'test done: events 3'"
+f=y-late-join.txt;    ok late-join all "inorder $f 'player 1 to .*, -[7-9][0-9]{2} of 1000 along the start.s gravity, player 2 parked 1' 'camera starts over: data 1, ([7-9][0-9]{2}|1000) of 1000 along player 1.s gravity' 'player 2 joined .* its up at least [7-9][0-9]{2} of 1000 along theirs, parked 0' 'test done: events 4'"
+# (2026-12-23: each half shows its own player's bloom area, glow.cpp.)
+f=w-glow2.txt;        ok glow2 all "has $f 'glow t=1260: player 2.s half n 100% .*the game.s - 0%'" "has $f 'glow t=1320: player 2.s half n 100% .*the game.s - 0%'" "has $f 'test done: areas 8'"
+f=w-glow1.txt;        ok glow1 all "has $f 'glow t=1260: player 2.s half - 0% .*the game.s n 100%'" "has $f 'test done: areas 8'"
+f=w-glow-simple.txt;  ok glow-simple all "has $f 'glow t=1260: player 2.s half s 100% .*the game.s s 100%'" "has $f 'test done: areas 8'"
 # (2026-12-22: every debug build logs a frame in which player 2's camera films something else than player 2: camera.cpp, checkTarget. It filmed Mario after Luigi's first transformation.)
 strays=$(grep -lE "player 2's camera films something else" *.txt 2> /dev/null | tr '\n' ' ')
 if [ -z "$strays" ]; then echo "PASS camera2-target"; else echo "FAIL camera2-target: $strays"; fi

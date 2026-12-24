@@ -430,6 +430,8 @@ static void initPlayers(MarioActor* player1, const TVec3f& pos, const TVec3f& ro
     state->player2 = nullptr;
     state->camera2 = nullptr;
     state->flight2 = nullptr;
+    state->cannon2 = nullptr;
+    state->warpPod2 = nullptr;
     state->player1 = player1;
     state->player1Parked = false;
     state->player1Listening = false;
@@ -503,6 +505,8 @@ static void forgetPlayer2(DrawSyncManager* manager) {
     state->player1 = nullptr;
     state->camera2 = nullptr;
     state->flight2 = nullptr;
+    state->cannon2 = nullptr;
+    state->warpPod2 = nullptr;
     state->pullBeam2 = nullptr;
     state->explainPlayer2 = nullptr;
     // A talk that ends in another stage (Rosalina's "Yes" to the last

@@ -262,6 +262,7 @@
 #include "mp.hpp"
 
 #ifdef MP_DEBUG
+#define OBJECT_REGISTER 0x806A1220  // SingletonHolder<NameObjRegister>::sInstance: the register, its first word the current list
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/System/WPad.hpp"
@@ -1563,6 +1564,8 @@ void mpDebugFrame() {
     mpDebugRowsFrame(state);  // debug_rows.cpp (MP_DEBUG_ROWS_...)
     mpDebugRaceFrame(state);  // debug_race.cpp (MP_DEBUG_RACE)
     mpDebugWalkFrame(state);  // debug_walk.cpp (MP_DEBUG_WALK)
+    mpDebugMapObjFrame(state);  // debug_mapobjects.cpp (MP_DEBUG_MAPOBJ)
+    mpDebugEventsFrame(state);  // debug_events.cpp (MP_DEBUG_EVENTS)
     mpDebugSelectFrame(state);  // debug_select.cpp (MP_DEBUG_SELECT)
 
     if (state->player2 == nullptr) {
@@ -1636,6 +1639,13 @@ void mpDebugFrame() {
         }
     }
 #endif
+    if (state->debug.stageFrames == 1) {
+        // The scene's list of objects has no bounds check (NameObjHolder:
+        // its array, its size, how many are in it).
+        const u32* list = **reinterpret_cast< const u32*** >(OBJECT_REGISTER);
+
+        OSReport("[mp] objects: %u of %u\n", list[2], list[1]);
+    }
 #if defined(MP_DEBUG_PAUSE) && !defined(MP_DEBUG_SPLIT)
     // The pause test's lines start from 60 fps (right twice: Auto, Off; then
     // 30 fps): it starts there itself, whatever the build's default mode.
@@ -1859,6 +1869,8 @@ static void debugInput() {
     mpDebugSelectInput();  // debug_select.cpp (MP_DEBUG_SELECT)
     mpDebugLibraryInput();  // debug_library.cpp (MP_DEBUG_LIBRARY, MP_DEBUG_RESULT)
     mpDebugWalkInput();  // debug_walk.cpp (MP_DEBUG_WALK)
+    mpDebugMapObjInput();  // debug_mapobjects.cpp (MP_DEBUG_MAPOBJ)
+    mpDebugEventsInput();  // debug_events.cpp (MP_DEBUG_EVENTS)
 #ifdef MP_DEBUG_AREAS
     mpDebugAreasInput();  // debug_areas.cpp (MP_DEBUG_AREAS=8)
 #endif

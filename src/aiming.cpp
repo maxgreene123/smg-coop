@@ -38,11 +38,18 @@
  * player 1, they could not be caught where player 2 was, and caught a
  * player 2 who had just jumped off again at once.
  *
+ * The rabbits one has to catch (the Gateway's Star Bunnies, Gusty Garden's
+ * Star Bunny, Snow Cap's rabbits, Gold Leaf's) and Freezeflame's skating
+ * penguin are in too: they run from the nearer player (from player 1
+ * alone, a rabbit player 2 chased ran into player 2's arms). Catching them:
+ * interaction.cpp.
+ *
  * Left out:
  *   - actors whose code is none of those (map objects, NPCs, cutscenes:
  *     their reads are mostly about player 1's talks, stood-on platforms and
- *     races); told apart by where the class's init function lies in the
- *     game's code (Game/Enemy, Game/Boss, Game/Ride);
+ *     races; mapobjects.cpp has some of the map objects); told apart by
+ *     where the class's init function lies in the game's code (Game/Enemy,
+ *     Game/Boss, Game/Ride);
  *   - the actor player 1 is bound to (a grab, a ride): it keeps player 1;
  *     the one player 2 is bound to runs with player 2 as "the player"
  *     altogether (binds.cpp);
@@ -72,6 +79,18 @@
 #define RIDE_TEXT_END 0x8033E418
 #define VTABLE_INIT 3                 // NameObj's vtable entry for init (offset 0xC)
 #define TRIPOD_BOSS_INIT 0x80085FBC   // TripodBoss::init (Megaleg)
+// The characters to catch, by their init functions (and the 64 KB pages of
+// those: isNothingToAim below).
+#define RUNAWAY_RABBIT_INIT 0x80284B40
+#define TRICK_RABBIT_INIT 0x802939A0
+#define TRICK_RABBIT_FREE_RUN_INIT 0x80296750
+#define TRICK_RABBIT_SNOW_INIT 0x80298550
+#define PENGUIN_SKATER_INIT 0x8027CECC
+
+static bool isToCatch(u32 init) {
+    return init == RUNAWAY_RABBIT_INIT || init == TRICK_RABBIT_INIT || init == TRICK_RABBIT_FREE_RUN_INIT ||
+           init == TRICK_RABBIT_SNOW_INIT || init == PENGUIN_SKATER_INIT;
+}
 
 // The player an actor's own logic should see: player 2 when playing and
 // nearer (as targeting.cpp's targetPos), else null (the game's player).
@@ -87,7 +106,7 @@ static MarioActor* aimFor(const LiveActor* actor) {
     }
     init = (*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT];
     if (!(init >= ENEMY_TEXT_START && init < ENEMY_TEXT_END) && !(init >= BOSS_TEXT_START && init < BOSS_TEXT_END) &&
-            !(init >= RIDE_TEXT_START && init < RIDE_TEXT_END) ||
+            !(init >= RIDE_TEXT_START && init < RIDE_TEXT_END) && !isToCatch(init) ||
         init == TRIPOD_BOSS_INIT) {
         return nullptr;
     }
@@ -160,7 +179,8 @@ inline bool isNothingToAim(const LiveActor* actor, bool bindScope) {
     }
     page = AIM_PAGE((*reinterpret_cast< u32* const* >(actor))[VTABLE_INIT]);
     return !(page >= AIM_PAGE(BOSS_TEXT_START) && page <= AIM_PAGE(ENEMY_TEXT_END)) &&
-           !(page >= AIM_PAGE(RIDE_TEXT_START) && page <= AIM_PAGE(RIDE_TEXT_END));
+           !(page >= AIM_PAGE(RIDE_TEXT_START) && page <= AIM_PAGE(RIDE_TEXT_END)) &&
+           !(page >= AIM_PAGE(PENGUIN_SKATER_INIT) && page <= AIM_PAGE(TRICK_RABBIT_SNOW_INIT));
 }
 
 static void updateSpineQuick(Spine* spine, LiveActor* actor) {

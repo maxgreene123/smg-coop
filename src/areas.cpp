@@ -102,9 +102,10 @@ kmWritePointer(0x80551560, moveSwitchArea);
  * wait for the player, rail movers, lotus leaves, floaters, flip panels).
  * Both read player 1, so tiles stayed put under player 2. Both now answer
  * for either player; inside player 2's scope (an interaction with player
- * 2) they answer for player 2 only, as before. Left as they are: seesaws
- * tilt towards player 1's position, and a few objects then act on player 1
- * (WaterBazooka's throw, StinkBugParent's shake, CoconutTreeLeaf's bounce).
+ * 2) they answer for player 2 only, as before. What stands on more than
+ * that (seesaws, palm leaves): mapobjects.cpp. Left as they are: a few
+ * objects that then act on player 1 (WaterBazooka's throw,
+ * StinkBugParent's shake).
  */
 
 // Player 2 when in play and not already "the player".

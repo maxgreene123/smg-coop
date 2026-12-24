@@ -7,7 +7,9 @@
  * the player), ...). Each of those is
  * replaced by the same code aimed at whichever player is nearer the asking
  * actor, as Nebula Co-Op's MR::getTargetPlayerPos does. Code that reads
- * player 1's position directly (MR::getPlayerPos) still means player 1.
+ * player 1's position directly (MR::getPlayerPos) still means player 1,
+ * but for a few map objects at the end of this file (and what aiming.cpp
+ * and mapobjects.cpp cover).
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -20,21 +22,31 @@
 
 #define FAR_AWAY 3.4028235e38f  // the originals' "no player" distance
 
-// The player an actor should go for: player 2 when playing and nearer.
-static const TVec3f& targetPos(const LiveActor* actor) {
+// Player 2 when playing and nearer that place than player 1, else null.
+MarioActor* mpNearerPlayer2(const TVec3f& from) {
     MarioActor* player2 = mpActivePlayer2();
-    const TVec3f& player1Pos = *MR::getPlayerPos();
 
     if (player2 == nullptr || mpState()->respawnPending[1] || !player2->isEnableNerveChange()) {
-        return player1Pos;
+        return nullptr;
     }
-    if (actor->mPosition.squared(player2->mPosition) < actor->mPosition.squared(player1Pos)) {
+    if (from.squared(player2->mPosition) < from.squared(*MR::getPlayerPos())) {
 #ifdef MP_DEBUG
         mpState()->debug.targetPlayer2++;
 #endif
-        return player2->mPosition;
+        return player2;
     }
-    return player1Pos;
+    return nullptr;
+}
+
+static const TVec3f* nearerPlayerPos(const TVec3f* from) {
+    const MarioActor* player2 = mpNearerPlayer2(*from);
+
+    return player2 != nullptr ? &player2->mPosition : MR::getPlayerPos();
+}
+
+// The player an actor should go for: player 2 when playing and nearer.
+static const TVec3f& targetPos(const LiveActor* actor) {
+    return *nearerPlayerPos(&actor->mPosition);
 }
 
 static f32 calcDistanceToPlayer(const LiveActor* actor) {
@@ -115,3 +127,24 @@ kmBranch(0x803BDD98, isFaceToPlayerHorizontalDegree);
 kmBranch(0x803C0DAC, turnDirectionToPlayerDegree);
 kmBranch(0x803C13E4, moveAndTurnToPlayerFront);
 kmBranch(0x803C19A8, moveAndTurnToPlayer);
+
+/* --- map objects that read player 1's position themselves ----------------- */
+
+/* Each asks MR::getPlayerPos once, and keeps itself in the register named
+ * (its mPosition is at 0x0C). */
+#define NEARER_THUNK(name, reg, offset) \
+    static asm void name(register const void*) { \
+        nofralloc; \
+        addi r3, reg, offset; \
+        b nearerPlayerPos; \
+    }
+
+NEARER_THUNK(nearerToR29, r29, 0x0C)
+NEARER_THUNK(nearerToR30, r30, 0x0C)
+NEARER_THUNK(nearerToR31, r31, 0x0C)
+NEARER_THUNK(nearerToChips, r31, 0x38)  // ChipGroup::mUIPos
+
+kmCall(0x801B4F48, nearerToR29);    // BenefitItemObj::doEscape: a 1-Up Mushroom runs from the nearer player
+kmCall(0x801DA7F4, nearerToR30);    // FirePressureBullet::exeFly: a homing fireball
+kmCall(0x80211850, nearerToR31);    // PressureBase::control: a cannon that turns to aim
+kmCall(0x801BF2BC, nearerToChips);  // ChipGroup::movement: the chip counter shows with either player among the chips

@@ -26,6 +26,13 @@
  * ("gateway: player 2 beside the bunny ...", then "cutscene starts"), and
  * the test ends when player 1 is free again. (Without talk.cpp's hook, as
  * in the game: "no cutscene at step 1".)
+ *
+ * MP_DEBUG_GATEWAY=3: the same, and then player 2 plays the bunnies' game
+ * (interaction.cpp's giveToRabbit): each time player 1 is free, a bunny is
+ * brought out of hiding and player 2 is put at it until it is caught.
+ * Player 1 stands at the start. Lines "gateway: bunny ..."; the end when
+ * all are caught and the last cutscene is over:
+ *   [mp] gateway: 3 of 3 bunnies caught, all by player 2: ...
  */
 #include "kamek.h"
 #include "mp.hpp"
@@ -39,6 +46,8 @@ void mpDebugGatewayInput() {
 }
 #else
 #include "Game/LiveActor/AllLiveActorGroup.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/NPC/RunawayRabbit.hpp"
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
@@ -55,6 +64,8 @@ void mpDebugGatewayInput() {
 #define VTABLE_ROSETTA 0x8059DF78       // __vt__7Rosetta
 #define VTABLE_DEMO_RABBIT 0x8059B1E8   // __vt__10DemoRabbit
 #define NERVE_RABBIT_GOAL 0x806A1318    // NrvDemoRabbit::DemoRabbitNrvGoal::sInstance
+#define VTABLE_RABBIT_COLLECT 0x8059ED94  // __vt__20RunawayRabbitCollect
+#define NERVE_RABBIT_RUNAWAY 0x806A158C   // NrvRunawayRabbit::RunawayRabbitNrvRunaway::sInstance
 
 static MarioActor* stagePlayer1() {
     if (!MR::isExistSceneObj(SceneObj_MarioHolder) || !MR::isEqualSceneName("Game") || MR::isStageFileSelect()) {
@@ -74,6 +85,62 @@ static LiveActor* findActor(u32 vtable) {
     }
     return nullptr;
 }
+
+#if MP_DEBUG_GATEWAY == 3
+// The bunnies' game, played by player 2. True: it is over.
+static bool chaseBunnies(MpState* state, MarioActor* player1) {
+    MpDebug* debug = &state->debug;
+    const u8* collect = reinterpret_cast< const u8* >(findActor(VTABLE_RABBIT_COLLECT));
+    RunawayRabbit** rabbits;
+    s32 total;
+    s32 caught;
+
+    if (collect == nullptr) {
+        return false;
+    }
+    rabbits = *reinterpret_cast< RunawayRabbit** const* >(collect + 0x90);
+    caught = *reinterpret_cast< const s32* >(collect + 0xA4);
+    total = *reinterpret_cast< const s32* >(collect + 0xA8);
+    if (static_cast< u32 >(caught) != debug->mapobjCount[1]) {
+        debug->mapobjCount[1] = caught;
+        OSReport("[mp] gateway: bunny caught: %d of %d\n", (int)caught, (int)total);
+    }
+    debug->mapobjCount[2] = MR::isDemoActive() ? debug->mapobjCount[2] + 1 : 0;
+    if (debug->mapobjCount[2] == 60 && debug->mapobjTarget != nullptr) {
+        OSReport("[mp] gateway: in its cutscene: player 1 %d away from it, player 2 parked %d\n",
+                 (int)player1->mPosition.distance(debug->mapobjTarget->mPosition), state->player2Parked);
+    }
+    if (caught == total && debug->gateFree >= FREE_FRAMES) {
+        OSReport("[mp] gateway: %d of %d bunnies caught, all by player 2: player 1 free, player 2 parked %d\n", (int)caught, (int)total,
+                 state->player2Parked);
+        return true;
+    }
+    if (debug->gateFree < 60 || state->player2Parked) {
+        return false;
+    }
+    for (s32 i = 0; i < *reinterpret_cast< const s32* >(collect + 0x94); i++) {
+        RunawayRabbit* rabbit = rabbits[i];
+
+        if (!rabbit->mIsActive || rabbit->isCaught() || MR::isDead(rabbit)) {
+            continue;
+        }
+        if (reinterpret_cast< u32 >(rabbit->mSpine->getCurrentNerve()) != NERVE_RABBIT_RUNAWAY) {
+            if (debug->mapobjTarget != rabbit) {
+                debug->mapobjTarget = rabbit;
+                rabbit->startRunnaway();
+                OSReport("[mp] gateway: bunny %d comes out at (%d %d %d), player 1 %d away\n", (int)i, (int)rabbit->mPosition.x,
+                         (int)rabbit->mPosition.y, (int)rabbit->mPosition.z, (int)player1->mPosition.distance(rabbit->mPosition));
+            }
+        } else if (debug->frame % 10 == 0) {
+            debug->mapobjTarget = rabbit;
+            mpWarpPlayer(state->player2, rabbit->mPosition);
+            state->landingFrames = 0;
+        }
+        break;
+    }
+    return false;
+}
+#endif
 
 void mpDebugGatewayFrame(MpState* state) {
     MpDebug* debug = &state->debug;
@@ -101,6 +168,15 @@ void mpDebugGatewayFrame(MpState* state) {
         }
         return;
     }
+#if MP_DEBUG_GATEWAY == 3
+    if (debug->gateStep == 2) {
+        if (chaseBunnies(state, player1)) {
+            debug->gateStep = 4;
+            mpDebugTestDone("gateway 3");
+        }
+        return;
+    }
+#endif
     if (debug->gateFree < FREE_FRAMES) {
         return;
     }
@@ -109,7 +185,7 @@ void mpDebugGatewayFrame(MpState* state) {
     debug->gateDemo = false;
     switch (debug->gateStep++) {
     case 0:
-#if MP_DEBUG_GATEWAY == 2
+#if MP_DEBUG_GATEWAY == 2 || MP_DEBUG_GATEWAY == 3
         actor = findActor(VTABLE_DEMO_RABBIT);
         if (actor == nullptr || state->player2 == nullptr) {
             OSReport("[mp] gateway: no bunny (%p) or no player 2\n", actor);

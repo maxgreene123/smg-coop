@@ -79,6 +79,7 @@ static void updateHitSensorQuick(LiveActor* host, HitSensor* sensor) {
         case 0x801DB4BC:  // FirePressureRadiate
         case 0x801DC0C4:  // FlameGun
         case 0x801DE9F4:  // FountainBig
+        case 0x801E2D0C:  // GravityLightRoad (the light a player falls through on Bowser's last planets)
         case 0x801F0E3C:  // LavaGeyser
         case 0x801F3878:  // LavaProminenceTriple
         case 0x80219AFC:  // RainCloud

@@ -46,12 +46,11 @@ Same rules in 60 fps and 30 fps mode: at 30 fps each frame runs the effect once,
 
 ### Which effect in which half
 
-As built (the first draft below was cut for code size, see "Result"):
-- Both halves show the game's effect (player 1's decision: player 1's area, bosses and cutscenes that set it by hand).
+As built (first without the areas, for code size; the areas since 2026-12-23, see "Result"):
+- Player 1's half shows the game's effect: player 1's area, and what bosses and cutscenes set by hand.
+- Player 2's half shows the effect of the bloom area player 2 is in, with that area's values and a fade of its own (`MpSplit::p2Glow`, `p2GlowFade`); what is set by hand shows there too.
 - Except the sea's bloom, in the two stages whose sea uses it (`WaterAreaHolder::mUseBloom`: Beach Bowl, Sea Slide): player 2's half shows normal bloom with the sea's values (255, 128, 40, 20) while player 2's camera is under water (`MpSplit::p2CameraInWater`), fading in and out over 15 frames like the game's, and not while only player 1's camera is. While it shows, the simple bloom (the area's) is hidden in that half. An override around player 2's half's `executeDrawImageEffect` (visibility, fade and values set for the call, put back after).
 - Screen blur and depth of field stay off while split (whole-screen blurs); one still visible when the split starts is forced off at once, as before.
-
-First draft, not built: player 2's half from the `ImageEffectArea` at player 2's position (with its values and its own fade). It cost about 800 bytes more; players are near each other almost always, and bloom areas cover whole sections. Left out: with the players in different bloom areas, player 2's half shows player 1's area's bloom.
 
 Drawn back exactly: the game draws its copies back with linear filtering; the GPU's pixel centre is at 7/12 (Dolphin emulates it), so each redraw blends 1/12 of the neighbouring texel in. Once per frame on a fresh picture that is invisible; done to the other half's finished picture at every run it blurred and shifted that half frame by frame (30 fps: the undrawn half changed every frame, mean 1.0-1.4 per channel). While split the redraws (normal bloom's whole picture, simple bloom's tile 0) use nearest texels (the texture's sampler changed for the one draw and put back): the undrawn half now stays bit-identical (measured).
 
@@ -92,6 +91,6 @@ Risks: Dolphin's "store EFB copies to texture only" has to merge these copies in
 
 ## Result (2026-12-06)
 
-- Both parts built and kept. Release code 0xa640 -> 0xaf40 (+2304 bytes; the player-2 bloom-area lookup was dropped to get there).
+- Both parts built and kept. Release code 0xa640 -> 0xaf40 (+2304 bytes; the player-2 bloom-area lookup was dropped to get there, and built on 2026-12-23, when there was room: `w-glow2`, `w-glow1`, `w-glow-simple`).
 - Glow: per-half glow in 60 and 30 fps matches the no-split look (Star Festival lamps, the sea under water); the half not drawn at 30 fps stays bit-identical frame to frame; the sea's bloom follows each camera.
 - Split line: blue/purple band gone in player 1's half (sea 60/30 fps, ice in Freezeflame: a 24-column band), player 2's half's first columns no longer take player 1's picture, the underwater filter's blue line gone. Frames and logs in `out/` (not merged).

@@ -4,6 +4,17 @@ What was found and decided, newest first. Nothing here is a to-do: open work is 
 
 Add a section per session: what was found, not what was done (the feature table in [features.md](features.md) holds that).
 
+## Session 16 (2026-12-23, on Linux): what was found
+
+The user: "implement more fixes that you think would improve the mod if there are any left". So: a search of the game's code for every place that still reads player 1 alone, a review of the new camera by a second reader, and a test for each thing found.
+
+- **What still knew only Mario**, by reading `MR::getPlayerPos` and its kin in every map object: seesaws (tilted by Mario's place with only Luigi on them), palm leaves (solid or not by whether Mario was on the ground), Snow Cap's snow, a few objects that aim, the rabbits. Most of the other places are right as they are: they run inside player 2's scope, or are about a talk or a cutscene.
+- **Only Mario could catch the bunnies.** Player 2 was shut out of their catch on purpose (its cutscene moves "the player" about), so in the Gateway, the game's first task, Luigi could chase all he liked. Player 1 is now brought to the catch, and the game's cutscene runs as it was made.
+- **The camera's review found seven faults, all of one kind:** something begins an event camera for one player and ends it from a place that no longer knows for whom. Warp pads and cannons with both players in them, a hidden pad that shows itself, a dandelion puff whose rider dies, a Hungry Luma that took Mario's view from anywhere in the stage. The two cameras also shared the stage's rail riders. Every debug build now logs which event cameras run (`event cameras: ...`), which shows this kind of fault in any test.
+- **A test of the new code found a fault in it:** two players at exactly opposite ends of a seesaw gave a lever of no length, and the seesaw that tilts every way made "not a number" of its direction. Its angle, its collision and then both players' places followed.
+- **The first-person view never started while the two touched**, for either player: they push each other by a fortieth of a unit a frame, and the game refuses the view for any push. The old test passed because player 2's question was answered with player 1's state; once it was asked properly, it said no.
+- **A warp leaves the player in the old place's gravity for a frame.** Player 2's camera, which starts over in that frame, saw two players with different "up"s and did not take player 1's. The first fix gave every moved player the new gravity at once: seven tests of the round failed, for players landed a little elsewhere. The camera now works out the gravity of both places by itself, and the warp is as it was.
+
 ## Session 15 (2026-12-22 night and 23, on Linux): what was found
 
 The user, asked what should stay and what should change: "keep the Nunchuk 2 unplugged setting and for luigis camera it should act like marios". No subagents; nine sandboxes as workers for the tests.

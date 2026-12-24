@@ -28,9 +28,10 @@
  *      every 30 frames from t=150 until player 2 joins: the intro is
  *      skipped, both players appear. "test done: menus 3" 300 frames after
  *      the join
- *   4  first-person view (EggStarGalaxy): t=1100 Wii Remote 2's D-pad up,
- *      t=1130-1189 Nunchuk 2's stick right, t=1190-1249 up, t=1300 D-pad
- *      down; t=1400 Wii Remote 1's D-pad up, t=1430-1489 Nunchuk 1's stick
+ *   4  first-person view, the players touching (EggStarGalaxy): t=1050-1079
+ *      Nunchuk 2's stick right (to the partner, then a stop), t=1160 Wii
+ *      Remote 2's D-pad up, t=1190-1249 the stick right, t=1250-1309 up,
+ *      t=1340 D-pad down; t=1400 Wii Remote 1's D-pad up, t=1430-1489 Nunchuk 1's stick
  *      up, t=1500 D-pad down. "fp" lines every 10 frames. Done t=1600
  *   5  purple coins (EggStarGalaxy, MP_DEBUG_SCENARIO=5): from t=1200
  *      player 2 is put on a live purple coin every 4 frames until none is
@@ -390,7 +391,7 @@ static void fpTest(MpState* state, u32 t) {
                  MR::isPossibleToShiftToFirstPersonCamera(), MR::isPlayerDisableFpView(), mpPadTrigger(0),
                  p1->getMovementStates()._1, MR::isDemoActive());
     }
-    if (t >= 1099 && t <= 1103) {
+    if (t >= 1159 && t <= 1163) {
         // Why player 2's first-person view starts or not: the game's two
         // conditions, asked as player 2.
         MpPlayerScope saved;
@@ -424,18 +425,21 @@ static void fpTest(MpState* state, u32 t) {
 
 static void fpInput(MpState*, u32 t) {
     if (t >= 1050 && t < 1080) {
-        stick(1, 1.0f, 0.0f);  // (the stage's start camera, which has no first-person view, stays until its player moves)
-    }
-    if (t == 1100) {
-        press(1, KPAD_UP, true);
-    }
-    if (t >= 1130 && t < 1190) {
+        // (The stage's start camera, which has no first-person view, stays
+        // until its player moves; and the view starts only for a player who
+        // has come to a stop, about 70 frames after this.)
         stick(1, 1.0f, 0.0f);
     }
+    if (t == 1160) {
+        press(1, KPAD_UP, true);
+    }
     if (t >= 1190 && t < 1250) {
+        stick(1, 1.0f, 0.0f);
+    }
+    if (t >= 1250 && t < 1310) {
         stick(1, 0.0f, 1.0f);
     }
-    if (t == 1300) {
+    if (t == 1340) {
         press(1, KPAD_DOWN, true);
     }
     if (t == 1400) {

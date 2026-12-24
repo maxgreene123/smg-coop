@@ -12,13 +12,15 @@
  *   - HitSensorInfo::doObjCol's call to attackSensor: every collision.
  * The object player 2 is bound to (a pole, a ride, a launch star: binds.cpp)
  * counts as player 2 in both.
- * Objects whose catch starts a cutscene built around player 1 (the Star
- * Bunnies, the penguin race) ignore player 2.
+ * Those whose catch starts a cutscene built around player 1 (rabbits, the
+ * skating penguin) take player 2's as player 1's (giveToRabbit below).
  */
 #include "kamek.h"
 #include "mp.hpp"
 #include "Game/LiveActor/HitSensor.hpp"
 #include "Game/LiveActor/LiveActor.hpp"
+#include "Game/LiveActor/Spine.hpp"
+#include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
 #include "Game/Util/ActorSensorUtil.hpp"
@@ -64,14 +66,74 @@ void mpActAsPlayer2(void (*action)(s32), s32 arg) {
     mpLeavePlayer2(&saved);
 }
 
-// Catches that start a cutscene for player 1 (US vtables).
-static bool isPlayer1OnlyCatch(const LiveActor* actor) {
+/* --- catching rabbits ------------------------------------------------------ */
+
+/* Touching or spinning at one of these starts the cutscene of its catch
+ * (and with it the story: Rosalina's bunnies, a rabbit's star), in which
+ * the game moves "the player" to it frame by frame. Until 2026-12-23 player
+ * 2 could not catch them at all: the first thing the game asks for (three
+ * bunnies in the Gateway) was player 1's alone. Now player 2's catch is
+ * player 1's, brought to player 2's place: the cutscene runs as the game
+ * made it, player 2 sits it out and comes back beside player 1, as with
+ * every cutscene of the story (cutscenes.cpp).
+ */
+static bool isPlayer1Catch(const LiveActor* actor) {
     u32 vtable = *reinterpret_cast< const u32* >(actor);
     return vtable == 0x8059EBE0 ||  // RunawayRabbit (Star Bunny)
            vtable == 0x805A116C ||  // TrickRabbit
            vtable == 0x805A13D0 ||  // TrickRabbitFreeRun
            vtable == 0x805A1914 ||  // TrickRabbitSnow
            vtable == 0x8059D53C;    // PenguinSkater
+}
+
+// Player 1 can be brought to a catch now: playing, alive, bound to nothing,
+// and no cutscene runs. (Else player 2's touch does nothing: it goes on,
+// and catches once player 1 has landed or come back.)
+static bool canBringPlayer1() {
+    const MpState* state = mpState();
+    const MarioActor* player1 = state->player1;
+
+    return player1 != nullptr && !player1->_482 && !player1->_934 && player1->isEnableNerveChange() &&
+           !state->respawnPending[0] && !state->player1Parked && state->player2->isEnableNerveChange() &&
+           !MR::isDemoActive();
+}
+
+// Player 2's touch (msg 0) or message to a rabbit, given to it as player
+// 1's (a spin comes from inside player 2's own update: out of their
+// context for it). Caught (its nerve changed: to its catch, or to waiting
+// for the cutscene), player 1 goes to player 2's place, on their feet.
+static bool giveToRabbit(LiveActor* rabbit, u32 msg, HitSensor* own, HitSensor* other) {
+    MpState* state = mpState();
+    MarioActor* player1 = state->player1;
+    const Nerve* before = rabbit->mSpine->getCurrentNerve();
+    bool result = false;
+    bool context = state->p2Context;
+    bool camera = state->p2Camera;
+    bool luigi = gIsLuigi;
+
+    if (!canBringPlayer1()) {
+        return false;
+    }
+    state->p2Context = false;
+    state->p2Camera = false;
+    gIsLuigi = state->player1Luigi;
+    if (msg != 0) {
+        result = rabbit->receiveMessage(msg, other, own);
+    } else {
+        rabbit->attackSensor(own, other);
+    }
+    if (rabbit->mSpine->getCurrentNerve() != before) {
+        mpLog("[mp] player 2 caught it: player 1 is brought there, %d away\n",
+              (int)player1->mPosition.distance(state->player2->mPosition));
+        player1->getMario()->closeStatus(nullptr);
+        player1->getMario()->stopJump();
+        player1->mVelocity.zero();
+        mpWarpPlayer(player1, state->player2->mPosition);
+    }
+    state->p2Context = context;
+    state->p2Camera = camera;
+    gIsLuigi = luigi;
+    return result;
 }
 
 // A player asks to bind to an object (binds.cpp).
@@ -102,8 +164,8 @@ static bool receiveMessage(HitSensor* receiver, u32 msg, HitSensor* sender) {
                                from == state->player1 && mpIsBindHost(player2, host))) {
         return false;
     }
-    if (from == player2 && isPlayer1OnlyCatch(host)) {
-        return false;
+    if (from == player2 && isPlayer1Catch(host)) {
+        return giveToRabbit(host, msg, receiver, sender);
     }
     mpEnterPlayer2(&saved);
     // camera.cpp: what the object starts for player 2 (a bind's camera, a
@@ -166,7 +228,8 @@ static void attackSensor(LiveActor* host, HitSensor* own, HitSensor* other) {
     MarioActor* player2 = mpState()->player2;
     MpPlayerScope saved;
 
-    if (isPlayer1OnlyCatch(host)) {
+    if (isPlayer1Catch(host)) {
+        giveToRabbit(host, 0, own, other);
         return;
     }
     mpEnterPlayer2(&saved);
