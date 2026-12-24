@@ -6,7 +6,7 @@ This file says where we are and what is next. The main session owns it. What eac
 
 ## Where we are (2026-12-23, session 16, on Linux)
 
-Session 16 (the user: "implement more fixes that you think would improve the mod if there are any left"). Committed and pushed on 2026-12-23, once the tests passed.
+Session 16 (the user: "implement more fixes that you think would improve the mod if there are any left"). Committed and pushed as 306eb9d on 2026-12-23, with a Wii image built from it.
 
 - **Either player catches the rabbits** (`interaction.cpp`, `aiming.cpp`): the Gateway's bunnies, Snow Cap's rabbits and the others. Until now only Mario could. `p-bunnies`, `j-rabbits`.
 - **Map objects go by the player who is on them** (`src/mapobjects.cpp`, new; `targeting.cpp`, `hazards.cpp`): seesaws, nuts on screws, palm leaves, Snow Cap's snow, strange rocks; runaway 1-Up Mushrooms, homing fireballs, turning cannons, the chip counter, the light on Bowser's last planets. `j-*`.
@@ -129,7 +129,7 @@ Session 9 (2026-12-11), committed as a147f29:
 | # | Task | Who |
 |---|---|---|
 | 1 | More random play when there is time: other seeds, scenarios other than the first (Space Junk's find came from one seed of one scenario), tours, the story paths (`sh scripts/fuzz.sh`, `EXTRA_D`); a find is a crash screen, a hang or a `fuzz BAD` line | main session |
-| 2 | The Wii image: `out/wbfs-own-save/... [RM1EMP]`, built from 91bbd17 on 2026-12-23 (own save, no options; `wit verify` passes, the main.dol inside is the release's). Its map (`out/maps/mod-91bbd17.map`) is for `scripts/where.py`, should the Wii show the game's own crash screen; the mod's crash screen needs an `MP_DIAG` image. `out/wbfs/` on that machine is an old image with the original game's save (2026-12-09), no longer made. Another image only when the user asks. Later work is committed and pushed only when the user asks | main session, when asked |
+| 2 | The Wii image: `out/wbfs-own-save/... [RM1EMP]`, built from 306eb9d on 2026-12-23 (own save, no options; `wit verify` passes, the main.dol inside is the release's). Its map (`out/maps/mod-306eb9d.map`) is for `scripts/where.py`, should the Wii show the game's own crash screen; the mod's crash screen needs an `MP_DIAG` image. Another image only when the user asks. Later work is committed and pushed only when the user asks | main session, when asked |
 | 3 | Real-Wii checks: first the own-save image (`docs/wii-first-session.md`, "The build"), then `docs/WIP.md`, "Real Wii checks" (new: Nunchuk 2 unplugged, both players Boos at once). The Wii sessions of 2026-12-09 and 10 do not count (the owner, 2026-12-22: not a valid test; rows 57 and 59 dropped), so the mod still has to be shown on a Wii from the start. A crash screen is read with `python -I scripts/where.py ADDRESS...` and that commit's map in `out/maps/` | user |
 | 4 | Ask the user after their next Wii session: whether the own-save image boots and saves (row 58), whether the settings come back after a power cycle (row 74), how Luigi's camera feels (row 55). Answered on 2026-12-22: the 2.5 s freeze of Nunchuk 2's notice stays (row 72); Luigi's camera must act like Mario's (done, session 15) | main session |
 | 5 | Nothing known is left that needs no Wii. Known limits kept: `docs/WIP.md`, "Left as they are" | |
