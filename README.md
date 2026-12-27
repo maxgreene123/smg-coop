@@ -153,3 +153,9 @@ Not in the repository (set up per machine, see "Build" and `CLAUDE.md`):
 - [Kamek](https://github.com/Treeki/Kamek): linker and hook macros (`include/kamek.h`).
 
 Not affiliated with Nintendo. No Nintendo code or assets in this repo.
+
+## License
+
+Copyright (C) 2026 Max Greene. smg-coop is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+`include/kamek.h` is adapted from [Kamek](https://github.com/Treeki/Kamek), which is under the MIT license in [LICENSE-MIT](LICENSE-MIT). Super Mario Galaxy, which every built `main.dol` and image contains, is Nintendo's and is not covered.
